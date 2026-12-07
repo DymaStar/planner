@@ -910,7 +910,7 @@ const G = {
   api: 'https://www.googleapis.com/calendar/v3',
   client: null, busy: false
 };
-const DEFAULT_GCLIENT = '';
+const DEFAULT_GCLIENT = '1090795936720-tpi9rrapj7p4ono5c0phojdvj45m8nae.apps.googleusercontent.com';
 const lsGet = (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
 const gClientId = () => lsGet('gClientId', DEFAULT_GCLIENT);
