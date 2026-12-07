@@ -56,6 +56,15 @@ h2:first-child{margin-top:6px}
 .row .main{flex:1;display:flex;flex-direction:column}
 .row .t{font-weight:550;overflow-wrap:anywhere}
 .row .s{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.row[data-task]{position:relative;overflow:hidden}
+.row[data-task]>*{transform:translateX(var(--sx,0));transition:transform .2s}
+.row.swiping>*{transition:none}
+.row.swr{background:color-mix(in srgb,var(--ok) 18%,var(--card))}.row.swl{background:color-mix(in srgb,var(--q3) 20%,var(--card))}
+.row.swr::after,.row.swl::after{content:attr(data-sw);position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:15px;opacity:.55;pointer-events:none}
+.row.swr::after{left:16px;color:var(--ok)}.row.swl::after{right:16px;color:var(--q3)}
+.row.arm::after{opacity:1}
+.ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(40,20,5,.35)}
+.mx .row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.dragsrc{opacity:.35}.q.over{outline:3px dashed var(--c);outline-offset:2px}
 .row.done .t{text-decoration:line-through;color:var(--mute)}
 .chk{flex:none;width:44px;height:44px;margin:-6px -4px -6px -8px;border:0;background:none;display:grid;place-items:center}
 .chk i{width:24px;height:24px;border-radius:8px;border:2px solid var(--mute);display:grid;place-items:center}

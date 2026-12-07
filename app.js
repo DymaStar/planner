@@ -124,7 +124,7 @@ function taskRow(t, opts = {}) {
   else if (t.time) meta.push(esc(t.time));
   if (!opts.noSec && t.section) meta.push(secPill(t.section));
   if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
-  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}">
+  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ' draggable="true"' : ''}>
     <button class="chk" data-toggle="${esc(t.id)}" aria-label="${t.done ? 'Повернути' : 'Виконано'}"><i></i></button>
     <div class="main" data-open-task="${esc(t.id)}" role="button" tabindex="0"><span class="t">${esc(t.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</div></div>`;
 }
@@ -330,10 +330,10 @@ function vMatrix() {
   const open = S.tasks.filter(x => !x.done);
   return `<div class="axis"><span>↑ важливо</span><span>терміново →</span></div><div class="mx">` + QUADS.map(q => {
     const items = open.filter(x => quadOf(x) === q).sort(byTaskOrder);
-    return `<section class="q" style="--c:${q.c}"><header><div><b>${q.name}</b><small>${q.hint} · ${items.length}</small></div>
+    return `<section class="q" data-q="${q.k}" style="--c:${q.c}"><header><div><b>${q.name}</b><small>${q.hint} · ${items.length}</small></div>
       <button class="ib" data-addq="${q.k}" aria-label="Додати в «${q.name}»">${ICON.plus}</button></header>
-      ${items.map(x => taskRow(x, { noFlags: true, noSec: true })).join('') || '<div class="empty" style="padding:8px 12px 14px;font-size:14px">Порожньо</div>'}</section>`;
-  }).join('') + `</div><p class="qhint" style="margin-top:12px">Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути».</p>`;
+      ${items.map(x => taskRow(x, { noFlags: true, noSec: true, drag: true })).join('') || '<div class="empty" style="padding:8px 12px 14px;font-size:14px">Порожньо</div>'}</section>`;
+  }).join('') + `</div><p class="qhint" style="margin-top:12px">Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Або затисни справу пальцем і перетягни в інший квадрат.</p>`;
 }
 function vNotes() {
   const list = secFilter(S.notes, ui.noteSec).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
@@ -963,6 +963,78 @@ document.addEventListener('touchend', e => {
 $('#fab').onclick = addMenu;
 $('#moreBtn').onclick = moreMenu;
 window.addEventListener('hashchange', route);
+
+/* ---------- gestures: swipe a task row, drag in the matrix ---------- */
+function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : todayS(); t.date = addDays(base, 1); }
+(() => {
+  let sw = null, dg = null;
+  const rowOf = el => el && el.closest && el.closest('[data-task]');
+  document.addEventListener('touchstart', e => {
+    const row = rowOf(e.target); if (!row || e.touches.length > 1 || sheetStack.length) return;
+    const t = e.touches[0];
+    if (row.closest('.mx')) {
+      dg = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, on: false, timer: setTimeout(() => startDrag(t.clientX, t.clientY), 320) };
+      return;
+    }
+    sw = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, dx: 0, lock: null };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (dg) {
+      if (!dg.on) { if (Math.hypot(t.clientX - dg.x, t.clientY - dg.y) > 10) { clearTimeout(dg.timer); dg = null; } return; }
+      e.preventDefault(); moveDrag(t.clientX, t.clientY); return;
+    }
+    if (!sw) return;
+    const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    if (sw.lock === null && Math.hypot(dx, dy) > 8) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
+    if (sw.lock !== 'x') return;
+    e.preventDefault(); sw.dx = dx;
+    const r = sw.row; r.classList.add('swiping'); r.style.setProperty('--sx', dx + 'px');
+    const done = r.classList.contains('done');
+    r.dataset.sw = dx > 0 ? (done ? '↺ Повернути' : '✓ Виконано') : '→ На завтра';
+    r.classList.toggle('swr', dx > 0); r.classList.toggle('swl', dx < 0); r.classList.toggle('arm', Math.abs(dx) > 90);
+  }, { passive: false });
+  document.addEventListener('touchend', async () => {
+    if (dg) { clearTimeout(dg.timer); if (dg.on) await endDrag(); dg = null; return; }
+    if (!sw) return; const s = sw; sw = null;
+    const r = s.row; r.classList.remove('swiping', 'arm'); r.style.setProperty('--sx', '0px');
+    if (s.lock !== 'x' || Math.abs(s.dx) < 90) { setTimeout(() => r.classList.remove('swr', 'swl'), 200); return; }
+    const t = S.tasks.find(x => x.id === s.id); if (!t) return;
+    if (s.dx > 0) { t.done = !t.done; if (t.done) spark(r.querySelector('.chk') || r); }
+    else { postponeTask(t); toast('Перенесено на ' + fmtDate(t.date)); }
+    try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+    await save('tasks', t); render();
+  });
+  document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); cancelDrag(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
+  function startDrag(x, y) {
+    if (!dg) return; dg.on = true;
+    const r = dg.row.getBoundingClientRect(); const g = dg.row.cloneNode(true);
+    g.className = 'row ghost'; g.style.width = r.width + 'px'; document.body.appendChild(g); dg.ghost = g; dg.ox = x - r.left; dg.oy = y - r.top;
+    dg.row.classList.add('dragsrc'); try { navigator.vibrate && navigator.vibrate(20); } catch (e) {}
+    moveDrag(x, y);
+  }
+  function moveDrag(x, y) {
+    dg.ghost.style.transform = `translate(${x - dg.ox}px,${y - dg.oy}px) rotate(-2deg)`;
+    dg.ghost.style.visibility = 'hidden'; const el = document.elementFromPoint(x, y); dg.ghost.style.visibility = '';
+    const q = el && el.closest('.q'); document.querySelectorAll('.q').forEach(z => z.classList.toggle('over', z === q)); dg.q = q;
+  }
+  function cancelDrag() { if (!dg) return; dg.ghost && dg.ghost.remove(); dg.row.classList.remove('dragsrc'); document.querySelectorAll('.q.over').forEach(z => z.classList.remove('over')); }
+  async function endDrag() {
+    const q = dg.q, id = dg.id; cancelDrag(); if (!q) return;
+    const Q = QUADS.find(z => z.k === +q.dataset.q); const t = S.tasks.find(x => x.id === id); if (!Q || !t) return;
+    if (!!t.important === Q.i && !!t.urgent === Q.u) return;
+    t.important = Q.i; t.urgent = Q.u; await save('tasks', t); render(); toast('Тепер: ' + Q.name);
+  }
+  // mouse drag on desktop (HTML5 DnD)
+  document.addEventListener('dragstart', e => { const r = rowOf(e.target); if (!r || !r.closest('.mx')) return; e.dataTransfer.setData('text/plain', r.dataset.task); r.classList.add('dragsrc'); });
+  document.addEventListener('dragend', e => { const r = rowOf(e.target); if (r) r.classList.remove('dragsrc'); document.querySelectorAll('.q.over').forEach(z => z.classList.remove('over')); });
+  document.addEventListener('dragover', e => { const q = e.target.closest && e.target.closest('.q'); if (!q) return; e.preventDefault(); document.querySelectorAll('.q').forEach(z => z.classList.toggle('over', z === q)); });
+  document.addEventListener('drop', async e => {
+    const q = e.target.closest && e.target.closest('.q'); if (!q) return; e.preventDefault();
+    const t = S.tasks.find(x => x.id === e.dataTransfer.getData('text/plain')); const Q = QUADS.find(z => z.k === +q.dataset.q); if (!t || !Q) return;
+    t.important = Q.i; t.urgent = Q.u; await save('tasks', t); render(); toast('Тепер: ' + Q.name);
+  });
+})();
 
 /* ---------- boot ---------- */
 async function load() {
