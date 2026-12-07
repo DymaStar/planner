@@ -33,13 +33,13 @@ const ICON = {
 };
 
 /* ---------- storage (IndexedDB, fallback to memory) ---------- */
-const STORES = ['sections', 'tasks', 'events', 'notes', 'audio'];
+const STORES = ['sections', 'tasks', 'events', 'notes', 'audio', 'extra'];
 let idb = null, memOnly = false;
 const mem = {}; STORES.forEach(s => mem[s] = new Map());
 function openDB() {
   return new Promise(res => {
     try {
-      const r = indexedDB.open('planner', 1);
+      const r = indexedDB.open('planner', 2);
       r.onupgradeneeded = () => { const d = r.result; STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' }); }); };
       r.onsuccess = () => res(r.result);
       r.onerror = () => res(null);
@@ -58,8 +58,8 @@ const dbDel = async (s, id) => { if (idb) await tx(s, 'readwrite', st => st.dele
 const dbClear = async s => { if (idb) await tx(s, 'readwrite', st => st.clear()); else mem[s].clear(); };
 
 /* ---------- state ---------- */
-const S = { sections: [], tasks: [], events: [], notes: [] };
-const ui = { view: 'today', calMonth: null, calSel: todayS(), taskSec: 'all', showDone: false, noteSec: 'all', secOpen: null };
+const S = { sections: [], tasks: [], events: [], notes: [], extra: {} };
+const ui = { plug: null, view: 'today', calMonth: null, calSel: todayS(), taskSec: 'all', showDone: false, noteSec: 'all', secOpen: null };
 const DEFAULT_SECTIONS = [['Робота', '#3e63dd'], ['Авто', '#d98a00'], ['Дім', '#2f9e5b'], ['Родина', '#e5484d'], ['Довгострокові', '#8e4ec6']];
 const SEC_COLORS = ['#3e63dd', '#d98a00', '#2f9e5b', '#e5484d', '#8e4ec6', '#0f9fb5', '#d6409f', '#6b6f76'];
 const secById = id => S.sections.find(s => s.id === id);
@@ -295,19 +295,127 @@ function spark(el) {
   try { navigator.vibrate && navigator.vibrate(10); } catch (e) {}
 }
 
+/* ---------- bookmarks (plugins): habits, shopping, car, birthdays, diary ---------- */
+const PLUGINS = [
+  { k: 'habits', name: 'Звички', hint: 'щоденні позначки і серії', c: '#4f6b2e' },
+  { k: 'shopping', name: 'Покупки', hint: 'список у магазин', c: '#b07a12' },
+  { k: 'car', name: 'Авто', hint: 'витрати, пробіг, пальне', c: '#35577a' },
+  { k: 'bdays', name: 'Дні народження', hint: 'родина й друзі', c: '#a8322a' },
+  { k: 'diary', name: 'Щоденник', hint: 'один рядок на день', c: '#8e4ec6' }
+];
+const X = k => (S.extra[k] = S.extra[k] || ({ habits: { list: [] }, shopping: { list: [] }, car: { list: [] }, bdays: { list: [] }, diary: { days: {} }, plugins: { on: ['habits', 'shopping', 'car', 'bdays', 'diary'] } })[k] || {});
+const saveX = async k => { await dbPut('extra', { id: k, data: X(k) }); };
+const plugOn = k => X('plugins').on.includes(k);
+const UAH = n => (Math.round(n * 100) / 100).toLocaleString('uk-UA') + ' грн';
+function habitStreak(h) { let n = 0, d = todayS(); if (!h.days.includes(d)) d = addDays(d, -1); while (h.days.includes(d)) { n++; d = addDays(d, -1); } return n; }
+function nextBday(b) {
+  const t = parseD(todayS()); let d = new Date(t.getFullYear(), b.m - 1, b.d); if (d < t) d = new Date(t.getFullYear() + 1, b.m - 1, b.d);
+  return { date: ymd(d), days: Math.round((d - t) / 864e5), age: b.y ? d.getFullYear() - b.y : null };
+}
+const bdayWord = n => n === 0 ? 'сьогодні' : n === 1 ? 'завтра' : `через ${n} дн.`;
+function todayPlugins() {
+  let h = '';
+  const on = X('plugins').on;
+  if (on.includes('bdays')) {
+    const soon = X('bdays').list.map(b => ({ b, n: nextBday(b) })).filter(x => x.n.days <= 7).sort((a, b) => a.n.days - b.n.days);
+    if (soon.length) h += `<h2>Дні народження</h2><div class="list">${soon.map(({ b, n }) => `<button class="row" data-plug="bdays"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span${n.days === 0 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? `<span>виповнюється ${n.age}</span>` : ''}</span></span></button>`).join('')}</div>`;
+  }
+  if (on.includes('habits') && X('habits').list.length) {
+    const t = todayS();
+    h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}"><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
+  }
+  if (on.includes('diary')) {
+    const dd = X('diary').days; const t = todayS();
+    const yr = addDays(t, -365), mo = ymd(new Date(new Date().getFullYear(), new Date().getMonth() - 1, new Date().getDate()));
+    const mem = [[yr, 'рік тому'], [mo, 'місяць тому'], [addDays(t, -7), 'тиждень тому']].filter(([d]) => dd[d]);
+    h += `<h2>Рядок про сьогодні</h2><div class="list"><div class="row" style="flex-wrap:wrap"><input class="in" id="diaryIn" value="${esc(dd[t] || '')}" placeholder="Що сьогодні було головним?" enterkeyhint="done" style="border:0;background:none;padding:6px 0;flex:1"><button class="btn" data-diarysave style="min-height:40px">Записати</button></div>
+      ${mem.map(([d, w]) => `<div class="row"><span class="main"><span class="s"><span>Цей день ${w}</span></span><span class="t" style="font:italic 600 19px/1.3 var(--serif)">${esc(dd[d])}</span></span></div>`).join('')}</div>`;
+  }
+  const marks = PLUGINS.filter(p => on.includes(p.k) && p.k !== 'diary');
+  if (marks.length) h += `<div class="ribbons">${marks.map(p => `<button class="ribbon" data-plug="${p.k}" style="--c:${p.c}">${esc(p.name)}</button>`).join('')}</div>`;
+  return h;
+}
+function vBookmarks() {
+  const p = ui.plug && PLUGINS.find(x => x.k === ui.plug);
+  if (!p) {
+    const on = X('plugins').on;
+    return `<p class="qhint" style="margin:0 0 10px">Закладки це маленькі додатки всередині книги. Вмикай потрібні, і вони зʼявляться на сторінці «Сьогодні».</p><div class="list">${PLUGINS.map(x => `<div class="row"><i class="dot" style="background:${x.c};width:14px;height:14px"></i><button class="main" data-plug="${x.k}" style="border:0;background:none;text-align:left;padding:0"><span class="t">${esc(x.name)}</span><span class="s"><span>${esc(x.hint)}</span></span></button>
+      <label class="sw-tog"><input type="checkbox" data-plugon="${x.k}" ${on.includes(x.k) ? 'checked' : ''} aria-label="Увімкнути ${esc(x.name)}"><span></span></label></div>`).join('')}</div>`;
+  }
+  const back = `<div class="chips"><button class="chip" data-plugback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі закладки</button></div>`;
+  const form = (inner, btn = 'Додати') => `<form class="list addf" data-addf="${p.k}" style="padding:10px;display:grid;gap:8px">${inner}<button class="btn pri">${btn}</button></form>`;
+  if (p.k === 'habits') {
+    const t = todayS(); const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
+    return back + form(`<input class="in" name="name" placeholder="Нова звичка: зарядка, вода, читання…" required>`) + `<h2>Мої звички</h2>` +
+      listOr(X('habits').list.map(x => `<div class="row"><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)} · всього: ${x.days.length}</span></span>
+      <span style="display:flex;gap:4px;margin-top:6px">${days.map(d => `<button class="hd${x.days.includes(d) ? ' on' : ''}" data-habit="${esc(x.id)}" data-hday="${d}" aria-label="${esc(fmtDate(d))}">${WD[(parseD(d).getDay() + 6) % 7]}</button>`).join('')}</span></span>
+      <button class="ib" data-xdel="habits:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай першу звичку.');
+  }
+  if (p.k === 'shopping') {
+    const L = X('shopping').list; const open = L.filter(x => !x.done), done = L.filter(x => x.done);
+    return back + form(`<input class="in" name="name" placeholder="Що купити? Можна кілька через кому" required>`) +
+      listOr(open.map(x => `<div class="row"><button class="chk" data-shop="${esc(x.id)}" aria-label="Куплено"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span></div>`), 'Список порожній.') +
+      (done.length ? `<h2>Куплено · ${done.length}</h2>` + listOr(done.map(x => `<div class="row done"><button class="chk" data-shop="${esc(x.id)}" aria-label="Повернути"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span></div>`), '') + `<div style="margin-top:10px"><button class="btn" data-shopclear style="width:100%">Прибрати куплене</button></div>` : '');
+  }
+  if (p.k === 'car') {
+    const L = X('car').list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.odo || 0) - (a.odo || 0));
+    const y = String(new Date().getFullYear()), mth = todayS().slice(0, 7);
+    const sum = f => L.filter(f).reduce((s, x) => s + (+x.amount || 0), 0);
+    const fills = L.filter(x => x.kind === 'Пальне' && x.odo && x.liters).sort((a, b) => a.odo - b.odo);
+    let cons = '';
+    if (fills.length >= 2) { const km = fills[fills.length - 1].odo - fills[0].odo, l = fills.slice(1).reduce((s, x) => s + +x.liters, 0); if (km > 0) cons = (l / km * 100).toFixed(1) + ' л/100 км'; }
+    const lastOdo = L.find(x => x.odo);
+    return back + `<div class="two" style="margin-bottom:10px"><div class="list" style="padding:12px"><div class="qhint">Цей місяць</div><b style="font:700 26px/1.1 var(--serif)">${UAH(sum(x => x.date.startsWith(mth)))}</b></div><div class="list" style="padding:12px"><div class="qhint">Цей рік</div><b style="font:700 26px/1.1 var(--serif)">${UAH(sum(x => x.date.startsWith(y)))}</b></div></div>
+      <p class="qhint" style="margin:0 0 10px">${lastOdo ? 'Пробіг: ' + (+lastOdo.odo).toLocaleString('uk-UA') + ' км. ' : ''}${cons ? 'Середня витрата: ' + cons + '.' : 'Для розрахунку витрати пального вказуй пробіг і літри при заправці.'}</p>` +
+      form(`<div class="two"><select class="in" name="kind"><option>Пальне</option><option>Сервіс</option><option>Запчастини</option><option>Мийка</option><option>Страховка</option><option>Інше</option></select><input class="in" name="amount" type="number" inputmode="decimal" step="0.01" placeholder="Сума, грн" required></div>
+      <div class="two"><input class="in" name="odo" type="number" inputmode="numeric" placeholder="Пробіг, км"><input class="in" name="liters" type="number" inputmode="decimal" step="0.01" placeholder="Літри"></div>
+      <div class="two"><input class="in" name="date" type="date" value="${todayS()}"><input class="in" name="note" placeholder="Нотатка"></div>`) +
+      `<h2>Історія</h2>` + listOr(L.slice(0, 200).map(x => `<div class="row"><span class="main"><span class="t">${esc(x.kind)} · ${UAH(+x.amount)}</span><span class="s"><span>${esc(fmtDate(x.date))}</span>${x.odo ? `<span>${(+x.odo).toLocaleString('uk-UA')} км</span>` : ''}${x.liters ? `<span>${esc(x.liters)} л</span>` : ''}${x.note ? `<span>${esc(x.note)}</span>` : ''}</span></span><button class="ib" data-xdel="car:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Записів ще немає.');
+  }
+  if (p.k === 'bdays') {
+    const L = X('bdays').list.map(b => ({ b, n: nextBday(b) })).sort((a, b) => a.n.days - b.n.days);
+    return back + form(`<input class="in" name="name" placeholder="Імʼя" required><div class="two"><input class="in" name="date" type="date" required><input class="in" name="noyear" type="hidden"></div><p class="qhint" style="margin:0">Рік народження необовʼязковий: якщо невідомий, вибери будь-який рік і зніми галочку.</p><label class="row" style="min-height:40px;padding:0"><input type="checkbox" name="hasyear" checked style="width:22px;height:22px"><span class="main">Рік народження відомий</span></label>`) +
+      `<h2>Найближчі</h2>` + listOr(L.map(({ b, n }) => `<div class="row"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span>${b.d} ${MONTHS_G[b.m - 1]}</span><span${n.days <= 7 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? `<span>виповнюється ${n.age}</span>` : ''}</span></span><button class="ib" data-xdel="bdays:${esc(b.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай дні народження родини й друзів.');
+  }
+  if (p.k === 'diary') {
+    const dd = X('diary').days; const keys = Object.keys(dd).sort().reverse();
+    return back + `<p class="qhint" style="margin:0 0 10px">Запис робиться на сторінці «Сьогодні». Тут уся історія.</p>` + listOr(keys.map(k => `<div class="row"><span class="main"><span class="s"><span>${esc(fmtDate(k))}</span></span><span class="t" style="font:italic 600 19px/1.3 var(--serif)">${esc(dd[k])}</span></span></div>`), 'Ще немає записів.');
+  }
+  return back;
+}
+async function plugSubmit(f) {
+  const k = f.dataset.addf; const fd = new FormData(f);
+  if (k === 'habits') X('habits').list.push({ id: uid(), name: String(fd.get('name')).trim(), days: [] });
+  if (k === 'shopping') String(fd.get('name')).split(/[,\n]/).map(s => s.trim()).filter(Boolean).forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false }));
+  if (k === 'car') X('car').list.push({ id: uid(), kind: fd.get('kind'), amount: +fd.get('amount'), odo: +fd.get('odo') || 0, liters: +fd.get('liters') || 0, date: fd.get('date') || todayS(), note: String(fd.get('note') || '').trim() });
+  if (k === 'bdays') { const d = parseD(fd.get('date')); X('bdays').list.push({ id: uid(), name: String(fd.get('name')).trim(), d: d.getDate(), m: d.getMonth() + 1, y: fd.get('hasyear') ? d.getFullYear() : 0 }); }
+  await saveX(k); render(); toast('Додано');
+}
+async function plugClick(d, el) {
+  if (d.plug) { ui.plug = d.plug; go('bookmarks'); render(); window.scrollTo(0, 0); return true; }
+  if ('plugback' in d) { ui.plug = null; render(); return true; }
+  if (d.plugon) { const on = new Set(X('plugins').on); el.checked ? on.add(d.plugon) : on.delete(d.plugon); X('plugins').on = PLUGINS.map(p => p.k).filter(k => on.has(k)); await saveX('plugins'); return true; }
+  if (d.habit) { const h = X('habits').list.find(x => x.id === d.habit); if (!h) return true; const day = d.hday || todayS(); const i = h.days.indexOf(day); if (i >= 0) h.days.splice(i, 1); else { h.days.push(day); spark(el); } await saveX('habits'); render(); return true; }
+  if (d.shop) { const x = X('shopping').list.find(x => x.id === d.shop); if (x) { x.done = !x.done; await saveX('shopping'); render(); } return true; }
+  if ('shopclear' in d) { X('shopping').list = X('shopping').list.filter(x => !x.done); await saveX('shopping'); render(); return true; }
+  if (d.xdel) { const [k, id] = d.xdel.split(':'); if (!await confirmBox('Видалити запис?', 'Видалити')) return true; X(k).list = X(k).list.filter(x => x.id !== id); await saveX(k); render(); return true; }
+  if ('diarysave' in d) { const v = $('#diaryIn').value.trim(); const dd = X('diary').days; if (v) dd[todayS()] = v; else delete dd[todayS()]; await saveX('diary'); toast('Записано'); return true; }
+  return false;
+}
+
 /* ---------- views ---------- */
-const ORDER = ['today', 'calendar', 'tasks', 'matrix', 'notes', 'sections'];
+const ORDER = ['today', 'calendar', 'tasks', 'matrix', 'notes', 'sections', 'bookmarks'];
 function turn(el, dir) {
   if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   el.classList.remove('turnF', 'turnB'); void el.offsetWidth; el.classList.add(dir > 0 ? 'turnF' : 'turnB');
   el.addEventListener('animationend', () => el.classList.remove('turnF', 'turnB'), { once: true });
 }
-const TITLES = { today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи' };
+const TITLES = { today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи', bookmarks: 'Закладки' };
 function render() {
   const v = ui.view;
-  $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || 'Розділ') : TITLES[v];
+  $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || 'Розділ') : v === 'bookmarks' && ui.plug ? PLUGINS.find(p => p.k === ui.plug).name : TITLES[v];
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections })[v]();
+  const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks })[v]();
   const vEl = $('#view');
   vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
   if (v === 'today') { startOak(); fetchWeather(false); }
@@ -330,7 +438,8 @@ function vToday() {
     <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
     <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
-    ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}`;
+    ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
+    ${todayPlugins()}`;
 }
 function vCalendar() {
   if (!ui.calMonth) ui.calMonth = ui.calSel.slice(0, 7);
@@ -609,7 +718,7 @@ async function dataURLToBlob(u) { return await (await fetch(u)).blob(); }
 async function exportAll() {
   const audio = [];
   for (const a of await dbAll('audio')) audio.push({ id: a.id, type: a.type, duration: a.duration, created: a.created, data: await blobToDataURL(a.blob) });
-  const data = { app: 'planner', version: 1, exported: now(), sections: S.sections, tasks: S.tasks, events: S.events, notes: S.notes, audio };
+  const data = { app: 'planner', version: 1, exported: now(), sections: S.sections, tasks: S.tasks, events: S.events, notes: S.notes, extra: Object.entries(S.extra).map(([id, data]) => ({ id, data })), audio };
   const name = 'planner-backup-' + todayS() + '.json';
   const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
   try { localStorage.setItem('lastExport', todayS()); } catch (e) {}
@@ -628,7 +737,7 @@ function importAll() {
     if (!data || data.app !== 'planner') { toast('Це не файл резервної копії планувальника'); return; }
     if (!await confirmBox(`Замінити всі поточні дані даними з файлу від ${String(data.exported || '').slice(0, 10)}? Поточні дані буде видалено.`, 'Замінити')) return;
     for (const s of STORES) await dbClear(s);
-    for (const s of ['sections', 'tasks', 'events', 'notes']) for (const x of (data[s] || [])) await dbPut(s, x);
+    for (const s of ['sections', 'tasks', 'events', 'notes', 'extra']) for (const x of (data[s] || [])) await dbPut(s, x);
     for (const a of (data.audio || [])) await dbPut('audio', { id: a.id, type: a.type, duration: a.duration, created: a.created, blob: await dataURLToBlob(a.data) });
     urls.clear(); await load(); closeSheet(); render(); toast('Дані відновлено');
   };
@@ -940,6 +1049,7 @@ function moreMenu() {
   const th = localStorage.getItem('theme') || '';
   const last = localStorage.getItem('lastExport');
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
+    <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, авто, дні народження, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
     <button data-m="gcal">${ICON.event}Google Календар${gConnected() ? ' · увімкнено' : ''}</button>
@@ -949,6 +1059,7 @@ function moreMenu() {
   </div>`);
   bindClose(sh);
   sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { if (b.dataset.th) localStorage.setItem('theme', b.dataset.th); else localStorage.removeItem('theme'); applyTheme(); sh.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); });
+  sh.querySelector('[data-m=bookmarks]').onclick = () => { closeSheet(); ui.plug = null; go('bookmarks'); };
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
   sh.querySelector('[data-m=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
   sh.querySelector('[data-m=import]').onclick = importAll;
@@ -984,9 +1095,10 @@ function route() {
 }
 let booted = false;
 document.addEventListener('click', async e => {
-  const el = e.target.closest('button,[role=button]'); if (!el) return;
+  const el = e.target.closest('button,[role=button],input[data-plugon]'); if (!el) return;
   const d = el.dataset;
   if (e.target.closest('#oak')) { gust(); return; }
+  if (await plugClick(d, el)) return;
   if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) spark(el); await save('tasks', t); render(); } }
   else if (d.openTask) editTask(d.openTask);
   else if (d.openEvent) editEvent(d.openEvent);
@@ -1007,7 +1119,9 @@ document.addEventListener('click', async e => {
   else if (d.secedit) editSection(d.secedit);
   else if ('secadd' in d) editSection(null);
 });
+document.addEventListener('submit', e => { const f = e.target.closest('[data-addf]'); if (!f) return; e.preventDefault(); plugSubmit(f); });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'diaryIn') { e.preventDefault(); document.querySelector('[data-diarysave]').click(); return; }
   if (e.key === 'Escape' && sheetStack.length) closeSheet();
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); }
 });
@@ -1172,6 +1286,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
 /* ---------- boot ---------- */
 async function load() {
   for (const s of ['sections', 'tasks', 'events', 'notes']) S[s] = (await dbAll(s)) || [];
+  S.extra = {}; for (const x of (await dbAll('extra')) || []) S.extra[x.id] = x.data;
   if (!S.sections.length && !localStorage.getItem('seeded')) {
     for (let i = 0; i < DEFAULT_SECTIONS.length; i++) await save('sections', { id: uid(), name: DEFAULT_SECTIONS[i][0], color: DEFAULT_SECTIONS[i][1], order: i });
     try { localStorage.setItem('seeded', '1'); } catch (e) {}

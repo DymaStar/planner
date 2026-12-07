@@ -98,6 +98,13 @@ h2:first-child{margin-top:6px}
 @keyframes snow{from{transform:translate(0,0)}to{transform:translate(var(--x,10px),265px)}}
 @keyframes tw{to{opacity:.2}}
 @keyframes flash{0%,93%,97%,100%{opacity:0}94%,96%{opacity:.5}}
+.ribbons{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.ribbon{border:0;min-height:48px;padding:0 16px 0 14px;color:#fff8e6;background:var(--c);font:700 18px/1 var(--serif);clip-path:polygon(0 0,100% 0,calc(100% - 10px) 50%,100% 100%,0 100%);padding-right:24px;border-radius:6px 0 0 6px}
+.hd{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--card);font-size:12px;color:var(--mute);padding:0}
+.hd.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.sw-tog{position:relative;width:52px;height:32px;flex:none}.sw-tog input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.sw-tog span{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .2s}.sw-tog span::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw-tog input:checked+span{background:var(--ok)}.sw-tog input:checked+span::after{transform:translateX(20px)}
 .tally{font:italic 600 18px/1.2 var(--serif);color:var(--mute);text-align:right;padding-bottom:4px}
 @keyframes sway{from{transform:rotate(calc(var(--a,1.2deg)*-1))}to{transform:rotate(var(--a,1.2deg))}}
 @keyframes gust{30%{transform:rotate(calc(var(--a,1.2deg)*4))}60%{transform:rotate(calc(var(--a,1.2deg)*-2))}}
