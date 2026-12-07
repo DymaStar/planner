@@ -105,6 +105,8 @@ h2:first-child{margin-top:6px}
 .sw-tog{position:relative;width:52px;height:32px;flex:none}.sw-tog input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
 .sw-tog span{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .2s}.sw-tog span::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .sw-tog input:checked+span{background:var(--ok)}.sw-tog input:checked+span::after{transform:translateX(20px)}
+.banner{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:45;max-width:620px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:10px 8px 10px 16px;border-radius:16px;background:var(--leather);color:#f6e7c4;box-shadow:0 10px 30px rgba(30,15,5,.4);animation:up .25s}
+.banner .main{flex:1;display:flex;flex-direction:column}.banner b{font:700 19px/1.2 var(--serif)}.banner span{font-size:14px;opacity:.85}.banner .btn{min-height:42px;background:#f3d68a;color:#3a1d0c}.banner .ib{color:#f6e7c4}
 .tally{font:italic 600 18px/1.2 var(--serif);color:var(--mute);text-align:right;padding-bottom:4px}
 @keyframes sway{from{transform:rotate(calc(var(--a,1.2deg)*-1))}to{transform:rotate(var(--a,1.2deg))}}
 @keyframes gust{30%{transform:rotate(calc(var(--a,1.2deg)*4))}60%{transform:rotate(calc(var(--a,1.2deg)*-2))}}
@@ -192,6 +194,7 @@ audio{width:100%}
 </head>
 <body>
 <header class="top"><h1 id="ttl">Сьогодні</h1>
+<button class="ib" id="searchBtn" aria-label="Пошук"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
 <button class="ib" id="moreBtn" aria-label="Розділи й налаштування"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></header>
 <main id="view"><p class="empty">Завантаження…</p></main>
 <button class="fab" id="fab" aria-label="Додати"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>

@@ -4,6 +4,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const buzz = p => { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(p); };
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -29,6 +30,7 @@ const ICON = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   l: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m15 5-7 7 7 7"/></svg>',
   r: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>',
   file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>'
 };
 
@@ -283,7 +285,7 @@ function gust() {
   const o = document.getElementById('oak'); if (!o) return;
   o.classList.remove('gust'); void o.getBBox(); o.classList.add('gust');
   setTimeout(() => o.classList.remove('gust'), 1700);
-  dropLeaf(6); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+  dropLeaf(6); try { buzz(12); } catch (e) {}
 }
 function spark(el) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -292,7 +294,7 @@ function spark(el) {
   s.style.setProperty('--x', ((Math.random() - .5) * 50).toFixed(0) + 'px');
   s.innerHTML = '<svg viewBox="0 0 20 20"><path d="M3 17C3 8 9 3 17 3c0 8-5 14-14 14z" fill="#6f8a3c"/><path d="M3 17 13 7" stroke="#3f5a25" stroke-width="1.5"/></svg>';
   document.body.appendChild(s); setTimeout(() => s.remove(), 1000);
-  try { navigator.vibrate && navigator.vibrate(10); } catch (e) {}
+  try { buzz(10); } catch (e) {}
 }
 
 /* ---------- bookmarks (plugins): habits, shopping, car, birthdays, diary ---------- */
@@ -419,6 +421,7 @@ function render() {
   const vEl = $('#view');
   vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
   if (v === 'today') { startOak(); fetchWeather(false); }
+  clearTimeout(render.t); render.t = setTimeout(syncSwState, 800);
 }
 function vToday() {
   const t = todayS(); const d = new Date();
@@ -537,6 +540,7 @@ function editTask(id, preset = {}) {
     <div class="qhint" id="qh"></div>
     <div class="two"><label class="fld"><span>Дата</span><input class="in" type="date" name="date" value="${esc(t.date)}"></label>
     <label class="fld"><span>Час</span><input class="in" type="time" name="time" value="${esc(t.time)}"></label></div>
+    ${remSelect(t.remind)}
     <label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(t.section)}</select></label>
     <label class="fld"><span>Подробиці</span><textarea class="in" name="notes" rows="3">${esc(t.notes)}</textarea></label>
   </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
@@ -548,7 +552,9 @@ function editTask(id, preset = {}) {
   const doSave = async () => {
     const fd = new FormData(f); const title = String(fd.get('title')).trim();
     if (!title) { f.title.focus(); toast('Додай назву'); return; }
-    Object.assign(t, { title, date: fd.get('date'), time: fd.get('time'), section: fd.get('section'), notes: fd.get('notes') });
+    Object.assign(t, { title, date: fd.get('date'), time: fd.get('time'), section: fd.get('section'), notes: fd.get('notes'), remind: fd.get('remind') });
+    if (t.remind !== '' && !t.date) { toast('Для нагадування вибери дату'); return; }
+    if (t.remind !== '' && 'Notification' in window && Notification.permission === 'default') askNotify();
     await save('tasks', t); closeSheet(); render(); toast('Збережено');
   };
   f.onsubmit = e => { e.preventDefault(); doSave(); };
@@ -563,6 +569,7 @@ function editEvent(id, preset = {}) {
     <label class="fld"><span>Дата</span><input class="in" type="date" name="date" value="${esc(e.date)}" required></label>
     <div class="two"><label class="fld"><span>Початок</span><input class="in" type="time" name="start" value="${esc(e.start)}"></label>
     <label class="fld"><span>Кінець</span><input class="in" type="time" name="end" value="${esc(e.end)}"></label></div>
+    ${remSelect(e.remind ?? (id ? '' : '30'))}
     <label class="fld"><span>Місце</span><input class="in" name="place" value="${esc(e.place)}"></label>
     <label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(e.section)}</select></label>
     <label class="fld"><span>Опис</span><textarea class="in" name="notes" rows="3">${esc(e.notes)}</textarea></label>
@@ -574,7 +581,8 @@ function editEvent(id, preset = {}) {
   const doSave = async () => {
     const fd = new FormData(f); const title = String(fd.get('title')).trim();
     if (!title) { toast('Додай назву'); return; } if (!fd.get('date')) { toast('Вибери дату'); return; }
-    Object.assign(e, { title, date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), place: fd.get('place'), section: fd.get('section'), notes: fd.get('notes') });
+    Object.assign(e, { title, date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), place: fd.get('place'), section: fd.get('section'), notes: fd.get('notes'), remind: fd.get('remind') });
+    if (e.remind !== '' && 'Notification' in window && Notification.permission === 'default') askNotify();
     const toG = !!fd.get('toG'); if (gConnected() && !e.gId) lsSet('gPushDefault', toG ? '1' : '0');
     closeSheet();
     await gPushEvent(e, toG);
@@ -1049,6 +1057,7 @@ function moreMenu() {
   const th = localStorage.getItem('theme') || '';
   const last = localStorage.getItem('lastExport');
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
+    <button data-m="notif">${ICON.bell}Нагадування і ранковий сувій</button>
     <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, авто, дні народження, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
@@ -1059,6 +1068,7 @@ function moreMenu() {
   </div>`);
   bindClose(sh);
   sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { if (b.dataset.th) localStorage.setItem('theme', b.dataset.th); else localStorage.removeItem('theme'); applyTheme(); sh.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); });
+  sh.querySelector('[data-m=notif]').onclick = () => { closeSheet(); notifSettings(); };
   sh.querySelector('[data-m=bookmarks]').onclick = () => { closeSheet(); ui.plug = null; go('bookmarks'); };
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
   sh.querySelector('[data-m=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
@@ -1139,6 +1149,7 @@ document.addEventListener('touchend', e => {
 }, { passive: true });
 $('#fab').onclick = addMenu;
 $('#moreBtn').onclick = moreMenu;
+$('#searchBtn').onclick = searchSheet;
 window.addEventListener('hashchange', route);
 
 /* ---------- task by voice / quick text ---------- */
@@ -1211,6 +1222,127 @@ function quickTask(listen) {
   mic.onclick = go; if (listen) go();
 }
 
+/* ---------- reminders, morning scroll, search ---------- */
+const REM_OPTS = [['', 'Без нагадування'], ['0', 'У момент події'], ['10', 'За 10 хвилин'], ['30', 'За 30 хвилин'], ['60', 'За 1 годину'], ['1440', 'За 1 день']];
+const remSelect = v => `<label class="fld"><span>Нагадування</span><select class="in" name="remind">${REM_OPTS.map(([k, n]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+function remindAt(x) {
+  if (x.remind === '' || x.remind == null || !x.date) return 0;
+  const tm = x.time || x.start || '09:00'; const d = parseD(x.date); const [h, m] = tm.split(':'); d.setHours(+h, +m, 0, 0);
+  return d.getTime() - (+x.remind) * 60000;
+}
+function dueReminders() {
+  const shown = JSON.parse(lsGet('remShown', '{}')); const nowT = Date.now(); const out = [];
+  for (const [kind, arr] of [['task', S.tasks], ['event', S.events]]) for (const x of arr) {
+    if (kind === 'task' && x.done) continue;
+    const at = remindAt(x); if (!at || at > nowT || nowT - at > 36 * 3600e3) continue;
+    const key = x.id + '@' + at; if (shown[key]) continue; out.push({ kind, x, key });
+  }
+  return out;
+}
+async function notify(title, body, tag) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) { await reg.showNotification(title, { body, tag, icon: 'icon-192.png', badge: 'icon-192.png', data: { url: './#today' } }); return true; }
+    new Notification(title, { body, tag, icon: 'icon-192.png' }); return true;
+  } catch (e) { return false; }
+}
+async function checkReminders() {
+  const due = dueReminders(); if (!due.length) return;
+  const shown = JSON.parse(lsGet('remShown', '{}'));
+  for (const { kind, x, key } of due) {
+    shown[key] = Date.now();
+    const when = (x.time || x.start) ? `${fmtDate(x.date)} о ${x.time || x.start}` : fmtDate(x.date);
+    await notify(kind === 'task' ? 'Справа: ' + x.title : 'Подія: ' + x.title, when + (x.place ? ' · ' + x.place : ''), key);
+    if (!document.hidden) banner(`${kind === 'task' ? 'Нагадування' : 'Скоро подія'}: ${x.title}`, when, () => kind === 'task' ? editTask(x.id) : editEvent(x.id));
+  }
+  for (const k of Object.keys(shown)) if (Date.now() - shown[k] > 7 * 864e5) delete shown[k];
+  lsSet('remShown', JSON.stringify(shown));
+}
+function banner(title, sub, onOpen) {
+  const b = document.createElement('div'); b.className = 'banner';
+  b.innerHTML = `<div class="main"><b>${esc(title)}</b><span>${esc(sub)}</span></div><button class="btn" data-bo>Відкрити</button><button class="ib" data-bx aria-label="Закрити">${ICON.x}</button>`;
+  document.body.appendChild(b);
+  b.querySelector('[data-bo]').onclick = () => { b.remove(); onOpen && onOpen(); };
+  b.querySelector('[data-bx]').onclick = () => b.remove();
+  setTimeout(() => b.remove(), 60000);
+  try { buzz([30, 60, 30]); } catch (e) {}
+}
+function topThree() {
+  const t = todayS(); const open = S.tasks.filter(x => !x.done);
+  const score = x => (x.important && x.urgent ? 100 : 0) + (x.date && x.date < t ? 60 : 0) + (x.date === t ? 40 : 0) + (x.important ? 25 : 0) + (x.urgent ? 15 : 0) - (x.date && x.date > t ? 50 : 0);
+  return open.filter(x => !x.date || x.date <= t || (x.important && x.urgent)).sort((a, b) => score(b) - score(a) || byTaskOrder(a, b)).slice(0, 3);
+}
+function morningDue() {
+  if (lsGet('mornOn', '1') !== '1') return false;
+  const t = todayS(); if (lsGet('mornShown') === t) return false;
+  const [h, m] = lsGet('mornTime', '07:00').split(':'); const d = new Date(); return d.getHours() * 60 + d.getMinutes() >= +h * 60 + +m && d.getHours() < 14;
+}
+function morningScroll(force) {
+  if (!force && !morningDue()) return;
+  lsSet('mornShown', todayS());
+  const top = topThree(); const ev = S.events.filter(e => e.date === todayS()).sort(byEvent)[0];
+  const d = new Date();
+  const sh = openSheet(`${sheetHead('Ранковий сувій')}<div class="sb">
+    <p style="margin:0;font:italic 600 22px/1.3 var(--serif)">${d.getDate()} ${MONTHS_G[d.getMonth()]}, ${WDL[d.getDay()]}. ${top.length ? 'Три головні справи:' : 'Головних справ немає, гарний день для планів.'}</p>
+    ${top.length ? `<div class="list">${top.map((x, i) => `<div class="row" style="gap:12px"><b style="font:700 28px/1 var(--serif);color:var(--gold);width:22px">${i + 1}</b>${taskRow(x).replace(/^<div class="row[^"]*"[^>]*>/, '<div class="main" style="flex-direction:row;align-items:center;gap:10px" data-task="' + esc(x.id) + '">')}</div>`).join('')}</div>` : ''}
+    ${ev ? `<h2 style="margin-top:6px">Перша подія</h2><div class="list">${eventRow(ev, { noDate: true })}</div>` : ''}
+  </div><div class="btns"><button class="btn pri" data-close>До справ</button></div>`);
+  bindClose(sh);
+}
+async function morningNotify() {
+  if (!morningDue() || !document.hidden) return;
+  const top = topThree(); if (!top.length) return;
+  if (await notify('Ранковий сувій', top.map((x, i) => `${i + 1}. ${x.title}`).join('\n'), 'morning')) lsSet('mornShown', todayS());
+}
+async function askNotify() {
+  if (!('Notification' in window)) { toast('Цей браузер не показує сповіщення. На iPhone спершу додай застосунок на головний екран.'); return false; }
+  const r = await Notification.requestPermission(); if (r !== 'granted') { toast('Сповіщення не дозволено. Нагадування показуватимуться всередині застосунку.'); return false; }
+  await registerPeriodic(); toast('Сповіщення увімкнено'); return true;
+}
+async function registerPeriodic() {
+  try { const reg = await navigator.serviceWorker.ready; if ('periodicSync' in reg) { await reg.periodicSync.register('planner-check', { minInterval: 60 * 60 * 1000 }); } } catch (e) {}
+}
+function syncSwState() {
+  // the service worker reads this snapshot to show reminders/morning scroll when the app is closed (Chrome on Android)
+  try {
+    const snap = { at: Date.now(), morning: lsGet('mornOn', '1') === '1' ? lsGet('mornTime', '07:00') : '', mornShown: lsGet('mornShown'), top: topThree().map(x => x.title),
+      rem: [...S.tasks.filter(x => !x.done), ...S.events].map(x => ({ id: x.id, t: x.title, at: remindAt(x), when: (x.time || x.start || '') })).filter(r => r.at && r.at > Date.now() - 3600e3).slice(0, 300) };
+    caches.open('planner-state').then(c => c.put('./__state', new Response(JSON.stringify(snap), { headers: { 'Content-Type': 'application/json' } })));
+  } catch (e) {}
+}
+function notifSettings() {
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const ios = /iPhone|iPad/.test(navigator.userAgent);
+  const sh = openSheet(`${sheetHead('Нагадування')}<div class="sb">
+    <p style="margin:0">Сповіщення: <b>${perm === 'granted' ? 'дозволено' : perm === 'denied' ? 'заборонено в налаштуваннях браузера' : perm === 'unsupported' ? 'недоступні в цьому браузері' : 'ще не дозволено'}</b></p>
+    <div class="warn">Чесно про обмеження: поки застосунок відкритий, нагадування спрацьовують точно. Коли він закритий, Chrome на Android сам вирішує, як часто будити застосунок (зазвичай раз на кілька годин), тож сповіщення може запізнитися. ${ios ? 'На iPhone сповіщення працюють лише для застосунку, доданого на головний екран, і лише поки він відкритий або щойно був відкритий.' : 'На iPhone сповіщення працюють лише для застосунку, доданого на головний екран.'} Для будильника використовуй будильник телефона.</div>
+    <label class="row" style="border:1px solid var(--line);border-radius:12px"><span class="main"><span class="t">Ранковий сувій</span><span class="s"><span>три головні справи і перша подія</span></span></span><label class="sw-tog"><input type="checkbox" id="mornOn" ${lsGet('mornOn', '1') === '1' ? 'checked' : ''}><span></span></label></label>
+    <label class="fld"><span>Час ранкового сувою</span><input class="in" type="time" id="mornTime" value="${esc(lsGet('mornTime', '07:00'))}"></label>
+  </div><div class="btns"><button class="btn" data-mtest>Показати сувій</button>${perm !== 'granted' && perm !== 'unsupported' ? '<button class="btn pri" data-nperm>Дозволити сповіщення</button>' : '<button class="btn pri" data-close>Готово</button>'}</div>`);
+  bindClose(sh);
+  sh.querySelector('#mornOn').onchange = e => { lsSet('mornOn', e.target.checked ? '1' : '0'); syncSwState(); };
+  sh.querySelector('#mornTime').onchange = e => { lsSet('mornTime', e.target.value || '07:00'); syncSwState(); };
+  sh.querySelector('[data-mtest]').onclick = () => { closeSheet(); morningScroll(true); };
+  const np = sh.querySelector('[data-nperm]'); if (np) np.onclick = async () => { await askNotify(); closeSheet(); };
+}
+function searchSheet() {
+  const sh = openSheet(`${sheetHead('Пошук')}<div class="sb"><input class="in" id="sq" type="search" placeholder="Справи, події, нотатки…" autofocus enterkeyhint="search"><div id="sr"></div></div>`, { full: true });
+  bindClose(sh);
+  const q = sh.querySelector('#sq'), out = sh.querySelector('#sr');
+  const norm = s => String(s || '').toLowerCase().replace(/ʼ|'/g, '’');
+  const run = () => {
+    const w = norm(q.value).trim().split(/\s+/).filter(Boolean); if (!w.length) { out.innerHTML = ''; return; }
+    const hit = (...f) => { const t = norm(f.join(' ')); return w.every(x => t.includes(x)); };
+    const tks = S.tasks.filter(x => hit(x.title, x.notes, secById(x.section)?.name)).sort((a, b) => a.done - b.done || byTaskOrder(a, b)).slice(0, 50);
+    const evs = S.events.filter(x => hit(x.title, x.notes, x.place, x.src)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
+    const nts = S.notes.filter(x => hit(x.title, x.text, secById(x.section)?.name)).slice(0, 50);
+    out.innerHTML = (tks.length ? `<h2>Справи · ${tks.length}</h2>${listOr(tks.map(x => taskRow(x)), '')}` : '') + (evs.length ? `<h2>Події · ${evs.length}</h2>${listOr(evs.map(e => eventRow(e)), '')}` : '') + (nts.length ? `<h2>Нотатки · ${nts.length}</h2>${listOr(nts.map(noteRow), '')}` : '') || '<p class="empty">Нічого не знайдено.</p>';
+  };
+  q.oninput = run;
+  out.addEventListener('click', e => { if (e.target.closest('[data-open-task],[data-open-event],[data-open-note]')) setTimeout(() => { const s = sheetStack[0]; if (s) { s.el.remove(); sheetStack.shift(); } }, 0); });
+}
+
 /* ---------- gestures: swipe a task row, drag in the matrix ---------- */
 function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : todayS(); t.date = addDays(base, 1); }
 (() => {
@@ -1249,7 +1381,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     const t = S.tasks.find(x => x.id === s.id); if (!t) return;
     if (s.dx > 0) { t.done = !t.done; if (t.done) spark(r.querySelector('.chk') || r); }
     else { postponeTask(t); toast('Перенесено на ' + fmtDate(t.date)); }
-    try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+    try { buzz(12); } catch (e) {}
     await save('tasks', t); render();
   });
   document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); cancelDrag(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
@@ -1257,7 +1389,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     if (!dg) return; dg.on = true;
     const r = dg.row.getBoundingClientRect(); const g = dg.row.cloneNode(true);
     g.className = 'row ghost'; g.style.width = r.width + 'px'; document.body.appendChild(g); dg.ghost = g; dg.ox = x - r.left; dg.oy = y - r.top;
-    dg.row.classList.add('dragsrc'); try { navigator.vibrate && navigator.vibrate(20); } catch (e) {}
+    dg.row.classList.add('dragsrc'); try { buzz(20); } catch (e) {}
     moveDrag(x, y);
   }
   function moveDrag(x, y) {
@@ -1304,6 +1436,10 @@ async function boot() {
   }
   if (gConnected()) { setTimeout(() => gSync(false), 1500); setInterval(() => { if (!document.hidden) gSync(false); }, 15 * 60000); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && gConnected() && Date.now() - Date.parse(lsGet('gLast') || 0) > 5 * 60000) gSync(false); });
+  setInterval(() => { checkReminders(); morningNotify(); }, 30000); setTimeout(checkReminders, 2000);
+  setTimeout(() => morningScroll(false), 1200);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); morningScroll(false); } });
+  if ('Notification' in window && Notification.permission === 'granted') registerPeriodic();
   // refresh "today" when the day changes while app stays open
   let lastDay = todayS();
   setInterval(() => { if (todayS() !== lastDay) { lastDay = todayS(); render(); } }, 60000);
