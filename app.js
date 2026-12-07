@@ -896,6 +896,7 @@ function moreMenu() {
 }
 function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
+    <button data-a="quick">${ICON.mic}Справа голосом</button>
     <button data-a="task">${ICON.task}Справа</button><button data-a="event">${ICON.event}Подія</button>
     <button data-a="note">${ICON.note}Текстова нотатка</button><button data-a="voice">${ICON.mic}Голосова нотатка</button></div>`);
   bindClose(sh);
@@ -907,7 +908,8 @@ function newItem(kind) {
   else if (ui.view === 'today' && kind === 'task') p.date = todayS();
   const sec = ui.view === 'sections' && ui.secOpen ? ui.secOpen : ui.view === 'tasks' && !['all', 'none'].includes(ui.taskSec) ? ui.taskSec : ui.view === 'notes' && !['all', 'none'].includes(ui.noteSec) ? ui.noteSec : '';
   if (sec) p.section = sec;
-  if (kind === 'task') editTask(null, p);
+  if (kind === 'quick') quickTask(true);
+  else if (kind === 'task') editTask(null, p);
   else if (kind === 'event') editEvent(null, p);
   else if (kind === 'note') editNote(null, p);
   else editNote(null, { ...p, startRec: true });
@@ -963,6 +965,76 @@ document.addEventListener('touchend', e => {
 $('#fab').onclick = addMenu;
 $('#moreBtn').onclick = moreMenu;
 window.addEventListener('hashchange', route);
+
+/* ---------- task by voice / quick text ---------- */
+const WD_FULL = { 'понеділ': 1, 'вівтор': 2, 'серед': 3, 'четвер': 4, 'пʼятниц': 5, "п'ятниц": 5, 'пятниц': 5, 'субот': 6, 'неділ': 0 };
+const NUMW = { 'першій': 1, 'одній': 1, 'другій': 2, 'третій': 3, 'четвертій': 4, 'пʼятій': 5, "п'ятій": 5, 'шостій': 6, 'сьомій': 7, 'восьмій': 8, 'девʼятій': 9, "дев'ятій": 9, 'десятій': 10, 'одинадцятій': 11, 'дванадцятій': 12 };
+function parseQuick(raw) {
+  let s = ' ' + raw.trim() + ' '; const out = { important: false, urgent: false, date: '', time: '', section: '' };
+  const cut = re => { const m = s.match(re); if (m) s = s.replace(m[0], ' '); return m; };
+  if (cut(/\s(дуже\s)?важлив(о|а|е)(?=[\s,.!?]|$)[,.]?/i)) out.important = true;
+  if (cut(/\s(дуже\s)?терміново(?=[\s,.!?]|$)[,.]?/i)) out.urgent = true;
+  const t = todayS(); let m;
+  if (cut(/\sпіслязавтра(?=[\s,.!?]|$)/i)) out.date = addDays(t, 2);
+  else if (cut(/\sзавтра(?=[\s,.!?]|$)/i)) out.date = addDays(t, 1);
+  else if (cut(/\sсьогодні(?=[\s,.!?]|$)/i)) out.date = t;
+  else if (m = cut(/\sчерез\s(\d+|один|два|три|тиждень)\s*(дн(і|я|ів)|день|тижн(і|я|ів))?(?=[\s,.!?]|$)/i)) {
+    const n = { 'один': 1, 'два': 2, 'три': 3, 'тиждень': 7 }[m[1].toLowerCase()] || +m[1];
+    out.date = addDays(t, /тижн/i.test(m[2] || '') ? n * 7 : n);
+  } else if (m = cut(/\s(?:в|у|во)\s(понеділ\S*|вівтор\S*|серед\S*|четвер\S*|п.?ятниц\S*|субот\S*|неділ\S*)/i)) {
+    const k = Object.keys(WD_FULL).find(k => m[1].toLowerCase().replace("'", 'ʼ').startsWith(k.replace("'", 'ʼ'))) || Object.keys(WD_FULL).find(k => m[1].toLowerCase().startsWith(k));
+    const wd = WD_FULL[k]; const d = parseD(t); let add = (wd - d.getDay() + 7) % 7; if (add === 0) add = 7; out.date = addDays(t, add);
+  } else if (m = cut(new RegExp('\\s(\\d{1,2})\\s(' + MONTHS_G.join('|') + ')(?=[\\s,.!?]|$)', 'i'))) {
+    const mi = MONTHS_G.indexOf(m[2].toLowerCase()); const y = new Date().getFullYear();
+    let d = new Date(y, mi, +m[1]); if (ymd(d) < t) d = new Date(y + 1, mi, +m[1]); out.date = ymd(d);
+  }
+  if (m = cut(/\s(?:о|об|на)\s(\d{1,2})(?:[:.\s](\d{2}))?(?:\s(годин\S*))?(?:\s(ранку|вечора|дня|ночі))?(?=\s)/i)) {
+    let h = +m[1]; const mm = m[2] || '00'; if (/вечора|дня/i.test(m[4] || '') && h < 12) h += 12; if (h < 24 && +mm < 60) out.time = pad(h) + ':' + mm;
+  } else if (m = cut(/\s(?:о|об)\s(\S+ій)(?:\s(ранку|вечора|дня))?(?=[\s,.!?]|$)/i)) {
+    let h = NUMW[m[1].toLowerCase()]; if (h) { if (/вечора|дня/i.test(m[2] || '') && h < 12) h += 12; out.time = pad(h) + ':00'; }
+  }
+  for (const sec of S.sections) {
+    const re = new RegExp('\\s(?:(?:в|у|до)\\s)?(?:розділ\\S*\\s)?' + sec.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\S*', 'i');
+    if (re.test(s) && (new RegExp('розділ\\S*\\s' + sec.name, 'i').test(s) || new RegExp(sec.name + '\\S*\\s*$', 'i').test(s.trim()))) { s = s.replace(re, ' '); out.section = sec.id; break; }
+  }
+  if (out.time && !out.date) out.date = out.time < pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()) ? addDays(t, 1) : t;
+  let title = s.replace(/\s+/g, ' ').replace(/^[\s,.\-–]+|[\s,.\-–]+$/g, '').replace(/\s,/g, ',');
+  out.title = title ? title[0].toUpperCase() + title.slice(1) : '';
+  return out;
+}
+function quickTask(listen) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const sh = openSheet(`${sheetHead('Справа голосом')}<div class="sb">
+    ${SR ? `<div class="rec" style="padding:4px 0"><button class="recbtn" id="qmic" aria-label="Говорити">${ICON.mic}</button><div id="qst" style="color:var(--mute);text-align:center">Натисни й скажи, наприклад: «завтра о 10 замінити масло, важливо»</div></div>` : `<p class="qhint" style="margin:0">Напиши або продиктуй клавіатурою, наприклад: «завтра о 10 замінити масло, важливо»</p>`}
+    <textarea class="in" id="qtx" rows="2" placeholder="Що треба зробити і коли?" ${SR ? '' : 'autofocus'}></textarea>
+    <div id="qpv"></div>
+  </div><div class="btns"><button class="btn" data-qfull>Детальніше</button><button class="btn pri" data-qadd>Створити</button></div>`, { sticky: true, onClose: () => { try { rec && rec.abort(); } catch (e) {} } });
+  bindClose(sh);
+  const tx = sh.querySelector('#qtx'), pv = sh.querySelector('#qpv');
+  const show = () => {
+    const r = parseQuick(tx.value); const q = quadOf(r);
+    pv.innerHTML = r.title ? `<div class="list"><div class="row"><span class="main"><span class="t">${esc(r.title)}</span><span class="s">${[r.date ? `<span>${esc(fmtDate(r.date))}${r.time ? ' ' + esc(r.time) : ''}</span>` : '<span>без дати</span>', r.section ? `<span>${secPill(r.section)}</span>` : '', r.important ? '<span class="flag f-i">важливо</span>' : '', r.urgent ? '<span class="flag f-u">терміново</span>' : '', `<span style="color:${q.c}">${q.name}</span>`].join('')}</span></span></div></div>` : '';
+    return r;
+  };
+  tx.oninput = show;
+  const add = async () => { const r = show(); if (!r.title) { toast('Скажи, що треба зробити'); return; }
+    await save('tasks', { id: uid(), title: r.title, notes: '', section: r.section, date: r.date, time: r.time, important: r.important, urgent: r.urgent, done: false, created: now() });
+    closeSheet(); render(); toast('Справу додано'); };
+  sh.querySelector('[data-qadd]').onclick = add;
+  sh.querySelector('[data-qfull]').onclick = () => { const r = show(); closeSheet(); editTask(null, { title: r.title, date: r.date, time: r.time, important: r.important, urgent: r.urgent, section: r.section }); };
+  let rec = null;
+  if (!SR) return;
+  const mic = sh.querySelector('#qmic'), st = sh.querySelector('#qst');
+  const go = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = 'uk-UA'; rec.interimResults = true; rec.continuous = false;
+    rec.onresult = e => { tx.value = [...e.results].map(r => r[0].transcript).join(' '); show(); };
+    rec.onerror = e => { st.textContent = e.error === 'not-allowed' ? 'Немає доступу до мікрофона. Можна написати текстом.' : 'Не почув. Спробуй ще раз або напиши.'; };
+    rec.onend = () => { mic.classList.remove('live'); rec = null; if (tx.value.trim()) st.textContent = 'Перевір і натисни «Створити»'; };
+    try { rec.start(); mic.classList.add('live'); st.textContent = 'Слухаю…'; } catch (e) { rec = null; }
+  };
+  mic.onclick = go; if (listen) go();
+}
 
 /* ---------- gestures: swipe a task row, drag in the matrix ---------- */
 function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : todayS(); t.date = addDays(base, 1); }
