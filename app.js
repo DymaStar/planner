@@ -167,6 +167,8 @@ const PAL = {
 };
 const isDark = () => document.documentElement.dataset.theme === 'dark' || document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches;
 function oakSvg() {
+  if (lsGet('oakMode', 'photo') === 'photo') return oakPhoto();
+  OAK.ground = 244;
   const R = rng(20261207); const tips = []; const W = 400, H = 260;
   const se = season(); const leafCols = PAL[se];
   const doneTotal = S.tasks.filter(t => t.done).length;
@@ -212,10 +214,39 @@ function oakSvg() {
   const flies = dark && (se === 'summer' || se === 'spring') && !(wx && /rain|snow|storm/.test(wx.kind)) ? Array.from({ length: 9 }, () => `<circle class="ff" cx="${40 + R() * 320}" cy="${60 + R() * 160}" r="${1.6 + R() * 1.4}" fill="#ffe28a" style="--t:${5 + R() * 5}s;--x:${(R() - .5) * 60}px;--y:${(R() - .5) * 50}px;animation-delay:${-R() * 8}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
   const [back, front] = weatherLayers(wx, night, R);
   const ground = snowy ? `<path d="M20 246q90-10 180-6t180 4v8H20z" fill="#fbfbf7" opacity=".9"/>` : `<path d="M30 244q60-8 120-3t120 2 100-1" stroke="var(--leaf)" stroke-width="2" fill="none" opacity=".5"/>`;
-  return `<svg class="oak" id="oak" viewBox="-20 -6 ${W + 40} ${H + 6}" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Дуб. Торкнись, щоб подув вітер">
+  return `<svg class="oak" id="oak" viewBox="-20 -6 ${W + 40} ${H + 6}" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Дуб. Торкнись, щоб подув вітер">
     ${back}<ellipse cx="200" cy="244" rx="150" ry="12" fill="#3a2a14" opacity=".16"/>${ground}
     <path d="M186 240q-14 4-28 4M214 240q16 4 30 3M196 241q-4 6-12 8" stroke="#5a3a1c" stroke-width="5" stroke-linecap="round" fill="none"/>
     <g fill="none" stroke="#5a3a1c" stroke-linecap="round">${tree}</g><g id="falls"></g>${front}${flies}</svg>`;
+}
+
+/* photo oak: real photo (morning mist / golden evening) + the same live layers on top */
+const OAK_PH = {
+  morning: { src: 'img/oak-morning.webp', cx: 200, cy: 112, rx: 180, ry: 95, ground: 306, glow: [214, 150] },
+  evening: { src: 'img/oak-evening.webp', cx: 200, cy: 105, rx: 195, ry: 95, ground: 290, glow: [222, 120] }
+};
+function oakPhoto() {
+  const R = rng(20261207); const h = new Date().getHours();
+  const P = OAK_PH[h >= 4 && h < 12 ? 'morning' : 'evening'];
+  const se = season(); const grow = Math.min(1, S.tasks.filter(t => t.done).length / 120);
+  const wx = weatherNow(); const night = wx ? !wx.day : h >= 21 || h < 5;
+  const snowy = wx && (wx.kind === 'snow' || wx.temp <= 0) || se === 'winter' && !wx;
+  OAK.tips = Array.from({ length: 40 }, () => { const a = R() * Math.PI * 2, r = Math.sqrt(R()); return [P.cx + Math.cos(a) * P.rx * r, P.cy + Math.sin(a) * P.ry * r * .9]; });
+  OAK.season = se; OAK.ground = P.ground;
+  const f = [`saturate(${(.78 + .32 * grow).toFixed(2)})`, `brightness(${(.94 + .08 * grow).toFixed(2)})`,
+    { spring: 'hue-rotate(-12deg) saturate(1.12) brightness(1.04)', summer: '', autumn: 'sepia(.5) saturate(1.5) hue-rotate(-18deg)', winter: 'grayscale(.75) brightness(1.08) contrast(.92)' }[se],
+    night ? 'brightness(.55) saturate(.75)' : ''].join(' ');
+  const flies = night && (se === 'summer' || se === 'spring') && !(wx && /rain|snow|storm/.test(wx.kind)) ? Array.from({ length: 9 }, () => `<circle class="ff" cx="${(30 + R() * 340).toFixed(0)}" cy="${(80 + R() * 200).toFixed(0)}" r="${(1.6 + R() * 1.4).toFixed(1)}" fill="#ffe28a" style="--t:${(5 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 60).toFixed(0)}px;--y:${((R() - .5) * 50).toFixed(0)}px;animation-delay:${(-R() * 8).toFixed(1)}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
+  let [back, front] = weatherLayers(wx, night, R);
+  back = back.replace(/<circle cx="385" cy="15" r="13" fill="var\(--card\)"[^>]*\/>/, '');
+  const snow = snowy ? `<path d="M0 ${P.ground - 8}q100-14 200-6t200 2V320H0z" fill="url(#snowg)"/>` : '';
+  return `<div class="oakph${night ? ' night' : ''}" role="button" aria-label="Дуб. Торкнись, щоб подув вітер"><img src="${P.src}" alt="" style="filter:${f}" decoding="async">
+    <svg class="oak photo" id="oak" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><radialGradient id="oglow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfbf7" stop-opacity="0"/><stop offset=".35" stop-color="#fbfbf7" stop-opacity=".85"/></linearGradient></defs>
+    ${night ? '<rect width="400" height="320" fill="#0b1630" opacity=".28"/>' : ''}
+    <circle class="glow" cx="${P.glow[0]}" cy="${P.glow[1]}" r="${(70 + 60 * grow).toFixed(0)}" fill="url(#oglow)" opacity="${night ? 0 : (.12 + .4 * grow).toFixed(2)}"/>
+    ${back}${snow}<g id="falls"></g>${front}${flies}</svg></div>`;
 }
 
 /* ---------- weather over the oak (Open-Meteo, no key) ---------- */
@@ -269,7 +300,7 @@ function dropLeaf(n = 1) {
     el.setAttribute('d', `M${x} ${y}c4-6 10-6 12 0c-2 6-8 7-12 0z`); el.setAttribute('fill', c);
     el.setAttribute('class', 'fl'); el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
     el.style.setProperty('--x', ((Math.random() - .4) * 120).toFixed(0) + 'px');
-    el.style.setProperty('--y', (244 - y + 4).toFixed(0) + 'px');
+    el.style.setProperty('--y', ((OAK.ground || 244) - y + 4 + Math.random() * 14).toFixed(0) + 'px');
     el.style.setProperty('--r', ((Math.random() - .5) * 900).toFixed(0) + 'deg');
     el.style.setProperty('--t', (4 + Math.random() * 4).toFixed(1) + 's');
     el.addEventListener('animationend', () => el.remove());
@@ -436,7 +467,7 @@ function vToday() {
   return `<div class="page"><div class="hero"><div><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
     <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
     <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
-    ${oakSvg()}</div>
+    ${oakSvg()}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${lsGet('oakMode', 'photo') === 'photo' ? 'малюнок' : 'фото'}</button></div>
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
     <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
@@ -1108,6 +1139,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('button,[role=button],input[data-plugon]'); if (!el) return;
   const d = el.dataset;
   if (e.target.closest('#oak')) { gust(); return; }
+  if (d.oakmode !== undefined) { lsSet('oakMode', lsGet('oakMode', 'photo') === 'photo' ? 'drawn' : 'photo'); render(); startOak(); return; }
   if (await plugClick(d, el)) return;
   if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) spark(el); await save('tasks', t); render(); } }
   else if (d.openTask) editTask(d.openTask);
