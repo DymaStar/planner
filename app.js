@@ -476,7 +476,7 @@ function vToday() {
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
     <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
     ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
-    ${todayPlugins()}`;
+    ${tripsToday()}${moodToday()}${todayPlugins()}`;
 }
 function vCalendar() {
   if (!ui.calMonth) ui.calMonth = ui.calSel.slice(0, 7);
@@ -1483,7 +1483,7 @@ function inkType(el, text) { // dictated text is "written" letter by letter
   }));
   return inkQueue;
 }
-function inkIds() { const ids = new Set(); ['tasks', 'notes', 'events'].forEach(k => S[k].forEach(x => ids.add(x.id))); (S.extra.journal?.list || []).forEach(x => ids.add(x.id)); (S.extra.contacts?.list || []).forEach(x => ids.add(x.id)); return ids; }
+function inkIds() { const ids = new Set(); ['tasks', 'notes', 'events'].forEach(k => S[k].forEach(x => ids.add(x.id))); (S.extra.journal?.list || []).forEach(x => ids.add(x.id)); (S.extra.contacts?.list || []).forEach(x => ids.add(x.id)); (S.extra.trips?.list || []).forEach(x => ids.add(x.id)); Object.keys(S.extra.mood?.days || {}).forEach(d => ids.add('mood-' + d)); return ids; }
 function inkAfter() {
   const ids = inkIds(); const prev = INK.known; INK.known = ids;
   if (calm()) { INK.strike = null; return; }
@@ -1552,8 +1552,10 @@ function vBook() {
   if (k === 'me') return vMe();
   if (k === 'contacts') return vContacts();
   if (JKINDS.includes(k)) return vJournal(k);
+  if (k === 'trips') return vTrips();
+  if (k === 'mood') return vMood();
   const J = XD('journal').list;
-  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0 }; J.forEach(x => cnt[x.kind]++);
+  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length }; J.forEach(x => cnt[x.kind]++);
   const line = (attr, c, n, h, num) => `<button class="row toc" ${attr}><i class="tocrib" style="--c:${c}"></i><span class="main"><span class="t">${esc(n)}</span><span class="s"><span>${esc(h)}</span></span></span>${num ? `<span class="tocn">${num}</span>` : ''}</button>`;
   return `<p class="qhint" style="margin:0 0 10px">Зміст книги. Кожна стрічка-закладка відкриває свою сторінку.</p><div class="list">` +
     line('data-bk="notes"', '#5c6b3a', 'Нотатки', 'текстові й голосові', S.notes.length) +
@@ -1863,6 +1865,7 @@ function afterRender(v) {
   if (v === 'bookmarks' && ui.plug === 'shopping' && Array.isArray(X('shopping').list) && X('shopping').list.some(x => !x.done)) vEl.insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><button class="btn" data-shopshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися списком покупок</button></div>`);
   const st = vEl.querySelector('.bkstrip .on'); if (st) st.scrollIntoView({ block: 'nearest', inline: 'center' });
   inkAfter();
+  wave2After(v);
 }
 document.addEventListener('click', async e => {
   const el = e.target.closest('button,[role=button]'); if (!el) return;
@@ -1897,7 +1900,7 @@ $('#fab').onclick = () => {
 function bookSearch(hit) {
   const cs = XD('contacts').list.filter(c => hit(c.name, c.phone, c.phone2, c.email, c.desc, c.address)).slice(0, 30);
   const js = XD('journal').list.filter(x => hit(x.title, x.text, (x.tags || []).join(' '), BK[x.kind].name)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
-  return (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '');
+  return (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '') + moodSearch(hit);
 }
 
 /* ---------- boot ---------- */
@@ -2446,6 +2449,382 @@ async function finCsv() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   toast('Таблицю збережено');
 }
+
+/* ---------- wave 2: travel planner (ribbon «Подорожі») ----------
+   extra.trips = { list: [trip], scratched: [ISO2] }; trip photos live in the IDB 'photos' store (exported with the backup).
+   The scratch map uses vendor/world.js (simplified Natural Earth borders), loaded only when needed and precached by the SW. */
+BK.trips = { name: 'Подорожі', hint: 'майбутні, зараз і де вже був', c: '#2e6b8a' };
+BK.mood = { name: 'Настрій', hint: 'настрій дня, добрі справи, вдячність', c: '#b8652a' };
+ui.tripTab = ''; ui.mapV = 'world'; ui.moodM = '';
+const XT = () => { const T = S.extra.trips = S.extra.trips || {}; T.list = T.list || []; T.scratched = T.scratched || []; return T; };
+const XM = () => { const M = S.extra.mood = S.extra.mood || {}; M.days = M.days || {}; return M; };
+const saveE = async k => { await dbPut('extra', { id: k, data: S.extra[k] }); };
+let RNAMES = null; try { RNAMES = new Intl.DisplayNames(['uk'], { type: 'region' }); } catch (e) {}
+const ccName = c => { if (!c) return ''; if (c === 'XK') return 'Косово'; try { return RNAMES ? RNAMES.of(c) : c; } catch (e) { return c; } };
+const flag = c => /^[A-Z]{2}$/.test(c || '') ? String.fromCodePoint(...[...c].map(ch => 127397 + ch.charCodeAt(0))) : '';
+const GEO = { rings: null };
+async function world() {
+  if (GEO.rings) return GEO.rings;
+  if (!self.WORLD) await loadScript('vendor/world.js');
+  const R = {};
+  for (const [k, s] of Object.entries(self.WORLD)) R[k] = s.split('|').map(g => { let x = 0, y = 0; return g.split(' ').map(p => { const i = p.indexOf(','); x += +p.slice(0, i); y += +p.slice(i + 1); return [x, y]; }); });
+  return GEO.rings = R;
+}
+function inRing(x, y, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+async function countryAt(lat, lon) {
+  const R = await world(); const x = lon * 10, y = lat * 10;
+  for (const [k, rs] of Object.entries(R)) if (rs.some(r => inRing(x, y, r))) return k;
+  let best = '', bd = 15 * 15; // small countries vanish when simplified: take the nearest border within ~1.5°
+  for (const [k, rs] of Object.entries(R)) for (const r of rs) for (const [px, py] of r) { const d = (px - x) ** 2 + (py - y) ** 2; if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+function parseCoords(a, b) {
+  const s = String(a || '').trim();
+  const m = s.match(/(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (m && !String(b || '').trim()) return [+m[1], +m[2]];
+  const n = v => { const x = parseFloat(String(v || '').trim().replace(',', '.')); return isFinite(x) ? x : NaN; };
+  return [n(a), n(b)];
+}
+const okCoords = (la, lo) => isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0);
+const dayDiff = (a, b) => Math.round((parseD(b) - parseD(a)) / 864e5);
+function tripSt(t, d = todayS()) { if (t.been) return 'past'; if (!t.from) return 'next'; const end = t.to || t.from; return end < d ? 'past' : t.from <= d ? 'now' : 'next'; }
+function tripDates(t) {
+  if (!t.from) return '';
+  const a = parseD(t.from), b = t.to && t.to !== t.from ? parseD(t.to) : null, cy = new Date().getFullYear();
+  const y = x => x.getFullYear() !== cy ? ' ' + x.getFullYear() : '';
+  if (!b) return `${a.getDate()} ${MONTHS_G[a.getMonth()]}${y(a)}`;
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${b.getDate()} ${MONTHS_G[b.getMonth()]}${y(b)}`;
+  return `${a.getDate()} ${MONTHS_G[a.getMonth()]}${a.getFullYear() !== b.getFullYear() ? ' ' + a.getFullYear() : ''} – ${b.getDate()} ${MONTHS_G[b.getMonth()]}${y(b)}`;
+}
+function tripWhen(t) {
+  const d = todayS(), st = tripSt(t, d);
+  if (!t.from) return st === 'past' ? 'уже відбулась' : 'дати ще не вибрані';
+  if (st === 'now') { const n = dayDiff(t.from, d) + 1, all = dayDiff(t.from, t.to || t.from) + 1; return all > 1 ? `день ${n} з ${all}` : 'сьогодні'; }
+  if (st === 'next') { const n = dayDiff(d, t.from); return n === 1 ? 'завтра' : n < 60 ? `через ${n} дн.` : n < 365 ? `через ${Math.round(n / 30)} міс.` : `через ${Math.round(n / 365)} р.`; }
+  const n = dayDiff(t.to || t.from, d); return n < 1 ? 'щойно' : n < 45 ? `${n} дн. тому` : n < 365 ? `${Math.round(n / 30)} міс. тому` : `${Math.floor(n / 365)} р. тому`;
+}
+const tripName = t => t.title || t.place || ccName(t.cc) || 'Подорож';
+const starsH = (n, attr) => `<span class="stars">${[1, 2, 3, 4, 5].map(i => attr ? `<button type="button" class="st${i <= n ? ' on' : ''}" ${attr}="${i}" aria-label="${i} з 5">${IC.star}</button>` : `<i class="st${i <= n ? ' on' : ''}">${IC.star}</i>`).join('')}</span>`;
+const phUrls = new Map();
+async function phUrl(id) { if (!phUrls.has(id)) phUrls.set(id, await photoURL(id)); return phUrls.get(id); }
+function fillThumbs(root = document) { root.querySelectorAll('img[data-ph]:not([src])').forEach(async im => { const u = await phUrl(im.dataset.ph); if (u) im.src = u; else im.replaceWith(Object.assign(document.createElement('span'), { className: im.className + ' tflag', textContent: '🧭' })); }); }
+function tripRow(t) {
+  const st = tripSt(t), P = t.pack || [], done = P.filter(x => x.done).length;
+  const where = [t.place, ccName(t.cc)].filter(Boolean).join(', ');
+  return `<button class="row trow" data-trip="${esc(t.id)}">${t.photos && t.photos.length ? `<img class="tthumb" data-ph="${esc(t.photos[0])}" alt="">` : `<span class="tthumb tflag">${flag(t.cc) || '🧭'}</span>`}
+    <span class="main"><span class="t" data-ink="${esc(t.id)}">${esc(tripName(t))}</span>
+    <span class="s">${where && where !== tripName(t) ? `<span>${esc(where)}</span>` : ''}${t.from ? `<span>${esc(tripDates(t))}</span>` : ''}<span${st === 'now' ? ' class="over"' : ''}>${esc(tripWhen(t))}</span>${P.length && st !== 'past' ? `<span>готово ${done}/${P.length}</span>` : ''}${t.stars ? starsH(t.stars) : ''}</span></span></button>`;
+}
+function tripGroups() {
+  const d = todayS(), by = { next: [], now: [], past: [] };
+  XT().list.forEach(t => by[tripSt(t, d)].push(t));
+  by.next.sort((a, b) => (a.from || '9999').localeCompare(b.from || '9999') || (a.created || '').localeCompare(b.created || ''));
+  by.now.sort((a, b) => a.from.localeCompare(b.from));
+  by.past.sort((a, b) => (b.to || b.from || '').localeCompare(a.to || a.from || ''));
+  return by;
+}
+function visitedSets() {
+  const by = tripGroups(), V = new Set(XT().scratched), P = new Set();
+  [...by.past, ...by.now].forEach(t => t.cc && V.add(t.cc));
+  by.next.forEach(t => t.cc && !V.has(t.cc) && P.add(t.cc));
+  return { V, P, by };
+}
+function vTrips() {
+  const by = tripGroups();
+  const tab = ui.tripTab || (by.now.length ? 'now' : 'next');
+  const tabs = [['next', 'Майбутні', by.next.length], ['now', 'Зараз', by.now.length], ['past', 'Були', by.past.length], ['map', 'Мапа', '']];
+  let h = bkStrip('trips') + `<div class="seg tseg">${tabs.map(([k, n, c]) => `<button class="${tab === k ? 'on' : ''}" data-ttab="${k}">${n}${c ? ` <small>${c}</small>` : ''}</button>`).join('')}</div>`;
+  if (tab === 'map') return h + mapPage();
+  const empty = { next: 'Тут живуть плани й мрії про поїздки. Додай першу подорож: навіть без дат.', now: 'Зараз ти вдома. Коли настануть дати подорожі, вона сама переїде сюди.', past: 'Тут збиратимуться спогади: враження, зірочки, фото й координати.' }[tab];
+  h += `<button class="btn" data-tripnew style="width:100%;margin-bottom:10px">+ Нова подорож</button>` + listOr(by[tab].map(tripRow), empty);
+  if (tab === 'past' && by.past.length) {
+    const { V } = visitedSets(); const cities = new Set(by.past.map(t => (t.place || '').trim().toLowerCase()).filter(Boolean));
+    h += `<p class="qhint" style="margin:10px 0 0">Відкрито країн: ${V.size}, міст і місць: ${cities.size}. Усе видно на вкладці «Мапа».</p>`;
+  }
+  return h;
+}
+
+/* scratch map */
+const MAPV = { world: [-1800, -840, 3600, 1420], europe: [-110, -720, 560, 390], ukraine: [215, -530, 200, 100] };
+function mapPage() {
+  const { V, P, by } = visitedSets();
+  const places = [...new Map([...by.past, ...by.now].filter(t => t.place).map(t => [t.place.trim().toLowerCase(), t])).values()];
+  const pct = Math.round(V.size / 195 * 1000) / 10;
+  const tile = (c, cls) => `<button class="ctile ${cls}" data-cctile="${c}"><span>${flag(c)}</span>${esc(ccName(c))}</button>`;
+  return `<div class="fsum" style="margin-bottom:10px"><div><span class="qhint">Країн</span><b>${V.size}</b></div><div><span class="qhint">Місць</span><b>${places.length}</b></div><div><span class="qhint">Світу</span><b>${String(pct).replace('.', ',')}%</b></div></div>
+    <div class="chips">${[['world', 'Світ'], ['europe', 'Європа'], ['ukraine', 'Україна']].map(([k, n]) => `<button class="chip${ui.mapV === k ? ' on' : ''}" data-mapv="${k}">${n}</button>`).join('')}</div>
+    <div class="smap" id="smap"><div class="phwait" style="padding:30px"><div class="phspin"></div>Розгортаю мапу…</div></div>
+    <p class="qhint" style="margin:8px 0 0">Країни з минулих подорожей стираються самі. Торкнись країни, щоб стерти її вручну або повернути позолоту.</p>
+    <h2>Стерті країни · ${V.size}</h2>${V.size ? `<div class="ctiles">${[...V].sort((a, b) => ccName(a).localeCompare(ccName(b), 'uk')).map(c => tile(c, 'on')).join('')}</div>` : '<div class="list"><div class="empty">Поки жодної. Перша подорож чи дотик до мапи зітре позолоту.</div></div>'}
+    ${P.size ? `<h2>Попереду · ${P.size}</h2><div class="ctiles">${[...P].map(c => tile(c, 'plan')).join('')}</div>` : ''}
+    ${places.length ? `<h2>Міста й місця · ${places.length}</h2><div class="chips" style="flex-wrap:wrap">${places.map(t => `<button class="chip" data-trip="${esc(t.id)}">${flag(t.cc)} ${esc(t.place)}</button>`).join('')}</div>` : ''}`;
+}
+async function drawMap() {
+  const box = document.getElementById('smap'); if (!box) return;
+  let R; try { R = await world(); } catch (e) { box.innerHTML = '<div class="empty">Мапа ще не завантажилась. Відкрий застосунок з інтернетом один раз, і далі вона працюватиме офлайн.</div>'; return; }
+  if (!box.isConnected) return;
+  const { V, P, by } = visitedSets(); const vb = MAPV[ui.mapV] || MAPV.world; const k = vb[2] / 3600;
+  const paths = Object.entries(R).map(([c, rs]) => `<path data-cc="${c}" class="${V.has(c) ? 'cv' : P.has(c) ? 'cp' : 'cf'}" style="--h:${hue(c)}" d="${rs.map(r => 'M' + r.map(([x, y]) => x + ' ' + -y).join('L') + 'Z').join('')}"><title>${esc(ccName(c))}</title></path>`).join('');
+  const pts = [...by.past, ...by.now, ...by.next].filter(t => okCoords(+t.lat, +t.lon)).map(t => { const p = tripSt(t) === 'next'; return `<circle class="tpt${p ? ' p' : ''}" data-trip="${esc(t.id)}" cx="${(+t.lon * 10).toFixed(1)}" cy="${(-t.lat * 10).toFixed(1)}" r="${(Math.max(4, 18 * k)).toFixed(1)}"><title>${esc(tripName(t))}</title></circle>`; }).join('');
+  box.innerHTML = `<svg viewBox="${vb.join(' ')}" role="img" aria-label="Скретч-мапа відвіданих країн" style="--sw:${(1.4 * k + .25).toFixed(2)}"><defs><linearGradient id="foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cdb88a"/><stop offset=".45" stop-color="#ecdcae"/><stop offset=".55" stop-color="#c3a76f"/><stop offset="1" stop-color="#d9c493"/></linearGradient>
+    <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45) scale(${(k * 1.6 + .3).toFixed(2)})"><rect width="12" height="12" fill="url(#foil)"/><path d="M0 0v12" stroke="#2e6b8a" stroke-width="4" opacity=".45"/></pattern></defs>
+    <rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" class="sea"/>${paths}${pts}</svg>`;
+}
+async function scratchToggle(c, el) {
+  const T = XT(); const { by } = visitedSets();
+  const fromTrip = [...by.past, ...by.now].find(t => t.cc === c);
+  if (fromTrip) { toast(`${ccName(c)}: тут була подорож «${tripName(fromTrip)}»`); return; }
+  const i = T.scratched.indexOf(c);
+  if (i >= 0) T.scratched.splice(i, 1); else { T.scratched.push(c); buzz(15); }
+  await saveE('trips');
+  toast(i >= 0 ? `${ccName(c)}: позолоту повернуто` : `Стерто: ${flag(c)} ${ccName(c)}`);
+  if (el && i < 0 && !calm()) { el.setAttribute('class', 'cv scratch'); setTimeout(render, 900); } else render();
+}
+
+/* trip editor */
+const PACK_DEF = ['Паспорт і документи', 'Гроші й картки', 'Телефон і зарядка', 'Павербанк', 'Аптечка й ліки', 'Зубна щітка й паста', 'Одяг за погодою', 'Зручне взуття', 'Дощовик або парасоля', 'Окуляри від сонця', 'Навушники', 'Страховка'];
+const TODO_DEF = ['Купити квитки', 'Забронювати житло', 'Перевірити документи', 'Обміняти гроші', 'Домовитися, хто догляне дім'];
+function photoViewer(id, url, onDel, onCover) {
+  const sh = openSheet(`${sheetHead('Фото')}<div class="sb" style="align-items:center"><img src="${url}" alt="Фото з подорожі" style="max-width:100%;border-radius:10px"></div>
+    <div class="btns"><button class="btn" data-pdel style="color:var(--acc)">Прибрати</button>${onCover ? '<button class="btn" data-pcover>Зробити обкладинкою</button>' : ''}</div>`, { full: true });
+  bindClose(sh);
+  sh.querySelector('[data-pdel]').onclick = () => { closeSheet(); onDel(); };
+  const cv = sh.querySelector('[data-pcover]'); if (cv) cv.onclick = () => { closeSheet(); onCover(); };
+}
+async function editTrip(id, preset = {}) {
+  const T = XT(); const old = id ? T.list.find(x => x.id === id) : null; if (id && !old) return;
+  const t = old ? JSON.parse(JSON.stringify(old)) : { id: uid(), title: '', place: '', cc: '', from: '', to: '', notes: '', stars: 0, photos: [], lat: '', lon: '', pack: [], been: false, created: now(), ...preset };
+  t.pack = t.pack || []; t.photos = t.photos || [];
+  let codes = []; try { await world(); codes = Object.keys(self.WORLD); } catch (e) {}
+  if (t.cc && !codes.includes(t.cc)) codes.push(t.cc);
+  codes.sort((a, b) => ccName(a).localeCompare(ccName(b), 'uk'));
+  const added = [], dropped = []; let saved = false, stop = () => {}, autoCc = !t.cc;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const sh = openSheet(`${sheetHead(old ? tripName(t) : 'Нова подорож')}<div class="sb">
+    <label class="fld"><span>Назва</span><input class="in" id="tt" value="${esc(t.title)}" placeholder="Карпати з друзями, Відень на вихідні…"></label>
+    <div class="two"><label class="fld"><span>Місто чи місце</span><input class="in" id="tpl" value="${esc(t.place)}" placeholder="Львів"></label>
+      <label class="fld"><span>Країна</span><select class="in" id="tcc"><option value="">не вибрано</option>${codes.map(c => `<option value="${c}"${c === t.cc ? ' selected' : ''}>${flag(c)} ${esc(ccName(c))}</option>`).join('')}</select></label></div>
+    <div class="two"><label class="fld"><span>Від</span><input class="in" id="tfr" type="date" value="${esc(t.from)}"></label><label class="fld"><span>До</span><input class="in" id="tto" type="date" value="${esc(t.to)}"></label></div>
+    <label class="row" style="min-height:40px;padding:0;border:0"><input type="checkbox" id="tbeen" ${t.been ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Уже була (без точних дат)</span></label>
+    <div class="fld"><span>Координати</span><div class="two"><input class="in" id="tla" inputmode="decimal" value="${esc(t.lat)}" placeholder="Широта: 48.6208"><input class="in" id="tlo" inputmode="decimal" value="${esc(t.lon)}" placeholder="Довгота: 22.2879"></div>
+      <div class="two" style="margin-top:6px"><button type="button" class="btn" data-tgeo>📍 Моя позиція</button><a class="btn" id="tmap" target="_blank" rel="noopener">🗺 На мапі</a></div><span class="qhint" id="tgst" style="margin:2px 0 0">Можна вставити й посилання з Google Maps чи «48.62, 22.29» в одне поле.</span></div>
+    <div class="fld"><span>Оцінка</span><div id="tstars">${starsH(t.stars, 'data-tstar')}</div></div>
+    <div class="fld"><span>Враження</span><div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button type="button" class="recbtn" id="tmic" aria-label="Диктувати" style="width:48px;height:48px;flex:none">${ICON.mic}</button><span id="tst" style="color:var(--mute);font-size:14px">${SR ? 'Пиши або розкажи голосом' : 'Пиши, перо все запамʼятає'}</span></div>
+      <textarea class="in inkfield" id="tno" rows="5" placeholder="Що запамʼяталось: люди, смаки, краєвиди…">${esc(t.notes)}</textarea></div>
+    <div class="fld"><span>Фото</span><div class="tphs" id="tphs"></div></div>
+    <div class="fld"><span>Перед поїздкою зробити</span><div class="list" id="pk-todo"></div><form class="pkadd" data-pkind="todo"><input class="in" placeholder="Купити квитки, забронювати…"><button class="btn">+</button></form></div>
+    <div class="fld"><span>Взяти з собою</span><div class="list" id="pk-pack"></div><form class="pkadd" data-pkind="pack"><input class="in" placeholder="Що покласти в рюкзак (можна через кому)"><button class="btn">+</button></form>
+      <div class="two"><button type="button" class="btn" data-pkdef>Типовий список</button><button type="button" class="btn" data-pkshare>${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:4px"')}Поділитися</button></div></div>
+    ${old ? '<button type="button" class="btn" data-tdel style="color:var(--acc)">Видалити подорож</button>' : ''}
+  </div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-tsave>Зберегти</button></div>`,
+  { full: true, sticky: true, noFocus: true, onClose: () => { stop(); if (!saved) added.forEach(p => dbDel('photos', p)); } });
+  bindClose(sh);
+  const q = s => sh.querySelector(s), la = q('#tla'), lo = q('#tlo'), cc = q('#tcc'), gst = q('#tgst');
+  stop = dictate(q('#tmic'), q('#tno'), q('#tst'));
+  const updMap = () => {
+    const [a, b] = parseCoords(la.value, lo.value); const m = q('#tmap');
+    const qy = okCoords(a, b) ? `${a},${b}` : [q('#tpl').value.trim(), cc.value ? ccName(cc.value) : ''].filter(Boolean).join(', ');
+    if (qy) { m.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(qy); m.style.opacity = ''; } else { m.removeAttribute('href'); m.style.opacity = '.5'; }
+  };
+  const coordsIn = async () => {
+    const [a, b] = parseCoords(la.value, lo.value);
+    if (okCoords(a, b)) { if (!lo.value.trim()) { la.value = a; lo.value = b; } if (autoCc || !cc.value) { try { const c = await countryAt(a, b); if (c) { cc.value = c; autoCc = true; gst.textContent = `Це ${flag(c)} ${ccName(c)}`; } } catch (e) {} } }
+    updMap();
+  };
+  la.addEventListener('change', coordsIn); lo.addEventListener('change', coordsIn); la.addEventListener('paste', () => setTimeout(coordsIn, 0));
+  q('#tpl').addEventListener('input', updMap); cc.onchange = () => { autoCc = false; updMap(); };
+  updMap();
+  q('[data-tgeo]').onclick = () => {
+    if (!navigator.geolocation) { gst.textContent = 'Цей пристрій не дає визначити позицію. Введи координати вручну.'; return; }
+    gst.textContent = 'Шукаю тебе на мапі…';
+    navigator.geolocation.getCurrentPosition(async p => { la.value = p.coords.latitude.toFixed(5); lo.value = p.coords.longitude.toFixed(5); inkFlash(la); inkFlash(lo); const acc = Math.round(p.coords.accuracy); await coordsIn(); gst.textContent = (gst.textContent.startsWith('Це ') ? gst.textContent + '. ' : '') + `Точність близько ${acc > 999 ? (acc / 1000).toFixed(1) + ' км' : acc + ' м'}.`; },
+      e => { gst.textContent = e.code === 1 ? 'Немає дозволу на геолокацію. Дозволь його в налаштуваннях браузера або введи координати вручну.' : 'Не вдалося визначити позицію. Вийди ближче до неба або введи координати вручну.'; },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+  };
+  sh.addEventListener('click', e => { const b = e.target.closest('[data-tstar]'); if (!b) return; const n = +b.dataset.tstar; t.stars = t.stars === n ? 0 : n; q('#tstars').innerHTML = starsH(t.stars, 'data-tstar'); });
+  const drawPhotos = async () => {
+    const box = q('#tphs');
+    box.innerHTML = t.photos.map(p => `<button type="button" class="tph" data-tph="${esc(p)}"><img data-ph="${esc(p)}" alt="Фото"></button>`).join('') + `<label class="tph add">${ICON.cam}<span>Додати</span><input type="file" accept="image/*" multiple hidden id="tphin"></label>`;
+    fillThumbs(box);
+    q('#tphin').onchange = async ev => {
+      const files = [...ev.target.files]; if (!files.length) return; gst.textContent = gst.textContent;
+      for (const f of files) { try { const pid = await storePhoto(f); added.push(pid); t.photos.push(pid); } catch (er) { toast('Не вдалося прочитати фото'); } }
+      drawPhotos();
+    };
+    box.querySelectorAll('[data-tph]').forEach(b => b.onclick = async () => {
+      const pid = b.dataset.tph; const url = await phUrl(pid); if (!url) return;
+      photoViewer(pid, url, () => { t.photos = t.photos.filter(x => x !== pid); dropped.push(pid); drawPhotos(); }, t.photos[0] !== pid ? () => { t.photos = [pid, ...t.photos.filter(x => x !== pid)]; drawPhotos(); } : null);
+    });
+  };
+  drawPhotos();
+  const drawPack = () => ['todo', 'pack'].forEach(kind => {
+    const L = t.pack.filter(x => (x.kind || 'pack') === kind);
+    q('#pk-' + kind).innerHTML = L.length ? L.map(x => `<div class="row pk${x.done ? ' done' : ''}"><button type="button" class="chk" data-pk="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Готово'}"><i></i></button><span class="main"><span class="t">${esc(x.t)}</span></span><button type="button" class="ib" data-pkdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`).join('') : `<div class="empty" style="padding:10px 12px">${kind === 'todo' ? 'Справ перед дорогою ще немає.' : 'Список речей порожній.'}</div>`;
+  });
+  drawPack();
+  sh.addEventListener('click', e => {
+    const c = e.target.closest('[data-pk]'), dl = e.target.closest('[data-pkdel]');
+    if (c) { const x = t.pack.find(p => p.id === c.dataset.pk); if (x) { x.done = !x.done; drawPack(); if (x.done) { const r = q(`[data-pk="${CSS.escape(x.id)}"]`)?.closest('.row'); if (r && !calm()) r.classList.add('inkstrike'); } } }
+    if (dl) { t.pack = t.pack.filter(p => p.id !== dl.dataset.pkdel); drawPack(); }
+  });
+  sh.querySelectorAll('.pkadd').forEach(f => f.onsubmit = e => {
+    e.preventDefault(); const inp = f.querySelector('input'); const items = inp.value.split(/[,\n]/).map(s => s.trim()).filter(Boolean); if (!items.length) return;
+    items.forEach(s => t.pack.push({ id: uid(), t: s, done: false, kind: f.dataset.pkind })); inp.value = ''; drawPack();
+    const box = q('#pk-' + f.dataset.pkind); const last = box.lastElementChild?.querySelector('.t'); if (last && !calm()) { last.style.setProperty('--dur', '.7s'); last.classList.add('inkwrite'); }
+  });
+  q('[data-pkdef]').onclick = () => {
+    const have = new Set(t.pack.map(x => x.t.toLowerCase())); let n = 0;
+    TODO_DEF.forEach(s => { if (!have.has(s.toLowerCase())) { t.pack.push({ id: uid(), t: s, done: false, kind: 'todo' }); n++; } });
+    PACK_DEF.forEach(s => { if (!have.has(s.toLowerCase())) { t.pack.push({ id: uid(), t: s, done: false, kind: 'pack' }); n++; } });
+    drawPack(); toast(n ? `Додано пунктів: ${n}` : 'Типовий список уже є');
+  };
+  q('[data-pkshare]').onclick = () => { const L = t.pack.filter(x => !x.done); shareList({ kind: 'shopping', title: 'В дорогу: ' + (q('#tt').value.trim() || q('#tpl').value.trim() || 'подорож'), items: L.map(x => ({ title: x.t })) }); };
+  const collect = () => {
+    t.title = q('#tt').value.trim(); t.place = q('#tpl').value.trim(); t.cc = cc.value;
+    let a = q('#tfr').value, b = q('#tto').value; if (!a && b) { a = b; b = ''; } if (a && b && b < a) [a, b] = [b, a]; t.from = a; t.to = b === a ? '' : b;
+    t.been = q('#tbeen').checked; t.notes = q('#tno').value.trim();
+    const [la2, lo2] = parseCoords(la.value, lo.value); if (okCoords(la2, lo2)) { t.lat = String(+la2.toFixed(6)); t.lon = String(+lo2.toFixed(6)); } else { t.lat = ''; t.lon = ''; }
+    t.updated = now();
+  };
+  q('[data-tsave]').onclick = async () => {
+    await inkQueue; collect();
+    if (!t.title && !t.place && !t.cc) { toast('Назви подорож або вибери, куди'); return; }
+    const L = XT().list; const i = L.findIndex(x => x.id === t.id); if (i >= 0) L[i] = t; else L.push(t);
+    await saveE('trips'); saved = true; for (const p of dropped) { await dbDel('photos', p); phUrls.delete(p); }
+    closeSheet(); ui.tripTab = tripSt(t); if (ui.view === 'book' && ui.book === 'trips') render(); else render(); toast('Збережено');
+  };
+  const del = q('[data-tdel]'); if (del) del.onclick = async () => {
+    if (!await confirmBox(`Видалити подорож «${tripName(old)}» разом із фото?`, 'Видалити')) return;
+    XT().list = XT().list.filter(x => x.id !== old.id); await saveE('trips');
+    for (const p of new Set([...old.photos || [], ...t.photos])) { await dbDel('photos', p); phUrls.delete(p); }
+    saved = true; closeSheet(); render(); toast('Видалено');
+  };
+}
+function tripsToday() {
+  const d = todayS();
+  const L = XT().list.filter(t => { const s = tripSt(t, d); return s === 'now' || (s === 'next' && t.from && dayDiff(d, t.from) <= 14); }).sort((a, b) => a.from.localeCompare(b.from));
+  return L.length ? `<h2>Подорожі</h2>${listOr(L.map(tripRow), '')}` : '';
+}
+
+/* ---------- wave 2: mood calendar (ribbon «Настрій») ----------
+   extra.mood = { days: { 'YYYY-MM-DD': { m: 1..5, good, better, thanks, at } } } */
+const MOODS = [
+  { v: 1, e: '😞', n: 'важко', c: '#56658f' },
+  { v: 2, e: '😕', n: 'так собі', c: '#8f86ad' },
+  { v: 3, e: '😐', n: 'рівно', c: '#bda57c' },
+  { v: 4, e: '🙂', n: 'добре', c: '#7da35a' },
+  { v: 5, e: '😄', n: 'чудово', c: '#d9a22b' }
+];
+const moodOf = v => MOODS[Math.min(5, Math.max(1, Math.round(v))) - 1];
+const monthKey = d => d.slice(0, 7);
+const shiftMonth = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+const monthName = k => { const [y, m] = k.split('-').map(Number); return MONTHS[m - 1] + (y !== new Date().getFullYear() ? ' ' + y : ''); };
+const moodPicker = (cur, attr) => `<div class="mpick">${MOODS.map(x => `<button type="button" class="${cur === x.v ? 'on' : ''}" ${attr}="${x.v}" style="--mc:${x.c}" aria-label="${x.n}"><span>${x.e}</span><small>${x.n}</small></button>`).join('')}</div>`;
+function monthStats(k) {
+  const D = XM().days; const days = Object.keys(D).filter(d => d.startsWith(k) && D[d].m).sort();
+  const avg = days.length ? days.reduce((s, d) => s + D[d].m, 0) / days.length : 0;
+  return { days, avg };
+}
+function moodChart(k) {
+  const D = XM().days; const [y, m] = k.split('-').map(Number); const N = new Date(y, m, 0).getDate();
+  const X = i => 26 + (i - 1) * (266 / (N - 1)), Y = v => 96 - (v - 1) * 21;
+  let segs = [], cur = [];
+  for (let i = 1; i <= N; i++) { const e = D[k + '-' + pad(i)]; if (e && e.m) cur.push([X(i), Y(e.m)]); else if (cur.length) { segs.push(cur); cur = []; } }
+  if (cur.length) segs.push(cur);
+  const dots = []; for (let i = 1; i <= N; i++) { const e = D[k + '-' + pad(i)]; if (e && e.m) dots.push(`<circle cx="${X(i).toFixed(1)}" cy="${Y(e.m)}" r="3.6" fill="${moodOf(e.m).c}"/>`); }
+  return `<svg class="mchart" viewBox="0 0 300 112" role="img" aria-label="Настрій по днях місяця">${MOODS.map(x => `<line x1="24" x2="296" y1="${Y(x.v)}" y2="${Y(x.v)}" class="gl"/><text x="2" y="${Y(x.v) + 4}" font-size="11">${x.e}</text>`).join('')}
+    ${segs.map(s => s.length > 1 ? `<polyline points="${s.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}" class="ml"/>` : '').join('')}${dots.join('')}
+    ${[1, 8, 15, 22, N].map(i => `<text x="${X(i)}" y="110" font-size="9" text-anchor="middle" class="ax">${i}</text>`).join('')}</svg>`;
+}
+function vMood() {
+  const t = todayS(); const k = ui.moodM || monthKey(t); const D = XM().days; const te = D[t];
+  const [y, m] = k.split('-').map(Number); const first = new Date(y, m - 1, 1); const N = new Date(y, m, 0).getDate(); const lead = (first.getDay() + 6) % 7;
+  let h = bkStrip('mood');
+  h += te && te.m ? `<div class="list mtoday"><button class="row" data-mday="${t}"><span class="mbig">${moodOf(te.m).e}</span><span class="main"><span class="s"><span>Сьогодні: ${moodOf(te.m).n}</span></span><span class="t jt" data-ink="mood-${t}">${esc(te.good || te.thanks || te.better || 'Допиши, що доброго було сьогодні')}</span></span></button></div>`
+    : `<div class="list mtoday" style="padding:12px"><b class="mq">Як ти сьогодні?</b>${moodPicker(0, 'data-moodpick')}</div>`;
+  h += `<div class="calhead" style="margin-top:14px"><button class="ib" data-moodmove="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center">${esc(monthName(k))}</b><button class="ib" data-moodmove="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
+  h += `<div class="grid mgrid">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${'<span></span>'.repeat(lead)}${Array.from({ length: N }, (_, i) => {
+    const d = k + '-' + pad(i + 1), e = D[d], mo = e && e.m ? moodOf(e.m) : null, fut = d > t;
+    return `<button class="mday${mo ? ' has' : ''}${d === t ? ' today' : ''}" data-mday="${d}"${fut ? ' disabled' : ''}${mo ? ` style="--mc:${mo.c}"` : ''} aria-label="${i + 1}${mo ? ': ' + mo.n : ''}"><span>${i + 1}</span><i>${mo ? mo.e : e ? '✎' : ''}</i></button>`;
+  }).join('')}</div>`;
+  const st = monthStats(k), prev = monthStats(shiftMonth(k, -1));
+  const cnt = MOODS.map(x => st.days.filter(d => D[d].m === x.v).length); const mx = Math.max(1, ...cnt);
+  const elapsed = k === monthKey(t) ? +t.slice(8) : N;
+  let cmp = '';
+  if (st.days.length && prev.days.length) { const dlt = st.avg - prev.avg; cmp = Math.abs(dlt) < .15 ? 'приблизно як минулого місяця' : dlt > 0 ? 'світліше, ніж минулого місяця' : 'важче, ніж минулого місяця'; }
+  const entries = st.days.slice().reverse();
+  const lst = (f, title, empty) => { const L = Object.keys(D).filter(d => d.startsWith(k) && D[d][f]).sort().reverse(); return `<details class="mdet"${f === 'good' ? ' open' : ''}><summary>${title} · ${L.length}</summary>${listOr(L.map(d => `<button class="row" data-mday="${d}"><span class="main"><span class="s"><span>${esc(fmtDate(d))}</span>${D[d].m ? `<span>${moodOf(D[d].m).e}</span>` : ''}</span><span class="t jt" data-ink="mood-${d}">${esc(D[d][f])}</span></span></button>`), empty)}</details>`; };
+  h += `<h2>Підсумок місяця</h2><div class="list" style="padding:14px">
+    ${st.days.length ? `<div class="msum"><span class="mbig">${moodOf(st.avg).e}</span><div><b>${moodOf(st.avg).n}</b><span class="qhint">середній настрій ${String(Math.round(st.avg * 10) / 10).replace('.', ',')} з 5 · записано ${st.days.length} з ${elapsed} дн.${cmp ? '<br>' + cmp : ''}</span></div></div>
+    ${moodChart(k)}
+    <div class="fbars" style="margin-top:8px">${MOODS.slice().reverse().map(x => `<div class="fbar"><div class="fl"><span>${x.e} ${x.n}</span><b>${cnt[x.v - 1]}</b></div><div class="ft"><i style="width:${cnt[x.v - 1] ? Math.max(3, cnt[x.v - 1] / mx * 100) : 0}%;background:${x.c}"></i></div></div>`).join('')}</div>`
+    : '<div class="empty" style="padding:4px 0">Цього місяця записів ще немає. Познач настрій сьогодні, і тут зʼявиться графік.</div>'}</div>`;
+  h += lst('good', 'Добрі справи', 'Поки порожньо.') + lst('thanks', 'Вдячність', 'Поки порожньо.') + lst('better', 'Що покращити', 'Поки порожньо.');
+  return h;
+}
+function moodYearAgo(d) {
+  const ya = addDays(d, -365), e = XM().days[ya], dl = X('diary').days?.[ya];
+  if (!(e && (e.m || e.good || e.thanks)) && !dl) return '';
+  return `<div class="list mago"><div class="row"><span class="main"><span class="s"><span>Цей день рік тому</span>${e && e.m ? `<span>${moodOf(e.m).e} ${moodOf(e.m).n}</span>` : ''}</span>
+    ${dl ? `<span class="t jt">${esc(dl)}</span>` : ''}${e && e.good ? `<span class="pv">Добре: ${esc(e.good)}</span>` : ''}${e && e.thanks ? `<span class="pv">Вдячність: ${esc(e.thanks)}</span>` : ''}</span></div></div>`;
+}
+function editMood(d, pre = 0) {
+  const D = XM().days; const e = { m: 0, good: '', better: '', thanks: '', ...(D[d] || {}) }; if (pre) e.m = pre;
+  const diaryOn = plugOn('diary'); const dd = X('diary').days || {};
+  const ta = (id, label, v, ph) => `<label class="fld"><span>${label}</span><textarea class="in inkfield" id="${id}" rows="2" placeholder="${ph}">${esc(v)}</textarea></label>`;
+  const sh = openSheet(`${sheetHead(d === todayS() ? 'Настрій сьогодні' : fmtDate(d).replace(/^./, c => c.toUpperCase()))}<div class="sb">
+    ${moodPicker(e.m, 'data-mset')}
+    ${ta('mgood', 'Що доброго вдалося зробити', e.good, 'Допоміг сусідові, подзвонив мамі…')}
+    ${ta('mthanks', 'За що чи кому я вдячний', e.thanks, 'За тепле сонце, за підтримку друга…')}
+    ${ta('mbetter', 'Що хочу покращити', e.better, 'Раніше лягати спати…')}
+    ${diaryOn ? `<label class="fld"><span>Рядок у щоденник</span><input class="in" id="mdiary" value="${esc(dd[d] || '')}" placeholder="Головне за день одним рядком"></label>` : ''}
+    ${moodYearAgo(d)}
+    ${D[d] ? '<button type="button" class="btn" data-mdel style="color:var(--acc)">Стерти запис дня</button>' : ''}
+  </div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-msave>Записати</button></div>`, { full: true, noFocus: true });
+  bindClose(sh);
+  const q = s => sh.querySelector(s);
+  sh.addEventListener('click', ev => { const b = ev.target.closest('[data-mset]'); if (!b) return; e.m = e.m === +b.dataset.mset ? 0 : +b.dataset.mset; sh.querySelectorAll('[data-mset]').forEach(x => x.classList.toggle('on', +x.dataset.mset === e.m)); if (e.m) spark(b); });
+  q('[data-msave]').onclick = async () => {
+    const v = { m: e.m, good: q('#mgood').value.trim(), better: q('#mbetter').value.trim(), thanks: q('#mthanks').value.trim(), at: now() };
+    if (!v.m && !v.good && !v.better && !v.thanks) delete D[d]; else D[d] = v;
+    await saveE('mood');
+    if (diaryOn) { const l = q('#mdiary').value.trim(); if (l) dd[d] = l; else delete dd[d]; X('diary').days = dd; await saveX('diary'); }
+    closeSheet(); render(); toast('Записано');
+  };
+  const del = q('[data-mdel]'); if (del) del.onclick = async () => { if (!await confirmBox('Стерти запис настрою за цей день?', 'Стерти')) return; delete D[d]; await saveE('mood'); closeSheet(); render(); };
+}
+function moodToday() {
+  const t = todayS(), e = XM().days[t];
+  if (e && e.m) return `<h2>Настрій дня</h2><div class="list"><button class="row" data-mday="${t}"><span class="mbig" style="font-size:30px">${moodOf(e.m).e}</span><span class="main"><span class="t">${esc(moodOf(e.m).n)}</span><span class="s"><span>${e.good || e.thanks ? 'записано, торкнись щоб дописати' : 'допиши, що доброго було сьогодні'}</span></span></span></button></div>`;
+  return `<h2>Настрій дня</h2><div class="list" style="padding:10px 10px 6px">${moodPicker(0, 'data-moodpick')}</div>`;
+}
+function moodSearch(hit) {
+  const D = XM().days; const ms = Object.keys(D).filter(d => hit(D[d].good, D[d].better, D[d].thanks)).sort().reverse().slice(0, 40);
+  const ts = XT().list.filter(t => hit(t.title, t.place, ccName(t.cc), t.notes, (t.pack || []).map(x => x.t).join(' '))).slice(0, 30);
+  return (ts.length ? `<h2>Подорожі · ${ts.length}</h2>${listOr(ts.map(tripRow), '')}` : '') +
+    (ms.length ? `<h2>Настрій · ${ms.length}</h2>${listOr(ms.map(d => `<button class="row" data-mday="${d}"><span class="main"><span class="s"><span>${esc(fmtDate(d))}</span>${D[d].m ? `<span>${moodOf(D[d].m).e}</span>` : ''}</span><span class="t">${esc([D[d].good, D[d].thanks, D[d].better].filter(Boolean).join(' · '))}</span></span></button>`), '')}` : '');
+}
+function wave2After(v) {
+  if (v === 'book' && ui.book === 'trips') { fillThumbs($('#view')); if ((ui.tripTab || '') === 'map') drawMap(); }
+  if (v === 'today') fillThumbs($('#view'));
+}
+document.addEventListener('click', async e => {
+  const cp = e.target.closest && e.target.closest('#smap [data-cc]');
+  if (cp) { scratchToggle(cp.dataset.cc, cp); return; }
+  const el = e.target.closest && e.target.closest('button,[role=button],circle[data-trip]'); if (!el || el.disabled) return;
+  const d = el.dataset;
+  const inSheet = !!el.closest('.sheet');
+  if (d.trip) { if (inSheet && el.closest('#sr')) { const s = sheetStack[0]; if (s) { s.el.remove(); sheetStack.shift(); } } editTrip(d.trip); }
+  else if ('tripnew' in d) editTrip(null, ui.tripTab === 'past' ? { been: true } : {});
+  else if (d.ttab) { ui.tripTab = d.ttab; render(); }
+  else if (d.mapv) { ui.mapV = d.mapv; render(); }
+  else if (d.cctile) { const tr = tripGroups(); const hit = [...tr.now, ...tr.past, ...tr.next].find(t => t.cc === d.cctile); if (hit) editTrip(hit.id); else toast(`${flag(d.cctile)} ${ccName(d.cctile)}: стерто вручну на мапі`); }
+  else if (d.moodpick) { const t = todayS(); const D = XM().days; D[t] = { good: '', better: '', thanks: '', ...(D[t] || {}), m: +d.moodpick, at: now() }; spark(el); buzz(12); await saveE('mood'); render(); setTimeout(() => editMood(t), 250); }
+  else if (d.mday && !inSheet) editMood(d.mday);
+  else if (d.mday && el.closest('#sr')) { const s = sheetStack[0]; if (s) { s.el.remove(); sheetStack.shift(); } editMood(d.mday); }
+  else if (d.moodmove) { const k = shiftMonth(ui.moodM || monthKey(todayS()), +d.moodmove); if (k > monthKey(todayS())) return; ui.moodM = k; render(); }
+});
+{ const prevFab = $('#fab').onclick; $('#fab').onclick = () => { if (ui.view === 'book' && ui.book === 'trips') return editTrip(null); if (ui.view === 'book' && ui.book === 'mood') return editMood(todayS()); prevFab(); }; }
 
 boot();
 }

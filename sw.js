@@ -1,5 +1,5 @@
-const CACHE = 'planner-v12';
-const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2'];
+const CACHE = 'planner-v13';
+const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './vendor/world.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'planner-state').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // network-first (revalidated) so updates arrive; cache fallback offline
