@@ -406,7 +406,7 @@ async function plugClick(d, el) {
 }
 
 /* ---------- views ---------- */
-const ORDER = ['today', 'calendar', 'tasks', 'matrix', 'notes', 'sections', 'bookmarks'];
+const ORDER = ['today', 'calendar', 'tasks', 'matrix', 'book', 'notes', 'sections', 'bookmarks'];
 function turn(el, dir) {
   if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   el.classList.remove('turnF', 'turnB'); void el.offsetWidth; el.classList.add(dir > 0 ? 'turnF' : 'turnB');
@@ -417,10 +417,11 @@ function render() {
   const v = ui.view;
   $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || 'Розділ') : v === 'bookmarks' && ui.plug ? PLUGINS.find(p => p.k === ui.plug).name : TITLES[v];
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks })[v]();
+  const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks, book: vBook })[v]();
   const vEl = $('#view');
   vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
   if (v === 'today') { startOak(); fetchWeather(false); }
+  afterRender(v);
   clearTimeout(render.t); render.t = setTimeout(syncSwState, 800);
 }
 function vToday() {
@@ -1214,7 +1215,7 @@ function quickTask(listen) {
   const go = () => {
     if (rec) { rec.stop(); return; }
     rec = new SR(); rec.lang = 'uk-UA'; rec.interimResults = true; rec.continuous = false;
-    rec.onresult = e => { tx.value = [...e.results].map(r => r[0].transcript).join(' '); show(); };
+    rec.onresult = e => { tx.value = [...e.results].map(r => r[0].transcript).join(' '); inkFlash(tx); show(); };
     rec.onerror = e => { st.textContent = e.error === 'not-allowed' ? 'Немає доступу до мікрофона. Можна написати текстом.' : 'Не почув. Спробуй ще раз або напиши.'; };
     rec.onend = () => { mic.classList.remove('live'); rec = null; if (tx.value.trim()) st.textContent = 'Перевір і натисни «Створити»'; };
     try { rec.start(); mic.classList.add('live'); st.textContent = 'Слухаю…'; } catch (e) { rec = null; }
@@ -1327,7 +1328,7 @@ function notifSettings() {
   const np = sh.querySelector('[data-nperm]'); if (np) np.onclick = async () => { await askNotify(); closeSheet(); };
 }
 function searchSheet() {
-  const sh = openSheet(`${sheetHead('Пошук')}<div class="sb"><input class="in" id="sq" type="search" placeholder="Справи, події, нотатки…" autofocus enterkeyhint="search"><div id="sr"></div></div>`, { full: true });
+  const sh = openSheet(`${sheetHead('Пошук')}<div class="sb"><input class="in" id="sq" type="search" placeholder="Справи, нотатки, контакти, мрії…" autofocus enterkeyhint="search"><div id="sr"></div></div>`, { full: true });
   bindClose(sh);
   const q = sh.querySelector('#sq'), out = sh.querySelector('#sr');
   const norm = s => String(s || '').toLowerCase().replace(/ʼ|'/g, '’');
@@ -1337,7 +1338,7 @@ function searchSheet() {
     const tks = S.tasks.filter(x => hit(x.title, x.notes, secById(x.section)?.name)).sort((a, b) => a.done - b.done || byTaskOrder(a, b)).slice(0, 50);
     const evs = S.events.filter(x => hit(x.title, x.notes, x.place, x.src)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
     const nts = S.notes.filter(x => hit(x.title, x.text, secById(x.section)?.name)).slice(0, 50);
-    out.innerHTML = (tks.length ? `<h2>Справи · ${tks.length}</h2>${listOr(tks.map(x => taskRow(x)), '')}` : '') + (evs.length ? `<h2>Події · ${evs.length}</h2>${listOr(evs.map(e => eventRow(e)), '')}` : '') + (nts.length ? `<h2>Нотатки · ${nts.length}</h2>${listOr(nts.map(noteRow), '')}` : '') || '<p class="empty">Нічого не знайдено.</p>';
+    out.innerHTML = (tks.length ? `<h2>Справи · ${tks.length}</h2>${listOr(tks.map(x => taskRow(x)), '')}` : '') + (evs.length ? `<h2>Події · ${evs.length}</h2>${listOr(evs.map(e => eventRow(e)), '')}` : '') + (nts.length ? `<h2>Нотатки · ${nts.length}</h2>${listOr(nts.map(noteRow), '')}` : '') + bookSearch(hit) || '<p class="empty">Нічого не знайдено.</p>';
   };
   q.oninput = run;
   out.addEventListener('click', e => { if (e.target.closest('[data-open-task],[data-open-event],[data-open-note]')) setTimeout(() => { const s = sheetStack[0]; if (s) { s.el.remove(); sheetStack.shift(); } }, 0); });
@@ -1414,6 +1415,446 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     t.important = Q.i; t.urgent = Q.u; await save('tasks', t); render(); toast('Тепер: ' + Q.name);
   });
 })();
+
+/* ---------- wave 1: ink pen effect ---------- */
+const INK = { known: null, strike: null };
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function inkFlash(el) { if (!el || calm()) return; el.classList.remove('inkwet'); void el.offsetWidth; el.classList.add('inkwet'); }
+document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('textarea.in, input.in:not([type=date]):not([type=time]):not([type=number]):not([type=checkbox]):not([type=file])')) inkFlash(t); });
+// remember which checkbox was pressed on a not-yet-done row: after re-render it gets an animated pen strike
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.chk'); if (!b) return;
+  const row = b.closest('.row'); if (!row || row.classList.contains('done')) return;
+  const a = [...b.attributes].find(x => x.name.startsWith('data-')); if (a) INK.strike = `[${a.name}="${CSS.escape(a.value)}"]`;
+}, true);
+let inkQueue = Promise.resolve();
+function inkType(el, text) { // dictated text is "written" letter by letter
+  if (!text) return inkQueue;
+  inkQueue = inkQueue.then(() => new Promise(res => {
+    const pre = el.value && !/\s$/.test(el.value) ? ' ' : '';
+    if (calm()) { el.value += pre + text; res(); return; }
+    const s = pre + text; let i = 0;
+    const step = () => { if (!el.isConnected) return res(); el.value += s.slice(i, i + 2); i += 2; if (i % 6 === 0) inkFlash(el); el.scrollTop = el.scrollHeight; if (i < s.length) setTimeout(step, 22); else { inkFlash(el); res(); } };
+    step();
+  }));
+  return inkQueue;
+}
+function inkIds() { const ids = new Set(); ['tasks', 'notes', 'events'].forEach(k => S[k].forEach(x => ids.add(x.id))); (S.extra.journal?.list || []).forEach(x => ids.add(x.id)); (S.extra.contacts?.list || []).forEach(x => ids.add(x.id)); return ids; }
+function inkAfter() {
+  const ids = inkIds(); const prev = INK.known; INK.known = ids;
+  if (calm()) { INK.strike = null; return; }
+  if (prev) ids.forEach(id => {
+    if (prev.has(id)) return; const q = CSS.escape(id);
+    document.querySelectorAll(`#view [data-task="${q}"] .t, #view [data-open-note="${q}"] .t, #view [data-open-event="${q}"] .t, #view [data-ink="${q}"]`).forEach(t => {
+      t.style.setProperty('--dur', Math.min(1.8, .35 + (t.textContent.length * .035)) + 's'); t.classList.add('inkwrite');
+      t.addEventListener('animationend', () => t.classList.remove('inkwrite'), { once: true });
+    });
+  });
+  if (INK.strike) { const el = document.querySelector('#view ' + INK.strike); const row = el && el.closest('.row'); if (row && row.classList.contains('done')) row.classList.add('inkstrike'); INK.strike = null; }
+}
+
+/* ---------- wave 1: the Book (ribbon bookmarks), my data, contacts, dreams/ideas/sleep ---------- */
+const BK = {
+  me: { name: 'Мої дані', hint: 'телефон, адреса, важливі номери', c: '#6b4a2b' },
+  contacts: { name: 'Контакти', hint: 'записна книга з фото й соцмережами', c: '#2f6f73' },
+  wish: { name: 'Мої мрії', hint: 'чого хочу в житті', c: '#a8436a', one: 'мрія', add: 'Нова мрія' },
+  idea: { name: 'Мої ідеї', hint: 'думки, які не можна загубити', c: '#b47d12', one: 'ідея', add: 'Нова ідея' },
+  dream: { name: 'Мої сни', hint: 'записати, поки памʼятаю', c: '#3d4f8c', one: 'сон', add: 'Записати сон' }
+};
+const JKINDS = ['wish', 'idea', 'dream'];
+TITLES.book = 'Книга';
+ui.book = null; ui.jtag = ''; ui.cq = '';
+const XD = k => (S.extra[k] = S.extra[k] || ({ me: { name: '', phone: '', phone2: '', email: '', address: '', notes: '' }, contacts: { list: [] }, journal: { list: [] } })[k]);
+const saveXD = async k => { await dbPut('extra', { id: k, data: XD(k) }); };
+const telHref = p => 'tel:' + String(p || '').replace(/[^\d+*#]/g, '');
+const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+const ava = (c, big) => c.photo ? `<img class="ava${big ? ' big' : ''}" src="${esc(c.photo)}" alt="">` : `<span class="ava${big ? ' big' : ''}" style="background:hsl(${hue(c.name)} 35% 42%)">${esc(initials(c.name))}</span>`;
+const IC = {
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+  inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'
+};
+const SOC = [['site', 'Сайт', 'https://'], ['instagram', 'Instagram', 'https://instagram.com/'], ['facebook', 'Facebook', 'https://facebook.com/'], ['telegram', 'Telegram', 'https://t.me/'],
+  ['viber', 'Viber', 'viber://chat?number='], ['whatsapp', 'WhatsApp', 'https://wa.me/'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@'], ['youtube', 'YouTube', 'https://youtube.com/@'], ['linkedin', 'LinkedIn', 'https://linkedin.com/in/'], ['x', 'X', 'https://x.com/']];
+function socUrl(k, v) {
+  v = String(v || '').trim(); if (!v) return '';
+  if (/^(https?:|viber:|tg:)/i.test(v)) return v;
+  if (/^[\w-]+(\.[\w-]+)+(\/|$)/.test(v) && k !== 'viber' && k !== 'whatsapp') return 'https://' + v;
+  const pre = SOC.find(s => s[0] === k)[2];
+  if (k === 'viber') return pre + encodeURIComponent(v.replace(/[^\d+]/g, ''));
+  if (k === 'whatsapp') return pre + v.replace(/\D/g, '');
+  return pre + v.replace(/^@/, '');
+}
+function photoData(file, max = 320) {
+  return new Promise((res, rej) => {
+    const img = new Image(); const u = URL.createObjectURL(file);
+    img.onload = () => { const s = Math.min(img.naturalWidth, img.naturalHeight), k = Math.min(1, max / s); const cv = document.createElement('canvas'); cv.width = cv.height = Math.round(s * k);
+      cv.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', .82)); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); }; img.src = u;
+  });
+}
+
+function bkStrip(cur) {
+  const plugs = PLUGINS.filter(p => plugOn(p.k));
+  const r = (attr, c, n, on) => `<button class="rib${on ? ' on' : ''}" ${attr} style="--c:${c}">${esc(n)}</button>`;
+  return `<div class="bkstrip scroll">${r('data-bk=""', '#7a5a3a', 'Зміст', cur === '')}${r('data-bk="notes"', '#5c6b3a', 'Нотатки', cur === 'notes')}` +
+    Object.entries(BK).map(([k, b]) => r(`data-bk="${k}"`, b.c, b.name, cur === k)).join('') +
+    plugs.map(p => r(`data-plug="${p.k}"`, p.c, p.name, cur === 'p:' + p.k)).join('') + '</div>';
+}
+function vBook() {
+  const k = ui.book;
+  if (k === 'me') return vMe();
+  if (k === 'contacts') return vContacts();
+  if (JKINDS.includes(k)) return vJournal(k);
+  const J = XD('journal').list;
+  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0 }; J.forEach(x => cnt[x.kind]++);
+  const line = (attr, c, n, h, num) => `<button class="row toc" ${attr}><i class="tocrib" style="--c:${c}"></i><span class="main"><span class="t">${esc(n)}</span><span class="s"><span>${esc(h)}</span></span></span>${num ? `<span class="tocn">${num}</span>` : ''}</button>`;
+  return `<p class="qhint" style="margin:0 0 10px">Зміст книги. Кожна стрічка-закладка відкриває свою сторінку.</p><div class="list">` +
+    line('data-bk="notes"', '#5c6b3a', 'Нотатки', 'текстові й голосові', S.notes.length) +
+    Object.entries(BK).map(([key, b]) => line(`data-bk="${key}"`, b.c, b.name, b.hint, cnt[key])).join('') + `</div>` +
+    `<h2>Закладки</h2><div class="list">` + PLUGINS.filter(p => plugOn(p.k)).map(p => line(`data-plug="${p.k}"`, p.c, p.name, p.hint, '')).join('') +
+    line('data-bkplugs', '#8a7f70', 'Налаштувати закладки', 'увімкнути чи сховати', '') + line('data-bksecs', '#8a7f70', 'Розділи', 'Робота, Дім, Родина…', S.sections.length) + `</div>` +
+    `<h2>Обмін</h2><div class="list"><button class="row" data-bkrecv><span class="main"><span class="t">Отримати від друга</span><span class="s"><span>відкрити посилання чи файл зі списком або контактом</span></span></span>${IC.inbox.replace('<svg', '<svg width="24" height="24"')}</button></div>`;
+}
+
+/* my data */
+const SOS = [['Екстрена служба', '112'], ['Пожежна', '101'], ['Поліція', '102'], ['Швидка', '103'], ['Газова служба', '104']];
+function vMe() {
+  const m = XD('me'); if (!m.nums) m.nums = SOS.map(([name, phone]) => ({ id: uid(), name, phone }));
+  const callRow = (name, sub, phone, attrs = '') => `<div class="row"><span class="main"${attrs}><span class="t">${esc(name)}</span>${sub ? `<span class="s"><span>${esc(sub)}</span></span>` : ''}</span>${phone ? `<a class="callb" href="${esc(telHref(phone))}" aria-label="Подзвонити ${esc(name)}">${IC.phone}</a>` : ''}</div>`;
+  const imp = XD('contacts').list.filter(c => c.important).sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+  const info = [['Телефон', m.phone, telHref(m.phone)], ['Ще телефон', m.phone2, telHref(m.phone2)], ['Email', m.email, 'mailto:' + m.email], ['Адреса', m.address, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.address || '')]].filter(x => x[1]);
+  return bkStrip('me') + `<div class="list mecard"><div class="row"><span class="main"><span class="t" style="font:700 24px/1.2 var(--serif)">${esc(m.name || 'Про мене')}</span>${!info.length && !m.notes ? '<span class="s"><span>Натисни «Редагувати», щоб записати свої телефони й адресу.</span></span>' : ''}</span><button class="btn" data-meedit>Редагувати</button></div>` +
+    info.map(([n, v, href]) => `<a class="row" href="${esc(href)}"${href.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}><span class="main"><span class="s"><span>${n}</span></span><span class="t">${esc(v)}</span></span></a>`).join('') +
+    (m.notes ? `<div class="row"><span class="main"><span class="s"><span>Нотатки</span></span><span class="t" style="white-space:pre-wrap;font-weight:400">${esc(m.notes)}</span></span></div>` : '') +
+    (m.phone || m.email ? `<div class="row"><button class="btn" data-meshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Надіслати мої контакти</button></div>` : '') + `</div>` +
+    `<h2>Важливі номери</h2><div class="list">${m.nums.map(n => callRow(n.name, n.phone, n.phone, ` data-numedit="${esc(n.id)}" role="button" tabindex="0"`)).join('')}<button class="row" data-numedit=""><span class="main"><span class="t" style="color:var(--mute)">+ Додати номер</span></span></button></div>` +
+    `<h2>Важливі контакти</h2>` + listOr(imp.map(c => contactRow(c)), 'Познач контакт зірочкою «важливе» в записній книзі, і він зʼявиться тут.');
+}
+function editMe() {
+  const m = XD('me');
+  const f = (n, l, t = 'text', extra = '') => `<label class="fld"><span>${l}</span><input class="in" name="${n}" type="${t}" value="${esc(m[n] || '')}" ${extra}></label>`;
+  const sh = openSheet(`${sheetHead('Мої дані')}<form class="sb" id="mef">${f('name', 'Імʼя')}<div class="two">${f('phone', 'Телефон', 'tel', 'inputmode="tel"')}${f('phone2', 'Ще телефон', 'tel', 'inputmode="tel"')}</div>${f('email', 'Email', 'email')}${f('address', 'Адреса')}
+    <label class="fld"><span>Нотатки (номер авто, група крові, алергії…)</span><textarea class="in" name="notes" rows="3">${esc(m.notes || '')}</textarea></label></form>
+    <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-mesave>Зберегти</button></div>`, { full: true });
+  bindClose(sh);
+  sh.querySelector('[data-mesave]').onclick = async () => { const fd = new FormData(sh.querySelector('#mef')); ['name', 'phone', 'phone2', 'email', 'address', 'notes'].forEach(k => m[k] = String(fd.get(k) || '').trim()); await saveXD('me'); closeSheet(); render(); toast('Збережено'); };
+}
+function editNum(id) {
+  const m = XD('me'); const n = m.nums.find(x => x.id === id) || { id: uid(), name: '', phone: '' };
+  const sh = openSheet(`${sheetHead(id ? 'Номер' : 'Новий номер')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="nn" value="${esc(n.name)}" placeholder="Сімейний лікар, сервіс, ЖЕК…" autofocus></label><label class="fld"><span>Телефон</span><input class="in" id="np" type="tel" inputmode="tel" value="${esc(n.phone)}"></label></div>
+    <div class="btns">${id ? '<button class="btn" data-numdel style="color:var(--acc)">Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-numok>Зберегти</button></div>`);
+  bindClose(sh);
+  sh.querySelector('[data-numok]').onclick = async () => { n.name = sh.querySelector('#nn').value.trim(); n.phone = sh.querySelector('#np').value.trim(); if (!n.name || !n.phone) { toast('Вкажи назву й телефон'); return; } if (!m.nums.includes(n)) m.nums.push(n); await saveXD('me'); closeSheet(); render(); };
+  const del = sh.querySelector('[data-numdel]'); if (del) del.onclick = async () => { m.nums = m.nums.filter(x => x !== n); await saveXD('me'); closeSheet(); render(); };
+}
+
+/* contacts */
+function contactRow(c) {
+  const sub = [c.phone, c.desc && c.desc.split('\n')[0].slice(0, 60)].filter(Boolean);
+  return `<div class="row crow">${ava(c)}<span class="main" data-copen="${esc(c.id)}" role="button" tabindex="0"><span class="t" data-ink="${esc(c.id)}">${c.important ? `<i class="imp">${IC.star}</i>` : ''}${esc(c.name)}</span>${sub.length ? `<span class="s">${sub.map(s => `<span>${esc(s)}</span>`).join('')}</span>` : ''}</span>${c.phone ? `<a class="callb" href="${esc(telHref(c.phone))}" aria-label="Подзвонити ${esc(c.name)}">${IC.phone}</a>` : ''}</div>`;
+}
+function vContacts() {
+  const q = ui.cq.toLowerCase().trim();
+  const L = XD('contacts').list.filter(c => !q || [c.name, c.phone, c.phone2, c.email, c.desc].join(' ').toLowerCase().includes(q)).sort((a, b) => (b.important ? 1 : 0) - (a.important ? 1 : 0) || a.name.localeCompare(b.name, 'uk'));
+  return bkStrip('contacts') + `<div class="two" style="margin-bottom:10px"><button class="btn" data-cnew>+ Новий контакт</button>${'contacts' in navigator && navigator.contacts.select ? '<button class="btn" data-cpick>З телефону</button>' : '<button class="btn" data-bkrecv>Отримати .vcf</button>'}</div>` +
+    `<input class="in" id="cq" type="search" placeholder="Пошук у записній книзі" value="${esc(ui.cq)}" style="margin-bottom:10px">` +
+    listOr(L.map(contactRow), q ? 'Нікого не знайдено.' : 'Записна книга порожня. Додай людей, яким дзвониш найчастіше.');
+}
+function openContact(id) {
+  const c = XD('contacts').list.find(x => x.id === id); if (!c) return;
+  const links = SOC.filter(([k]) => c.links && c.links[k]).map(([k, n]) => `<a class="chip" href="${esc(socUrl(k, c.links[k]))}" target="_blank" rel="noopener">${n}</a>`).join('');
+  const sh = openSheet(`${sheetHead(c.important ? '★ Важливий контакт' : 'Контакт')}<div class="sb" style="text-align:center">${ava(c, true)}<h3 class="cname">${esc(c.name)}</h3>
+    ${c.desc ? `<p style="white-space:pre-wrap;margin:0 0 6px;text-align:left">${esc(c.desc)}</p>` : ''}
+    <div class="list" style="text-align:left">${[[c.phone, telHref(c.phone), 'Телефон'], [c.phone2, telHref(c.phone2), 'Ще телефон'], [c.email, 'mailto:' + c.email, 'Email'], [c.address, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.address || ''), 'Адреса']].filter(x => x[0]).map(([v, h, n]) => `<a class="row" href="${esc(h)}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}><span class="main"><span class="s"><span>${n}</span></span><span class="t">${esc(v)}</span></span>${h.startsWith('tel:') ? `<span class="callb">${IC.phone}</span>` : ''}</a>`).join('') || '<div class="empty">Немає номерів.</div>'}</div>
+    ${c.phone ? `<div class="two" style="margin-top:10px"><a class="btn pri" href="${esc(telHref(c.phone))}">Подзвонити</a><a class="btn" href="sms:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">SMS</a></div>` : ''}
+    ${links ? `<div class="chips" style="flex-wrap:wrap;justify-content:center;margin-top:10px">${links}</div>` : ''}</div>
+    <div class="btns"><button class="btn" data-cshare>${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px"')} Надіслати</button><button class="btn pri" data-cedit>Редагувати</button></div>`, { full: true });
+  bindClose(sh);
+  sh.querySelector('[data-cedit]').onclick = () => { closeSheet(); editContact(id); };
+  sh.querySelector('[data-cshare]').onclick = () => shareVcf([c], c.name);
+}
+function editContact(id, preset = {}) {
+  const L = XD('contacts').list; const c = L.find(x => x.id === id) || { id: uid(), name: '', phone: '', phone2: '', email: '', address: '', desc: '', photo: '', important: false, links: {}, ...preset };
+  let photo = c.photo || '';
+  const f = (n, l, t = 'text', extra = '') => `<label class="fld"><span>${l}</span><input class="in" name="${n}" type="${t}" value="${esc(c[n] || '')}" ${extra}></label>`;
+  const sh = openSheet(`${sheetHead(id ? 'Редагувати контакт' : 'Новий контакт')}<form class="sb" id="cf">
+    <div style="display:flex;gap:12px;align-items:center"><button type="button" class="phbtn" data-cphoto aria-label="Фото">${photo ? `<img src="${esc(photo)}" alt="">` : '<span>+ фото</span>'}</button>
+      <label class="fld" style="flex:1"><span>Імʼя</span><input class="in" name="name" value="${esc(c.name)}" required autofocus></label></div>
+    <div class="two">${f('phone', 'Телефон', 'tel', 'inputmode="tel"')}${f('phone2', 'Ще телефон', 'tel', 'inputmode="tel"')}</div>
+    ${f('email', 'Email', 'email')}${f('address', 'Адреса')}
+    <label class="fld"><span>Опис: хто це, звідки знаємо, що важливо памʼятати</span><textarea class="in" name="desc" rows="3">${esc(c.desc || '')}</textarea></label>
+    <label class="row" style="min-height:44px;padding:0;border:0"><input type="checkbox" name="important" ${c.important ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Важливий контакт (зверху списку і в «Моїх даних»)</span></label>
+    <details class="socd"${Object.values(c.links || {}).some(Boolean) ? ' open' : ''}><summary>Сайт і соцмережі</summary>${SOC.map(([k, n]) => `<label class="fld"><span>${n}</span><input class="in" name="s_${k}" value="${esc((c.links || {})[k] || '')}" placeholder="${k === 'viber' || k === 'whatsapp' ? 'номер телефону' : k === 'site' ? 'адреса сайту' : '@імʼя або посилання'}"></label>`).join('')}</details>
+  </form><div class="btns">${id ? '<button class="btn" data-cdel style="color:var(--acc)">Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-csave>Зберегти</button></div>`, { full: true });
+  bindClose(sh);
+  sh.querySelector('[data-cphoto]').onclick = () => {
+    const fi = $('#fileIn'); fi.accept = 'image/*'; fi.removeAttribute('capture'); fi.multiple = false; fi.value = '';
+    fi.onchange = async () => { const file = fi.files[0]; if (!file) return; try { photo = await photoData(file); sh.querySelector('[data-cphoto]').innerHTML = `<img src="${photo}" alt="">`; } catch (e) { toast('Не вдалося відкрити фото'); } };
+    fi.click();
+  };
+  sh.querySelector('[data-csave]').onclick = async () => {
+    const fd = new FormData(sh.querySelector('#cf')); const name = String(fd.get('name') || '').trim(); if (!name) { toast('Вкажи імʼя'); return; }
+    Object.assign(c, { name, photo, important: !!fd.get('important'), updated: now() }); ['phone', 'phone2', 'email', 'address', 'desc'].forEach(k => c[k] = String(fd.get(k) || '').trim());
+    c.links = {}; SOC.forEach(([k]) => { const v = String(fd.get('s_' + k) || '').trim(); if (v) c.links[k] = v; });
+    if (!L.includes(c)) L.push(c); await saveXD('contacts'); closeSheet(); render(); toast('Збережено');
+  };
+  const del = sh.querySelector('[data-cdel]'); if (del) del.onclick = async () => { if (!await confirmBox(`Видалити контакт «${c.name}»?`, 'Видалити')) return; XD('contacts').list = L.filter(x => x !== c); await saveXD('contacts'); closeSheet(); render(); };
+}
+async function pickContacts() {
+  try {
+    const props = await navigator.contacts.getProperties().catch(() => ['name', 'tel', 'email']);
+    const got = await navigator.contacts.select(props.filter(p => ['name', 'tel', 'email', 'address', 'icon'].includes(p)), { multiple: true });
+    let n = 0;
+    for (const g of got) {
+      const name = (g.name || [])[0]; if (!name) continue;
+      let photo = ''; if (g.icon && g.icon[0]) try { photo = await photoData(g.icon[0]); } catch (e) {}
+      const a = g.address && g.address[0];
+      XD('contacts').list.push({ id: uid(), name, phone: (g.tel || [])[0] || '', phone2: (g.tel || [])[1] || '', email: (g.email || [])[0] || '', address: a ? [a.addressLine && a.addressLine.join(' '), a.city].filter(Boolean).join(', ') : '', desc: '', photo, important: false, links: {}, updated: now() }); n++;
+    }
+    if (n) { await saveXD('contacts'); render(); toast('Додано контактів: ' + n); }
+  } catch (e) { if (e.name !== 'AbortError' && e.name !== 'InvalidStateError') toast('Телефон не дав доступу до контактів'); }
+}
+const vEsc = s => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+function vcard(c) {
+  const L = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + vEsc(c.name), 'N:' + vEsc(c.name) + ';;;;'];
+  if (c.phone) L.push('TEL;TYPE=CELL:' + c.phone); if (c.phone2) L.push('TEL:' + c.phone2); if (c.email) L.push('EMAIL:' + c.email);
+  if (c.address) L.push('ADR;TYPE=HOME:;;' + vEsc(c.address) + ';;;;');
+  const notes = [c.desc || c.notes]; SOC.forEach(([k, n]) => { if (c.links && c.links[k]) { const u = socUrl(k, c.links[k]); if (k === 'site') L.push('URL:' + u); else notes.push(n + ': ' + u); } });
+  if (notes.filter(Boolean).length) L.push('NOTE:' + vEsc(notes.filter(Boolean).join('\n')));
+  if (c.photo && c.photo.startsWith('data:image/jpeg;base64,')) L.push('PHOTO;ENCODING=b;TYPE=JPEG:' + c.photo.split(',')[1]);
+  L.push('END:VCARD'); return L.join('\r\n');
+}
+function parseVcf(text) {
+  const out = []; const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/); let c = null;
+  const un = s => s.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+  for (const ln of lines) {
+    const i = ln.indexOf(':'); if (i < 0) continue; const key = ln.slice(0, i).toUpperCase(), val = ln.slice(i + 1), base = key.split(';')[0].replace(/^ITEM\d+\./, '');
+    if (base === 'BEGIN') c = { id: uid(), name: '', phone: '', phone2: '', email: '', address: '', desc: '', photo: '', important: false, links: {} };
+    else if (!c) continue;
+    else if (base === 'END') { if (c.name) out.push(c); c = null; }
+    else if (base === 'FN') c.name = un(val);
+    else if (base === 'N' && !c.name) c.name = un(val.split(';').slice(0, 2).reverse().join(' ').trim());
+    else if (base === 'TEL') { if (!c.phone) c.phone = val; else if (!c.phone2) c.phone2 = val; }
+    else if (base === 'EMAIL' && !c.email) c.email = val;
+    else if (base === 'ADR' && !c.address) c.address = un(val).split(';').filter(Boolean).join(', ');
+    else if (base === 'URL' && !c.links.site) c.links.site = val;
+    else if (base === 'NOTE') c.desc = un(val);
+    else if (base === 'PHOTO' && /ENCODING=B|BASE64/.test(key)) c.photo = 'data:image/jpeg;base64,' + val.replace(/\s/g, '');
+    else if (base === 'PHOTO' && val.startsWith('data:image')) c.photo = val;
+  }
+  return out;
+}
+async function shareVcf(list, name) {
+  const file = new File([list.map(vcard).join('\r\n')], (name || 'contacts').replace(/[^\p{L}\d]+/gu, '_').slice(0, 40) + '.vcf', { type: 'text/vcard' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  downloadFile(file); toast('Файл контакту збережено');
+}
+function downloadFile(file) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+
+/* journal: dreams / ideas / sleep */
+function jRow(x) {
+  const txt = (x.text || '').trim(); const head = x.title || txt.split('\n')[0].slice(0, 80) || BK[x.kind].one;
+  const pv = x.title ? txt : txt.slice(head.length).trim();
+  return `<div class="row jrow${x.done ? ' done' : ''}">${x.kind === 'wish' ? `<button class="chk" data-jdone="${esc(x.id)}" aria-label="${x.done ? 'Ще мрію' : 'Здійснилась'}"><i></i></button>` : ''}<span class="main" data-jopen="${esc(x.id)}" role="button" tabindex="0"><span class="t" data-ink="${esc(x.id)}">${esc(head)}</span>
+    ${pv ? `<span class="pv">${esc(pv.slice(0, 220))}</span>` : ''}<span class="s"><span>${esc(fmtDate(x.date))}</span>${x.done ? '<span>здійснилась</span>' : ''}${(x.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span></span></div>`;
+}
+function vJournal(k) {
+  const all = XD('journal').list.filter(x => x.kind === k);
+  const tags = [...new Set(all.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, 'uk'));
+  if (ui.jtag && !tags.includes(ui.jtag)) ui.jtag = '';
+  const L = all.filter(x => !ui.jtag || (x.tags || []).includes(ui.jtag)).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || b.date.localeCompare(a.date) || (b.created || '').localeCompare(a.created || ''));
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const hint = { wish: 'Мрії, великі й маленькі. Коли мрія здійсниться, постав позначку, і перо її викреслить.', idea: 'Ідеї, поки вони свіжі. Будь-яку можна одним дотиком перетворити на справу.', dream: 'Сни краще записувати одразу після пробудження: натисни «Голосом» і просто розкажи.' }[k];
+  return bkStrip(k) + `<p class="qhint" style="margin:0 0 10px">${hint}</p><div class="two" style="margin-bottom:10px"><button class="btn" data-jnew="${k}">${esc(BK[k].add)}</button><button class="btn" data-jnew="${k}" data-jvoice="1">${ICON.mic.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${SR ? 'Голосом' : 'Диктувати'}</button></div>` +
+    (tags.length ? `<div class="chips"><button class="chip${!ui.jtag ? ' on' : ''}" data-jtag="">Усі</button>${tags.map(t => `<button class="chip${ui.jtag === t ? ' on' : ''}" data-jtag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : '') +
+    listOr(L.map(jRow), all.length ? 'Немає записів з цим тегом.' : 'Тут поки порожньо. Перший запис чекає на тебе.') +
+    (L.length ? `<div style="margin-top:10px"><button class="btn" data-jshareall="${k}" style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися ${ui.jtag ? 'записами #' + esc(ui.jtag) : 'усім списком'}</button></div>` : '');
+}
+function dictate(btn, ta, st) { // speech → text, "written" into the field by pen
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { st.textContent = 'Цей браузер не розпізнає голос. Натисни мікрофон на клавіатурі телефона й диктуй у поле.'; ta.focus(); return () => {}; }
+  let rec = null;
+  const stop = () => { try { rec && rec.stop(); } catch (e) {} };
+  btn.onclick = () => {
+    if (rec) { stop(); return; }
+    rec = new SR(); rec.lang = 'uk-UA'; rec.interimResults = true; rec.continuous = true;
+    rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) inkType(ta, r[0].transcript.trim()); else interim += r[0].transcript; } st.textContent = interim ? '…' + interim : 'Слухаю…'; };
+    rec.onerror = e => { st.textContent = e.error === 'not-allowed' ? 'Немає доступу до мікрофона. Можна писати текстом.' : e.error === 'no-speech' ? 'Не почув. Натисни й говори ще раз.' : 'Голос не розпізнано. Спробуй ще раз.'; };
+    rec.onend = () => { btn.classList.remove('live'); rec = null; if (!/Немає|Не почув|не розпізнано/.test(st.textContent)) st.textContent = 'Натисни мікрофон, щоб продовжити.'; };
+    try { rec.start(); btn.classList.add('live'); st.textContent = 'Слухаю…'; } catch (e) { rec = null; }
+  };
+  return stop;
+}
+function editEntry(id, kind, voice) {
+  const L = XD('journal').list; const x = L.find(e => e.id === id) || { id: uid(), kind, date: todayS(), title: '', text: '', tags: [], done: false, created: now() };
+  const k = x.kind; const allTags = [...new Set(L.filter(e => e.kind === k).flatMap(e => e.tags || []))];
+  let stop = () => {};
+  const sh = openSheet(`${sheetHead(id ? BK[k].name.replace('Мої ', '').replace(/^./, c => c.toUpperCase()) : BK[k].add)}<div class="sb">
+    <div class="two"><label class="fld"><span>Дата</span><input class="in" id="jd" type="date" value="${esc(x.date)}"></label><label class="fld"><span>Назва (необовʼязково)</span><input class="in" id="jt" value="${esc(x.title)}"></label></div>
+    <div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button class="recbtn" id="jmic" aria-label="Диктувати" style="width:56px;height:56px;flex:none">${ICON.mic}</button><span id="jst" style="color:var(--mute);font-size:14px">Пиши або натисни мікрофон і розповідай</span></div>
+    <textarea class="in inkfield" id="jx" rows="7" placeholder="${k === 'dream' ? 'Що наснилося?' : k === 'idea' ? 'Що за ідея?' : 'Про що мрієш?'}" ${voice ? '' : 'autofocus'}>${esc(x.text)}</textarea>
+    <label class="fld"><span>Теги через кому</span><input class="in" id="jg" value="${esc((x.tags || []).join(', '))}" placeholder="${k === 'dream' ? 'яскравий, повторюється' : k === 'idea' ? 'робота, дім' : 'подорож, сімʼя'}"></label>
+    ${allTags.length ? `<div class="chips" style="flex-wrap:wrap">${allTags.map(t => `<button type="button" class="chip" data-addtag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
+    ${k === 'wish' ? `<label class="row" style="min-height:44px;padding:0;border:0"><input type="checkbox" id="jdone" ${x.done ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Мрія здійснилась</span></label>` : ''}
+    ${id ? `<div class="two"><button class="btn" data-jshare>${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:4px"')}Поділитися</button>${k === 'idea' ? '<button class="btn" data-jtask>Зробити справою</button>' : '<button class="btn" data-jdel style="color:var(--acc)">Видалити</button>'}</div>${k === 'idea' ? '<button class="btn" data-jdel style="color:var(--acc)">Видалити</button>' : ''}` : ''}
+  </div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-jsave>Зберегти</button></div>`, { full: true, sticky: true, onClose: () => stop() });
+  bindClose(sh);
+  const ta = sh.querySelector('#jx'), tg = sh.querySelector('#jg');
+  stop = dictate(sh.querySelector('#jmic'), ta, sh.querySelector('#jst'));
+  sh.querySelectorAll('[data-addtag]').forEach(b => b.onclick = () => { const cur = tg.value.split(',').map(s => s.trim()).filter(Boolean); if (!cur.includes(b.dataset.addtag)) cur.push(b.dataset.addtag); tg.value = cur.join(', '); inkFlash(tg); });
+  const collect = () => { x.date = sh.querySelector('#jd').value || todayS(); x.title = sh.querySelector('#jt').value.trim(); x.text = ta.value.trim(); x.tags = [...new Set(tg.value.split(/[,#]/).map(s => s.trim().toLowerCase()).filter(Boolean))]; const d = sh.querySelector('#jdone'); if (d) x.done = d.checked; x.updated = now(); };
+  sh.querySelector('[data-jsave]').onclick = async () => { await inkQueue; collect(); if (!x.text && !x.title) { toast('Запиши хоч кілька слів'); return; } if (!L.includes(x)) L.push(x); await saveXD('journal'); closeSheet(); render(); toast('Записано'); };
+  const q = s => sh.querySelector(s);
+  if (q('[data-jshare]')) q('[data-jshare]').onclick = () => { collect(); shareList({ kind: 'entries', title: BK[k].name, items: [entryItem(x)] }); };
+  if (q('[data-jtask]')) q('[data-jtask]').onclick = () => { collect(); closeSheet(); editTask(null, { title: x.title || x.text.split('\n')[0].slice(0, 120), notes: x.title ? x.text : x.text.split('\n').slice(1).join('\n') }); };
+  sh.querySelectorAll('[data-jdel]').forEach(b => b.onclick = async () => { if (!await confirmBox('Видалити запис?', 'Видалити')) return; XD('journal').list = L.filter(e => e !== x); await saveXD('journal'); sheetStack[sheetStack.length - 1].onClose = null; closeSheet(); render(); });
+  if (voice) setTimeout(() => sh.querySelector('#jmic').click(), 250);
+}
+const entryItem = x => ({ kind: x.kind, date: x.date, title: x.title, text: x.text, tags: x.tags || [], done: !!x.done });
+
+/* ---------- wave 1: share lists with others (no accounts) ---------- */
+const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function packShare(obj) {
+  const raw = new TextEncoder().encode(JSON.stringify(obj));
+  if (window.CompressionStream) try { return 'z' + b64u(new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())); } catch (e) {}
+  return 'j' + b64u(raw);
+}
+async function unpackShare(code) {
+  const bytes = unb64u(code.slice(1));
+  const txt = code[0] === 'z' ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : new TextDecoder().decode(bytes);
+  const o = JSON.parse(txt); if (!o || !Array.isArray(o.items)) throw new Error('bad'); return o;
+}
+const shareBase = () => location.origin + location.pathname;
+function shareText(p) {
+  const line = it => p.kind === 'tasks' ? `${it.done ? '✓' : '☐'} ${it.title}${it.date ? ' (' + fmtDate(it.date) + (it.time ? ' ' + it.time : '') + ')' : ''}` : p.kind === 'shopping' ? '☐ ' + it.title : `• ${it.title || ''}${it.title && it.text ? ': ' : ''}${it.text || ''}`;
+  return `${p.title}\n${p.items.map(line).join('\n')}`;
+}
+async function shareList(p) {
+  if (!p.items.length) { toast('Список порожній'); return; }
+  p = { app: 'planner-share', v: 1, ...p };
+  const url = shareBase() + '#share=' + await packShare(p);
+  const text = shareText(p);
+  const file = new File([JSON.stringify(p)], (p.title || 'list').replace(/[^\p{L}\d]+/gu, '_').slice(0, 40) + '.planner.json', { type: 'application/json' });
+  const sh = openSheet(`${sheetHead('Поділитися')}<div class="sb"><p style="margin:0"><b>${esc(p.title)}</b> · ${p.items.length} ${p.items.length === 1 ? 'пункт' : p.items.length < 5 ? 'пункти' : 'пунктів'}</p>
+    <p class="qhint" style="margin:0">Людина отримає посилання. Якщо в неї теж є цей планувальник, список відкриється в ньому і його можна буде додати до себе. Якщо ні, вона просто побачить текст.</p>${url.length > 6000 ? '<p class="warn" style="margin:0">Список великий, посилання довге. Для месенджерів краще надіслати файлом.</p>' : ''}</div>
+    <div class="menu">${navigator.share ? `<button data-s="native">${IC.share}Надіслати… (месенджер, пошта)</button>` : ''}<button data-s="link">${ICON.file}Скопіювати посилання</button><button data-s="text">${ICON.note}Скопіювати як текст</button><button data-s="file">${ICON.file}${navigator.canShare && navigator.canShare({ files: [file] }) ? 'Надіслати файлом' : 'Зберегти файл'}</button></div>`);
+  bindClose(sh);
+  const copy = async (s, msg) => { try { await navigator.clipboard.writeText(s); toast(msg); closeSheet(); } catch (e) { const ta = document.createElement('textarea'); ta.value = s; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg); closeSheet(); } catch (e2) { toast('Не вдалося скопіювати'); } ta.remove(); } };
+  const q = s => sh.querySelector(`[data-s=${s}]`);
+  if (q('native')) q('native').onclick = async () => { try { await navigator.share({ title: p.title, text: text + '\n\nВідкрити в планувальнику:', url }); closeSheet(); } catch (e) { if (e.name !== 'AbortError') toast('Не вдалося поділитися'); } };
+  q('link').onclick = () => copy(url, 'Посилання скопійовано');
+  q('text').onclick = () => copy(text + '\n\n' + url, 'Текст скопійовано');
+  q('file').onclick = async () => { if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: p.title }); closeSheet(); return; } catch (e) { if (e.name === 'AbortError') return; } } downloadFile(file); closeSheet(); toast('Файл збережено'); };
+}
+const taskItem = t => ({ title: t.title, date: t.date || '', time: t.time || '', important: !!t.important, urgent: !!t.urgent, notes: t.notes || '', done: !!t.done });
+function shareTasks() {
+  const sec = ui.view === 'tasks' ? ui.taskSec : 'all';
+  const L = secFilter(S.tasks, sec).filter(t => !t.done).sort(byTaskOrder);
+  const name = sec === 'all' ? 'Справи' : sec === 'none' ? 'Справи без розділу' : 'Справи: ' + (secById(sec)?.name || '');
+  shareList({ kind: 'tasks', title: name, items: L.map(taskItem) });
+}
+function shareShopping() {
+  const L = (X('shopping').list || []).filter(x => !x.done && (x.name || x.title));
+  shareList({ kind: 'shopping', title: 'Покупки', items: L.map(x => ({ title: x.name || x.title })) });
+}
+function receivedSheet(p) {
+  const kinds = { tasks: 'справи', shopping: 'покупки', entries: 'записи', notes: 'нотатки' };
+  const targets = [['tasks', 'Як справи'], ['shopping', 'У список покупок'], ['note', 'Однією нотаткою']];
+  if (p.kind === 'entries') targets.unshift(['entries', 'У мої записи']);
+  const def = p.kind === 'entries' ? 'entries' : p.kind === 'shopping' && plugOn('shopping') ? 'shopping' : p.kind === 'shopping' ? 'note' : 'tasks';
+  const sh = openSheet(`${sheetHead('Тобі надіслали список')}<div class="sb"><p style="margin:0"><b>${esc(p.title || 'Список')}</b> · ${kinds[p.kind] || 'пункти'}: ${p.items.length}</p>
+    <div class="list">${p.items.map((it, i) => `<label class="row" style="min-height:48px"><input type="checkbox" data-ri="${i}" checked style="width:22px;height:22px;flex:none"><span class="main"><span class="t">${esc(it.title || (it.text || '').slice(0, 80))}</span>${it.date || it.tags?.length ? `<span class="s">${it.date ? `<span>${esc(fmtDate(it.date))}${it.time ? ' ' + esc(it.time) : ''}</span>` : ''}${(it.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>` : ''}</span></label>`).join('')}</div>
+    <label class="fld"><span>Куди додати</span><select class="in" id="rt">${targets.map(([k, n]) => `<option value="${k}"${k === def ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="fld" id="rsecw"><span>Розділ</span><select class="in" id="rsec">${secOptions('')}</select></label>
+    ${p.kind === 'tasks' && p.items.some(x => x.date) ? '<label class="row" id="rdatew" style="min-height:44px;padding:0;border:0"><input type="checkbox" id="rdate" checked style="width:22px;height:22px"><span class="main">Зберегти дати зі списку</span></label>' : ''}
+  </div><div class="btns"><button class="btn" data-close>Не треба</button><button class="btn pri" data-radd>Додати</button></div>`, { full: true });
+  bindClose(sh);
+  const rt = sh.querySelector('#rt'); const upd = () => { sh.querySelector('#rsecw').style.display = rt.value === 'tasks' || rt.value === 'note' ? '' : 'none'; const dw = sh.querySelector('#rdatew'); if (dw) dw.style.display = rt.value === 'tasks' ? '' : 'none'; }; rt.onchange = upd; upd();
+  sh.querySelector('[data-radd]').onclick = async () => {
+    const pick = p.items.filter((_, i) => sh.querySelector(`[data-ri="${i}"]`).checked); if (!pick.length) { toast('Нічого не вибрано'); return; }
+    const t = rt.value, sec = sh.querySelector('#rsec').value, keepDate = sh.querySelector('#rdate')?.checked;
+    if (t === 'tasks') for (const it of pick) await save('tasks', { id: uid(), title: String(it.title || it.text || '').slice(0, 300), notes: it.title ? (it.notes || it.text || '') : '', section: sec, date: keepDate ? it.date || '' : '', time: keepDate ? it.time || '' : '', important: !!it.important, urgent: !!it.urgent, done: false, created: now() });
+    else if (t === 'shopping') { if (!plugOn('shopping')) { X('plugins').on.push('shopping'); await saveX('plugins'); } pick.forEach(it => X('shopping').list.push({ id: uid(), name: String(it.title || it.text || '').slice(0, 200), done: false })); await saveX('shopping'); }
+    else if (t === 'entries') { pick.forEach(it => XD('journal').list.push({ id: uid(), kind: JKINDS.includes(it.kind) ? it.kind : 'idea', date: it.date || todayS(), title: it.title || '', text: it.text || '', tags: Array.isArray(it.tags) ? it.tags.map(String) : [], done: !!it.done, created: now() })); await saveXD('journal'); }
+    else await save('notes', { id: uid(), title: p.title || 'Отриманий список', text: pick.map(it => '• ' + [it.title, it.text].filter(Boolean).join(': ')).join('\n'), section: sec, date: todayS(), created: now() });
+    closeSheet(); render(); toast('Додано: ' + pick.length);
+  };
+}
+async function receiveCode(code) { try { receivedSheet(await unpackShare(code)); } catch (e) { toast('Посилання пошкоджене або неповне'); } }
+async function receiveFile(file) {
+  const text = await file.text();
+  if (/BEGIN:VCARD/i.test(text)) {
+    const got = parseVcf(text); if (!got.length) { toast('У файлі немає контактів'); return; }
+    if (!await confirmBox(`Додати в записну книгу: ${got.map(c => c.name).slice(0, 5).join(', ')}${got.length > 5 ? ' та ще ' + (got.length - 5) : ''}?`, 'Додати', false)) return;
+    XD('contacts').list.push(...got); await saveXD('contacts'); ui.book = 'contacts'; go('book'); render(); toast('Контакти додано'); return;
+  }
+  try { const p = JSON.parse(text); if (p && p.app === 'planner-share' && Array.isArray(p.items)) { receivedSheet(p); return; } if (p && p.app === 'planner') { toast('Це повна резервна копія. Її відкривають у Меню → Імпорт з файлу.'); return; } } catch (e) {}
+  toast('Не впізнаю цей файл');
+}
+function receiveSheet() {
+  const sh = openSheet(`${sheetHead('Отримати від друга')}<div class="sb"><p class="qhint" style="margin:0">Встав посилання, яке тобі надіслали, або відкрий файл (.planner.json зі списком чи .vcf з контактом).</p>
+    <input class="in" id="rl" placeholder="Встав посилання сюди" autofocus></div><div class="btns"><button class="btn" data-rfile>Відкрити файл</button><button class="btn pri" data-rgo>Відкрити посилання</button></div>`);
+  bindClose(sh);
+  sh.querySelector('[data-rgo]').onclick = () => { const m = sh.querySelector('#rl').value.match(/#share=([zj][\w-]+)/); if (!m) { toast('Це не посилання зі списком'); return; } closeSheet(); receiveCode(m[1]); };
+  sh.querySelector('[data-rfile]').onclick = () => { const fi = $('#fileIn'); fi.accept = '.json,.vcf,application/json,text/vcard,text/x-vcard'; fi.removeAttribute('capture'); fi.multiple = false; fi.value = ''; fi.onchange = () => { const f = fi.files[0]; if (f) { closeSheet(); receiveFile(f); } }; fi.click(); };
+}
+let pendingShare = (location.hash.match(/^#share=([zj][\w-]+)/) || [])[1] || '';
+if (pendingShare) history.replaceState(null, '', location.pathname + location.search + '#today');
+window.addEventListener('hashchange', () => { const m = location.hash.match(/^#share=([zj][\w-]+)/); if (m) { history.replaceState(null, '', location.pathname + location.search + '#today'); ui.view = 'today'; render(); receiveCode(m[1]); } });
+(function waitBoot() { if (!booted) { setTimeout(waitBoot, 200); return; } if (pendingShare) { const c = pendingShare; pendingShare = ''; setTimeout(() => receiveCode(c), 400); } })();
+
+/* ---------- wave 1: wiring ---------- */
+const TAB_OF = { matrix: 'tasks', notes: 'book', sections: 'book', bookmarks: 'book' };
+function afterRender(v) {
+  document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (TAB_OF[v] || v)));
+  const vEl = $('#view');
+  if (v === 'book' && ui.book) $('#ttl').textContent = BK[ui.book].name;
+  if (v === 'tasks' || v === 'matrix') vEl.insertAdjacentHTML('afterbegin', `<div class="seg"><button class="${v === 'tasks' ? 'on' : ''}" data-tview="tasks">Список</button><button class="${v === 'matrix' ? 'on' : ''}" data-tview="matrix">Матриця</button><button class="segshare" data-tshare aria-label="Поділитися справами">${IC.share}</button></div>`);
+  if (v === 'notes') vEl.insertAdjacentHTML('afterbegin', bkStrip('notes'));
+  if (v === 'bookmarks' && ui.plug) vEl.insertAdjacentHTML('afterbegin', bkStrip('p:' + ui.plug));
+  if (v === 'bookmarks' && ui.plug === 'shopping' && Array.isArray(X('shopping').list) && X('shopping').list.some(x => !x.done)) vEl.insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><button class="btn" data-shopshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися списком покупок</button></div>`);
+  const st = vEl.querySelector('.bkstrip .on'); if (st) st.scrollIntoView({ block: 'nearest', inline: 'center' });
+  inkAfter();
+}
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button,[role=button]'); if (!el) return;
+  const d = el.dataset;
+  if ('bk' in d) { if (d.bk === 'notes') { go('notes'); return; } ui.book = d.bk || null; ui.jtag = ''; if (ui.view === 'book') { render(); window.scrollTo(0, 0); } else go('book'); }
+  else if ('bkplugs' in d) { ui.plug = null; go('bookmarks'); }
+  else if ('bksecs' in d) { ui.secOpen = null; go('sections'); }
+  else if ('bkrecv' in d) receiveSheet();
+  else if ('meedit' in d) editMe();
+  else if ('meshare' in d) { const m = XD('me'); shareVcf([{ ...m, name: m.name || 'Мої контакти', notes: '', links: {} }], m.name || 'Мої контакти'); }
+  else if ('numedit' in d) { if (e.target.closest('a')) return; editNum(d.numedit); }
+  else if ('cnew' in d) editContact(null);
+  else if ('cpick' in d) pickContacts();
+  else if (d.copen) openContact(d.copen);
+  else if (d.jnew) editEntry(null, d.jnew, !!d.jvoice);
+  else if (d.jopen) editEntry(d.jopen);
+  else if ('jtag' in d) { ui.jtag = d.jtag; render(); }
+  else if (d.jdone) { const x = XD('journal').list.find(j => j.id === d.jdone); if (x) { x.done = !x.done; x.updated = now(); if (x.done) spark(el); await saveXD('journal'); render(); } }
+  else if (d.jshareall) { const L = XD('journal').list.filter(x => x.kind === d.jshareall && (!ui.jtag || (x.tags || []).includes(ui.jtag))).sort((a, b) => b.date.localeCompare(a.date)); shareList({ kind: 'entries', title: BK[d.jshareall].name + (ui.jtag ? ' #' + ui.jtag : ''), items: L.map(entryItem) }); }
+  else if (d.tview) go(d.tview);
+  else if ('tshare' in d) shareTasks();
+  else if ('shopshare' in d) shareShopping();
+});
+document.addEventListener('input', e => { if (e.target.id === 'cq') { ui.cq = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#cq'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) {} } } });
+document.querySelector('#tabs a[data-v=book]')?.addEventListener('click', () => { ui.book = null; if (ui.view === 'book') render(); });
+$('#fab').onclick = () => {
+  if (ui.view === 'book' && JKINDS.includes(ui.book)) return editEntry(null, ui.book);
+  if (ui.view === 'book' && ui.book === 'contacts') return editContact(null);
+  if (ui.view === 'book' && ui.book === 'me') return editNum('');
+  addMenu();
+};
+function bookSearch(hit) {
+  const cs = XD('contacts').list.filter(c => hit(c.name, c.phone, c.phone2, c.email, c.desc, c.address)).slice(0, 30);
+  const js = XD('journal').list.filter(x => hit(x.title, x.text, (x.tags || []).join(' '), BK[x.kind].name)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
+  return (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '');
+}
 
 /* ---------- boot ---------- */
 async function load() {
