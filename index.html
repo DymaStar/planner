@@ -190,6 +190,18 @@ audio{width:100%}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 @keyframes pulse{70%{box-shadow:0 0 0 22px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.phbtn{min-height:58px;border-radius:14px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;gap:12px;padding:0 16px;font-size:17px;font-weight:600;cursor:pointer}
+.phbtn svg{width:24px;height:24px}
+.phwait{display:flex;flex-direction:column;align-items:center;gap:14px;padding:48px 10px;color:var(--mute);text-align:center}
+.phspin{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--leather);animation:phs 1s linear infinite}@keyframes phs{to{transform:rotate(360deg)}}
+.phrow{display:flex;gap:8px;padding:10px 12px 12px 10px;border-top:1px solid var(--line);align-items:flex-start}.phrow:first-child{border-top:0}
+.phrow .chk.done i{background:var(--ok);border-color:var(--ok)}.phrow .chk.done i::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:translateY(-1px) rotate(-45deg)}
+.phrow .chk{margin:2px -4px 0 -8px}.phrow.off .phmain{opacity:.45}
+.phmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.phmeta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px}
+.in.sm{min-height:40px;padding:6px 8px;font-size:14px}
+.phraw summary{color:var(--mute);font-size:14px;cursor:pointer;padding:6px 0}.phraw pre{white-space:pre-wrap;font-size:14px;line-height:1.5;font-family:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:0}
+.btn:disabled{opacity:.5}
 </style>
 </head>
 <body>

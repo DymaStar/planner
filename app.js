@@ -1061,6 +1061,7 @@ function moreMenu() {
     <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, авто, дні народження, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
+    <button data-m="photo">${ICON.cam}Справи з фото: розпізнавання${phMode() === 'claude' ? ' · Claude' : ''}</button>
     <button data-m="gcal">${ICON.event}Google Календар${gConnected() ? ' · увімкнено' : ''}</button>
     <button data-m="export">${ICON.file}Експорт усіх даних у файл</button>
     <button data-m="import">${ICON.file.replace('M7 10l5 5 5-5', 'M7 8l5-5 5 5')}Імпорт з файлу</button>
@@ -1073,11 +1074,13 @@ function moreMenu() {
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
   sh.querySelector('[data-m=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
   sh.querySelector('[data-m=import]').onclick = importAll;
+  sh.querySelector('[data-m=photo]').onclick = () => { closeSheet(); photoSettings(); };
   sh.querySelector('[data-m=gcal]').onclick = () => { closeSheet(); gSettings(); };
 }
 function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
     <button data-a="quick">${ICON.mic}Справа голосом</button>
+    <button data-a="photo">${ICON.cam}Справи з фото записів</button>
     <button data-a="task">${ICON.task}Справа</button><button data-a="event">${ICON.event}Подія</button>
     <button data-a="note">${ICON.note}Текстова нотатка</button><button data-a="voice">${ICON.mic}Голосова нотатка</button></div>`);
   bindClose(sh);
@@ -1090,6 +1093,7 @@ function newItem(kind) {
   const sec = ui.view === 'sections' && ui.secOpen ? ui.secOpen : ui.view === 'tasks' && !['all', 'none'].includes(ui.taskSec) ? ui.taskSec : ui.view === 'notes' && !['all', 'none'].includes(ui.noteSec) ? ui.noteSec : '';
   if (sec) p.section = sec;
   if (kind === 'quick') quickTask(true);
+  else if (kind === 'photo') photoTasks(p);
   else if (kind === 'task') editTask(null, p);
   else if (kind === 'event') editEvent(null, p);
   else if (kind === 'note') editNote(null, p);
@@ -1444,5 +1448,255 @@ async function boot() {
   let lastDay = todayS();
   setInterval(() => { if (todayS() !== lastDay) { lastDay = todayS(); render(); } }, 60000);
 }
+/* ---------- tasks from a photo of notes ----------
+   Default: OCR on the device (Tesseract.js, ukr+eng, files in vendor/ocr, cached by the service worker → works offline).
+   Optional: Claude API with the user's own key (kept only in localStorage) — better for handwriting; the photo is sent to Anthropic. */
+ICON.cam = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const PH = { worker: null, loading: null, prog: null };
+const phMode = () => lsGet('ocrMode', 'local') === 'claude' && lsGet('claudeKey') ? 'claude' : 'local';
+const OCR_BASE = () => new URL('vendor/ocr/', location.href).href;
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    if ([...document.scripts].some(s => s.src.endsWith(src))) return res();
+    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('не вдалося завантажити ' + src)); document.head.appendChild(s);
+  });
+}
+async function ocrWorker() {
+  if (PH.worker) return PH.worker;
+  if (!PH.loading) PH.loading = (async () => {
+    await loadScript('vendor/ocr/tesseract.min.js');
+    const b = OCR_BASE();
+    PH.worker = await Tesseract.createWorker(['ukr', 'eng'], 1, {
+      workerPath: b + 'worker.min.js', corePath: b, langPath: b + 'lang', gzip: true, workerBlobURL: false,
+      logger: m => PH.prog && PH.prog(m)
+    });
+    return PH.worker;
+  })().catch(e => { PH.loading = null; throw e; });
+  return PH.loading;
+}
+
+// photo → canvas (respects EXIF rotation), scaled so the long side ≤ max
+async function photoCanvas(file, max) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { const u = URL.createObjectURL(file); bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('це не схоже на фото')); i.src = u; }); }
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
+}
+
+// cleans one OCR/handwritten line into a task title
+const BULLET = /^\s*(?:[-–—•·*>+~□☐☑✓✔✗✘○●◦▪▫■]|\[[ xXхХvV✓]?\]|\(?\d{1,2}[.)]|[a-zа-яіїє][.)](?=\s))\s*/i;
+function cleanLine(s) {
+  let t = String(s).replace(/[|_]{2,}/g, ' ').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 2 && BULLET.test(t); i++) t = t.replace(BULLET, '');
+  return t.replace(/^[\s,.;:\-–]+|[\s,;:\-–]+$/g, '');
+}
+const letters = s => (s.match(/[A-Za-zА-Яа-яІіЇїЄєҐґʼ']/g) || []).length;
+
+// Tesseract result → task drafts (one per line; a line that starts in lower case continues the previous one)
+function linesToDrafts(data) {
+  const out = [];
+  const paras = [];
+  (data.blocks || []).forEach(b => (b.paragraphs || []).forEach(p => paras.push(p.lines || [])));
+  if (!paras.length) paras.push(String(data.text || '').split('\n').map(text => ({ text, confidence: 80 })));
+  for (const lines of paras) {
+    let prev = null;
+    for (const ln of lines) {
+      const raw = String(ln.text || '').trim(); if (!raw) continue;
+      const bullet = BULLET.test(raw);
+      const t = cleanLine(raw);
+      if (letters(t) < 2 || ln.confidence < 35 || letters(t) / t.length < 0.45) { prev = null; continue; }
+      if (prev && !bullet && /^[a-zа-яіїєґ]/.test(t) && !/[.!?]$/.test(prev.raw)) { prev.raw += ' ' + t; continue; }
+      prev = { raw: t, conf: ln.confidence, head: /:$/.test(raw) }; out.push(prev);
+    }
+  }
+  return out.map(x => { const r = parseQuick(x.raw); return { title: r.title || x.raw, date: r.date, time: r.time, important: r.important, urgent: r.urgent, section: r.section, low: x.conf < 60, head: x.head }; });
+}
+
+async function ocrLocal(file, st) {
+  st('Готую розпізнавач…');
+  PH.prog = m => { if (m.status === 'recognizing text') st('Розпізнаю текст… ' + Math.round(m.progress * 100) + '%'); else if (/load|initializ/i.test(m.status)) st('Завантажую розпізнавач' + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…')); };
+  const w = await ocrWorker();
+  const c = await photoCanvas(file, 2400);
+  st('Розпізнаю текст…');
+  const { data } = await w.recognize(c, {}, { text: true, blocks: true });
+  return { drafts: linesToDrafts(data), text: data.text || '' };
+}
+
+async function ocrClaude(file, st) {
+  st('Стискаю фото…');
+  const c = await photoCanvas(file, 1568);
+  const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  st('Надсилаю в Claude…');
+  const { default: Anthropic } = await import('./vendor/anthropic.min.js');
+  const client = new Anthropic({ apiKey: lsGet('claudeKey'), dangerouslyAllowBrowser: true });
+  const t = todayS();
+  const schema = { type: 'object', additionalProperties: false, required: ['tasks', 'text'], properties: {
+    text: { type: 'string', description: 'the full text from the photo, line by line' },
+    tasks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'date', 'time', 'important', 'urgent'], properties: {
+      title: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD or empty' }, time: { type: 'string', description: 'HH:MM or empty' },
+      important: { type: 'boolean' }, urgent: { type: 'boolean' } } } } } };
+  let msg;
+  try {
+    msg = await client.beta.messages.create({
+      model: 'claude-opus-5-5', max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      output_config: { format: { type: 'json_schema', schema } },
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+        { type: 'text', text: `This is a photo of handwritten or printed notes (usually Ukrainian, sometimes English or Russian). Read it carefully and turn it into a to-do list.
+Rules:
+- One task per item or line of the list; join a line that clearly continues the previous one. Skip headings, dates written as headings, page numbers and crossed-out items.
+- Keep each title in the original language and wording, fix only obvious misreadings, start with a capital letter, no bullets or numbering.
+- Today is ${t} (${WDL[new Date().getDay()]}). If an item mentions when (e.g. «завтра», «в пʼятницю», «12.12», «о 15:00»), put the date as YYYY-MM-DD and time as HH:MM and remove that phrase from the title; otherwise leave them empty.
+- important = true if the item is marked as important (!, star, underlined, «важливо»); urgent = true if marked urgent («терміново», «ASAP», «!!»).
+- Also return the plain text you read in "text".` }
+      ] }]
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new Error('ключ Claude не підходить. Перевір його в Меню → Справи з фото.');
+    if (e instanceof Anthropic.RateLimitError) throw new Error('забагато запитів або закінчився баланс ключа. Спробуй пізніше.');
+    if (e instanceof Anthropic.APIConnectionError) throw new Error('немає звʼязку з Claude. Без інтернету працює лише розпізнавання на пристрої.');
+    if (e instanceof Anthropic.APIError) throw new Error('Claude відповів помилкою' + (e.status ? ' ' + e.status : '') + '. ' + (e.error && e.error.error && e.error.error.message || ''));
+    throw e;
+  }
+  if (msg.stop_reason === 'refusal') throw new Error('Claude відмовився обробляти це фото.');
+  const block = msg.content.find(b => b.type === 'text');
+  if (!block) throw new Error('Claude не повернув тексту.');
+  const r = JSON.parse(block.text);
+  const okD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : '', okT = s => /^\d{2}:\d{2}$/.test(s || '') ? s : '';
+  return { text: r.text || '', drafts: (r.tasks || []).filter(x => x.title && x.title.trim()).map(x => ({ title: x.title.trim(), date: okD(x.date), time: okT(x.time), important: !!x.important, urgent: !!x.urgent, section: '' })) };
+}
+
+/* step 1: pick a photo */
+function photoTasks(preset = {}) {
+  const mode = phMode();
+  const sh = openSheet(`${sheetHead('Справи з фото')}<div class="sb">
+    <p class="qhint" style="margin:0">Сфотографуй список справ або нотатки. Кожен рядок стане окремою справою, ти перевіриш їх і вибереш, що додати.</p>
+    <div class="menu" style="padding:0">
+      <label class="phbtn">${ICON.cam}Сфотографувати<input type="file" accept="image/*" capture="environment" hidden data-phfile></label>
+      <label class="phbtn">${ICON.note}Обрати фото з галереї<input type="file" accept="image/*" multiple hidden data-phfile></label>
+    </div>
+    <div class="fld"><span>Як розпізнавати</span><div class="chips" style="padding:0">
+      <button class="chip${mode === 'local' ? ' on' : ''}" data-phmode="local">На пристрої</button>
+      <button class="chip${mode === 'claude' ? ' on' : ''}" data-phmode="claude">Claude (рукопис)</button></div></div>
+    <p class="qhint" id="phHint" style="margin:0"></p>
+  </div>`);
+  bindClose(sh);
+  const hint = () => { const m = phMode(); sh.querySelector('#phHint').innerHTML = m === 'local'
+    ? 'Працює без інтернету, фото нікуди не надсилається. Друкований текст розпізнає добре, рукописний гірше: тоді спробуй Claude.'
+    : 'Фото буде надіслано в Anthropic (Claude) за твоїм ключем. Краще читає рукопис і сам знаходить дати.'; };
+  hint();
+  sh.querySelectorAll('[data-phmode]').forEach(b => b.onclick = () => {
+    if (b.dataset.phmode === 'claude' && !lsGet('claudeKey')) { photoSettings(); return; }
+    lsSet('ocrMode', b.dataset.phmode); sh.querySelectorAll('[data-phmode]').forEach(x => x.classList.toggle('on', x === b)); hint();
+  });
+  sh.querySelectorAll('[data-phfile]').forEach(inp => inp.onchange = () => { const fs = [...inp.files]; if (!fs.length) return; closeSheet(); photoReview(fs, preset); });
+}
+
+/* step 2: recognise and review */
+async function photoReview(files, preset = {}, prev = null) {
+  const drafts = prev ? prev.drafts : [];
+  const texts = prev ? prev.texts : [];
+  const mode = phMode();
+  const def = { date: preset.date || '', section: preset.section || '' };
+  let busy = true;
+  const sh = openSheet(`${sheetHead('Знайдені справи')}<div class="sb" id="phBody">
+    <div class="phwait"><div class="phspin"></div><div id="phSt">Готую…</div></div></div>
+    <div class="btns"><button class="btn" data-phmore>Ще фото</button><button class="btn pri" data-phadd disabled>Додати вибрані</button></div>`,
+    { full: true, sticky: true, onClose: () => { busy = false; } });
+  bindClose(sh);
+  const body = sh.querySelector('#phBody'), addBtn = sh.querySelector('[data-phadd]');
+  const st = t => { const e = sh.querySelector('#phSt'); if (e) e.textContent = t; };
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const pre = files.length > 1 ? `Фото ${i + 1} з ${files.length}. ` : '';
+      const r = await (mode === 'claude' ? ocrClaude : ocrLocal)(files[i], t => st(pre + t));
+      if (!busy) return;
+      r.drafts.forEach(d => drafts.push({ ...d, date: d.date || def.date, section: d.section || def.section, on: !d.head, id: uid() }));
+      if (r.text.trim()) texts.push(r.text.trim());
+    }
+  } catch (e) {
+    if (!busy) return;
+    body.innerHTML = `<div class="empty">Не вийшло розпізнати: ${esc(e.message || e)}</div>`;
+    if (!drafts.length) { addBtn.remove(); sh.querySelector('[data-phmore]').onclick = () => { closeSheet(); photoTasks(preset); }; return; }
+  }
+  if (!busy) return;
+  const qSel = d => { const q = quadOf(d); return `<select class="in sm" data-phq="${d.id}" style="color:${q.c}">${QUADS.map(x => `<option value="${x.k}"${x === q ? ' selected' : ''}>${x.name}</option>`).join('')}</select>`; };
+  const row = d => `<div class="phrow${d.on ? '' : ' off'}" data-phid="${d.id}">
+    <button class="chk${d.on ? ' done' : ''}" data-phchk="${d.id}" aria-label="${d.on ? 'Не додавати' : 'Додати'}"><i></i></button>
+    <div class="phmain"><input class="in" data-pht="${d.id}" value="${esc(d.title)}" aria-label="Назва справи">
+    <div class="phmeta"><input class="in sm" type="date" data-phd="${d.id}" value="${esc(d.date)}" aria-label="Дата">${qSel(d)}</div>
+    ${d.low ? '<small class="qhint" style="margin:0">Перевір: розпізнано нечітко</small>' : ''}</div></div>`;
+  const count = () => { const n = drafts.filter(d => d.on && d.title.trim()).length; addBtn.disabled = !n; addBtn.textContent = n ? `Додати вибрані · ${n}` : 'Нічого не вибрано'; };
+  const draw = () => {
+    body.innerHTML = (drafts.length ? `<p class="qhint" style="margin:0">Зніми галочку з того, що не треба. Назву, дату і квадрат матриці можна змінити.</p>
+      <div class="fld"><span>Для всіх вибраних</span><div class="phmeta"><input class="in sm" type="date" id="phAllD" aria-label="Дата для всіх"><select class="in sm" id="phAllS">${secOptions(def.section)}</select></div></div>
+      <div class="list">${drafts.map(row).join('')}</div>`
+      : `<div class="empty">Справ на фото не знайдено. ${mode === 'local' ? 'Якщо це рукопис, спробуй розпізнавання через Claude або сфотографуй ближче й рівніше, при доброму світлі.' : 'Спробуй інше фото.'}</div>`)
+      + `<button class="chip" data-phnew style="align-self:flex-start">${ICON.plus}Додати рядок вручну</button>`
+      + (texts.length ? `<details class="phraw"><summary>Розпізнаний текст</summary><pre>${esc(texts.join('\n\n— — —\n\n'))}</pre></details>` : '');
+    const allD = body.querySelector('#phAllD'), allS = body.querySelector('#phAllS');
+    if (allD) allD.onchange = () => { drafts.forEach(d => { if (d.on) d.date = allD.value; }); body.querySelectorAll('[data-phd]').forEach(i => { const d = drafts.find(x => x.id === i.dataset.phd); i.value = d.date; }); };
+    if (allS) allS.onchange = () => { def.section = allS.value; drafts.forEach(d => { if (d.on) d.section = allS.value; }); };
+    count();
+  };
+  body.addEventListener('click', e => {
+    const c = e.target.closest('[data-phchk]');
+    if (c) { const d = drafts.find(x => x.id === c.dataset.phchk); d.on = !d.on; c.classList.toggle('done', d.on); c.closest('.phrow').classList.toggle('off', !d.on); count(); return; }
+    if (e.target.closest('[data-phnew]')) { drafts.push({ id: uid(), title: '', date: def.date, time: '', important: false, urgent: false, section: def.section, on: true }); draw(); const ins = body.querySelectorAll('[data-pht]'); ins[ins.length - 1].focus(); }
+  });
+  body.addEventListener('input', e => { const i = e.target; if (i.dataset.pht) { drafts.find(x => x.id === i.dataset.pht).title = i.value; count(); } });
+  body.addEventListener('change', e => {
+    const i = e.target;
+    if (i.dataset.phd) drafts.find(x => x.id === i.dataset.phd).date = i.value;
+    if (i.dataset.phq) { const d = drafts.find(x => x.id === i.dataset.phq), q = QUADS.find(x => x.k === +i.value); d.important = q.i; d.urgent = q.u; i.style.color = q.c; }
+  });
+  draw();
+  sh.querySelector('[data-phmore]').onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+    inp.onchange = () => { const fs = [...inp.files]; if (!fs.length) return; closeSheet(); photoReview(fs, { ...preset, ...def }, { drafts, texts }); };
+    inp.click();
+  };
+  addBtn.onclick = async () => {
+    const pick = drafts.filter(d => d.on && d.title.trim());
+    for (const d of pick) await save('tasks', { id: uid(), title: d.title.trim(), notes: '', section: d.section || '', date: d.date || '', time: d.date ? d.time || '' : '', important: !!d.important, urgent: !!d.urgent, done: false, created: now() });
+    busy = false; closeSheet(); render(); toast(pick.length === 1 ? 'Справу додано' : `Додано справ: ${pick.length}`);
+  };
+}
+
+/* settings: Menu → Справи з фото */
+function photoSettings() {
+  const key = lsGet('claudeKey');
+  const sh = openSheet(`${sheetHead('Справи з фото')}<div class="sb">
+    <p style="margin:0"><b>На пристрої</b> (за замовчуванням): текст розпізнається прямо в телефоні, без інтернету і без жодних акаунтів. Перший раз завантажується близько 6 МБ, далі працює офлайн.</p>
+    <button class="btn" data-phwarm>Підготувати для роботи без інтернету</button>
+    <hr style="border:0;border-top:1px solid var(--line);width:100%;margin:2px 0">
+    <p style="margin:0"><b>Claude</b> (необовʼязково): набагато краще читає рукописний текст. Потрібен твій власний ключ Claude API.</p>
+    <p class="qhint" style="margin:0;color:var(--acc)">Коли обрано Claude, фото надсилається в компанію Anthropic для розпізнавання. Ключ зберігається лише на цьому пристрої (у браузері), не потрапляє в експорт і нікуди більше не передається. Кожне фото коштує з твого балансу приблизно 1–3 центи.</p>
+    <p class="qhint" style="margin:0">Ключ створюється на console.anthropic.com → API Keys (потрібно поповнити баланс). Починається з <code>sk-ant-</code>.</p>
+    <label class="fld"><span>Ключ Claude API</span><input class="in" type="password" id="ck" autocomplete="off" spellcheck="false" placeholder="${key ? 'збережено: ' + esc(key.slice(0, 10)) + '…' + esc(key.slice(-4)) : 'sk-ant-…'}"></label>
+  </div><div class="btns">${key ? '<button class="btn del" data-ckdel>Видалити ключ</button>' : ''}<button class="btn pri" data-cksave>Зберегти</button></div>`);
+  bindClose(sh);
+  sh.querySelector('[data-phwarm]').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    PH.prog = m => { b.textContent = 'Завантажую' + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…'); };
+    try { await ocrWorker(); b.textContent = 'Готово: працює без інтернету'; } catch (er) { b.disabled = false; b.textContent = 'Не вдалося. Спробувати ще раз'; }
+  };
+  sh.querySelector('[data-cksave]').onclick = () => {
+    const v = sh.querySelector('#ck').value.trim();
+    if (!v) { closeSheet(); return; }
+    if (!/^sk-ant-/.test(v)) { toast('Ключ має починатися з sk-ant-'); return; }
+    lsSet('claudeKey', v); lsSet('ocrMode', 'claude'); closeSheet(); toast('Ключ збережено. Розпізнавання: Claude');
+    document.querySelectorAll('[data-phmode]').forEach(x => x.classList.toggle('on', x.dataset.phmode === 'claude'));
+  };
+  const del = sh.querySelector('[data-ckdel]');
+  if (del) del.onclick = () => { lsSet('claudeKey', null); lsSet('ocrMode', 'local'); closeSheet(); toast('Ключ видалено');
+    document.querySelectorAll('[data-phmode]').forEach(x => x.classList.toggle('on', x.dataset.phmode === 'local')); };
+}
+
 boot();
 }
