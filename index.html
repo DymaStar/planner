@@ -41,7 +41,7 @@ header.top h1{font:700 28px/1.1 var(--serif);margin:0;flex:1}
 .ib:active{background:var(--soft)}
 .ib svg{width:24px;height:24px}
 main{max-width:760px;margin:0 auto;padding:12px 16px calc(110px + env(safe-area-inset-bottom))}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 6px;font-size:12px;color:var(--mute);text-decoration:none;min-height:56px}
 nav.tabs a svg{width:24px;height:24px}
 nav.tabs a.on{color:var(--leather);font-weight:650}:root[data-theme=dark] nav.tabs a.on{color:var(--gold)}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) nav.tabs a.on{color:var(--gold)}}
@@ -223,6 +223,44 @@ audio{width:100%}
 .famt{font:700 19px/1 var(--serif);white-space:nowrap}
 .rcimg{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--card);max-height:220px;overflow:hidden;display:block}.rcimg img{width:100%;display:block;object-fit:cover;max-height:220px}
 .rcst{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:15px}.rcst .phspin{width:22px;height:22px;border-width:3px;flex:none}
+/* wave 1: ink pen, book ribbons, contacts, journal, share */
+.in{color:var(--ink);caret-color:var(--gold)}
+.in.inkwet{animation:inkwet .7s ease-out}
+@keyframes inkwet{from{text-shadow:0 0 2.5px color-mix(in srgb,var(--ink) 70%,transparent),.4px .3px 0 color-mix(in srgb,var(--ink) 35%,transparent)}}
+.inkwrite{-webkit-mask-image:linear-gradient(90deg,#000 0 42%,transparent 58%);mask-image:linear-gradient(90deg,#000 0 42%,transparent 58%);-webkit-mask-size:260% 100%;mask-size:260% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;animation:inkwrite var(--dur,1s) cubic-bezier(.35,.1,.45,1) both,inkdry calc(var(--dur,1s) + .6s) ease-out}
+@keyframes inkwrite{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
+@keyframes inkdry{from{filter:blur(.5px);text-shadow:0 0 2px color-mix(in srgb,var(--ink) 55%,transparent)}}
+.row.done .t{text-decoration:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 24' preserveAspectRatio='none'%3E%3Cpath d='M1 13.6C30 12.2 52 14.4 80 12.9s52-1.9 82-.3c14 .7 25 .2 37-.9' fill='none' stroke='%237a4a22' stroke-opacity='.85' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E") 0 0/100% 1.5em repeat-y}
+.row.inkstrike .t{animation:strike .55s cubic-bezier(.5,0,.3,1)}
+@keyframes strike{from{background-size:0 1.5em}}
+.bkstrip{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:-4px -16px 12px;padding:0 16px;align-items:flex-start;min-height:62px}
+.bkstrip::-webkit-scrollbar{display:none}
+.rib{flex:none;border:0;background:var(--c);color:#fff8e6;font:700 15px/1.1 var(--serif);padding:8px 12px 18px;min-height:48px;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 9px),0 100%);opacity:.72;transform:translateY(-6px);transition:transform .2s,opacity .2s}
+.rib.on{opacity:1;transform:none;padding-bottom:22px}
+.toc .tocrib{flex:none;width:16px;height:40px;background:var(--c);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);margin:-10px 4px 0 2px;align-self:flex-start}
+.toc .t{font:700 20px/1.2 var(--serif)}
+.tocn{color:var(--mute);font-size:14px;min-width:24px;text-align:right}
+.seg{display:flex;gap:6px;margin-bottom:12px;align-items:center}
+.seg button{flex:1;min-height:42px;border:1px solid var(--line);background:var(--card);border-radius:12px;font-size:15px;color:var(--ink)}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:650}
+.seg .segshare{flex:none;width:48px;display:grid;place-items:center}.seg .segshare svg{width:20px;height:20px}
+.ava{flex:none;width:44px;height:44px;border-radius:50%;object-fit:cover;display:grid;place-items:center;color:#fff;font-weight:700;font-size:16px}
+.ava.big{width:104px;height:104px;font-size:36px;margin:4px auto 0;box-shadow:0 2px 0 var(--line)}
+.cname{font:700 26px/1.2 var(--serif);margin:8px 0}
+.callb{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 16%,var(--card));color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent)}
+.callb svg{width:22px;height:22px}
+a.row{color:inherit;text-decoration:none}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}a.btn.pri{color:#fff}
+.imp{display:inline-block;width:15px;height:15px;color:#c9971c;margin-right:5px;vertical-align:-1px}.imp svg{width:15px;height:15px;display:block}
+.cphbtn{flex:none;width:76px;height:76px;border-radius:50%;border:1.5px dashed var(--line);background:var(--card);color:var(--mute);font-size:13px;overflow:hidden;padding:0}
+.cphbtn img{width:100%;height:100%;object-fit:cover}
+.socd{border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:grid;gap:8px}.socd summary{font-weight:600;min-height:32px;display:flex;align-items:center;cursor:pointer}
+.jrow .t{font:italic 600 19px/1.3 var(--serif)}
+.jrow .pv{white-space:pre-wrap;font-family:var(--serif);font-size:17px;line-height:1.4;color:var(--mute);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tag{color:var(--gold)}
+.inkfield{font:18px/1.55 var(--serif)}
+.sheet input[type=checkbox],.list input[type=checkbox]{accent-color:#7a4a22}
+#jmic svg{width:26px;height:26px}
 </style>
 </head>
 <body>
@@ -235,8 +273,7 @@ audio{width:100%}
 <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg>Сьогодні</a>
 <a href="#calendar" data-v="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Календар</a>
 <a href="#tasks" data-v="tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 7 2 2 4-4M4 16l2 2 4-4M14 7h6M14 16h6"/></svg>Справи</a>
-<a href="#matrix" data-v="matrix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Матриця</a>
-<a href="#notes" data-v="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/></svg>Нотатки</a>
+<a href="#book" data-v="book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13v2"/><path d="M14 3v8l2-1.5 2 1.5V3"/></svg>Книга</a>
 </nav>
 <input type="file" id="fileIn" hidden>
 <script src="app.js"></script>
