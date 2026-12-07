@@ -35,13 +35,13 @@ const ICON = {
 };
 
 /* ---------- storage (IndexedDB, fallback to memory) ---------- */
-const STORES = ['sections', 'tasks', 'events', 'notes', 'audio', 'extra'];
+const STORES = ['sections', 'tasks', 'events', 'notes', 'audio', 'extra', 'photos'];
 let idb = null, memOnly = false;
 const mem = {}; STORES.forEach(s => mem[s] = new Map());
 function openDB() {
   return new Promise(res => {
     try {
-      const r = indexedDB.open('planner', 2);
+      const r = indexedDB.open('planner', 3);
       r.onupgradeneeded = () => { const d = r.result; STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' }); }); };
       r.onsuccess = () => res(r.result);
       r.onerror = () => res(null);
@@ -300,12 +300,13 @@ function spark(el) {
 /* ---------- bookmarks (plugins): habits, shopping, car, birthdays, diary ---------- */
 const PLUGINS = [
   { k: 'habits', name: 'Звички', hint: 'щоденні позначки і серії', c: '#4f6b2e' },
-  { k: 'shopping', name: 'Покупки', hint: 'список у магазин', c: '#b07a12' },
+  { k: 'shopping', name: 'Покупки', hint: 'на сьогодні й довгострокові', c: '#b07a12' },
+  { k: 'money', name: 'Фінанси', hint: 'чеки й витрати по категоріях', c: '#2f6b5a' },
   { k: 'car', name: 'Авто', hint: 'витрати, пробіг, пальне', c: '#35577a' },
   { k: 'bdays', name: 'Дні народження', hint: 'родина й друзі', c: '#a8322a' },
   { k: 'diary', name: 'Щоденник', hint: 'один рядок на день', c: '#8e4ec6' }
 ];
-const X = k => (S.extra[k] = S.extra[k] || ({ habits: { list: [] }, shopping: { list: [] }, car: { list: [] }, bdays: { list: [] }, diary: { days: {} }, plugins: { on: ['habits', 'shopping', 'car', 'bdays', 'diary'] } })[k] || {});
+const X = k => (S.extra[k] = S.extra[k] || ({ habits: { list: [] }, shopping: { list: [] }, car: { list: [] }, bdays: { list: [] }, diary: { days: {} }, money: { cats: [], list: [] }, plugins: { on: ['habits', 'shopping', 'money', 'car', 'bdays', 'diary'], money: 1 } })[k] || {});
 const saveX = async k => { await dbPut('extra', { id: k, data: X(k) }); };
 const plugOn = k => X('plugins').on.includes(k);
 const UAH = n => (Math.round(n * 100) / 100).toLocaleString('uk-UA') + ' грн';
@@ -325,6 +326,10 @@ function todayPlugins() {
   if (on.includes('habits') && X('habits').list.length) {
     const t = todayS();
     h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}"><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
+  }
+  if (on.includes('shopping')) {
+    const L = X('shopping').list.filter(x => !x.done && (x.when || 'today') === 'today');
+    if (L.length) h += `<h2>Купити сьогодні</h2>${listOr(L.map(shopRow), '')}`;
   }
   if (on.includes('diary')) {
     const dd = X('diary').days; const t = todayS();
@@ -353,12 +358,8 @@ function vBookmarks() {
       <span style="display:flex;gap:4px;margin-top:6px">${days.map(d => `<button class="hd${x.days.includes(d) ? ' on' : ''}" data-habit="${esc(x.id)}" data-hday="${d}" aria-label="${esc(fmtDate(d))}">${WD[(parseD(d).getDay() + 6) % 7]}</button>`).join('')}</span></span>
       <button class="ib" data-xdel="habits:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай першу звичку.');
   }
-  if (p.k === 'shopping') {
-    const L = X('shopping').list; const open = L.filter(x => !x.done), done = L.filter(x => x.done);
-    return back + form(`<input class="in" name="name" placeholder="Що купити? Можна кілька через кому" required>`) +
-      listOr(open.map(x => `<div class="row"><button class="chk" data-shop="${esc(x.id)}" aria-label="Куплено"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span></div>`), 'Список порожній.') +
-      (done.length ? `<h2>Куплено · ${done.length}</h2>` + listOr(done.map(x => `<div class="row done"><button class="chk" data-shop="${esc(x.id)}" aria-label="Повернути"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span></div>`), '') + `<div style="margin-top:10px"><button class="btn" data-shopclear style="width:100%">Прибрати куплене</button></div>` : '');
-  }
+  if (p.k === 'shopping') return back + shopView();
+  if (p.k === 'money') return back + finView();
   if (p.k === 'car') {
     const L = X('car').list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.odo || 0) - (a.odo || 0));
     const y = String(new Date().getFullYear()), mth = todayS().slice(0, 7);
@@ -388,12 +389,13 @@ function vBookmarks() {
 async function plugSubmit(f) {
   const k = f.dataset.addf; const fd = new FormData(f);
   if (k === 'habits') X('habits').list.push({ id: uid(), name: String(fd.get('name')).trim(), days: [] });
-  if (k === 'shopping') String(fd.get('name')).split(/[,\n]/).map(s => s.trim()).filter(Boolean).forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false }));
+  if (k === 'shopping') String(fd.get('name')).split(/[,\n]/).map(s => s.trim()).filter(Boolean).forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: ui.shopTab || 'today' }));
   if (k === 'car') X('car').list.push({ id: uid(), kind: fd.get('kind'), amount: +fd.get('amount'), odo: +fd.get('odo') || 0, liters: +fd.get('liters') || 0, date: fd.get('date') || todayS(), note: String(fd.get('note') || '').trim() });
   if (k === 'bdays') { const d = parseD(fd.get('date')); X('bdays').list.push({ id: uid(), name: String(fd.get('name')).trim(), d: d.getDate(), m: d.getMonth() + 1, y: fd.get('hasyear') ? d.getFullYear() : 0 }); }
   await saveX(k); render(); toast('Додано');
 }
 async function plugClick(d, el) {
+  if (await finClick(d, el)) return true;
   if (d.plug) { ui.plug = d.plug; go('bookmarks'); render(); window.scrollTo(0, 0); return true; }
   if ('plugback' in d) { ui.plug = null; render(); return true; }
   if (d.plugon) { const on = new Set(X('plugins').on); el.checked ? on.add(d.plugon) : on.delete(d.plugon); X('plugins').on = PLUGINS.map(p => p.k).filter(k => on.has(k)); await saveX('plugins'); return true; }
@@ -726,7 +728,9 @@ async function dataURLToBlob(u) { return await (await fetch(u)).blob(); }
 async function exportAll() {
   const audio = [];
   for (const a of await dbAll('audio')) audio.push({ id: a.id, type: a.type, duration: a.duration, created: a.created, data: await blobToDataURL(a.blob) });
-  const data = { app: 'planner', version: 1, exported: now(), sections: S.sections, tasks: S.tasks, events: S.events, notes: S.notes, extra: Object.entries(S.extra).map(([id, data]) => ({ id, data })), audio };
+  const photos = [];
+  for (const ph of await dbAll('photos')) photos.push({ id: ph.id, type: ph.type, created: ph.created, data: await blobToDataURL(ph.blob) });
+  const data = { app: 'planner', version: 1, exported: now(), sections: S.sections, tasks: S.tasks, events: S.events, notes: S.notes, extra: Object.entries(S.extra).map(([id, data]) => ({ id, data })), audio, photos };
   const name = 'planner-backup-' + todayS() + '.json';
   const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
   try { localStorage.setItem('lastExport', todayS()); } catch (e) {}
@@ -747,6 +751,7 @@ function importAll() {
     for (const s of STORES) await dbClear(s);
     for (const s of ['sections', 'tasks', 'events', 'notes', 'extra']) for (const x of (data[s] || [])) await dbPut(s, x);
     for (const a of (data.audio || [])) await dbPut('audio', { id: a.id, type: a.type, duration: a.duration, created: a.created, blob: await dataURLToBlob(a.data) });
+    for (const a of (data.photos || [])) await dbPut('photos', { id: a.id, type: a.type, created: a.created, blob: await dataURLToBlob(a.data) });
     urls.clear(); await load(); closeSheet(); render(); toast('Дані відновлено');
   };
   fi.click();
@@ -1058,7 +1063,7 @@ function moreMenu() {
   const last = localStorage.getItem('lastExport');
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
     <button data-m="notif">${ICON.bell}Нагадування і ранковий сувій</button>
-    <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, авто, дні народження, щоденник</button>
+    <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, фінанси, авто, дні народження, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
     <button data-m="photo">${ICON.cam}Справи з фото: розпізнавання${phMode() === 'claude' ? ' · Claude' : ''}</button>
@@ -1081,6 +1086,7 @@ function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
     <button data-a="quick">${ICON.mic}Справа голосом</button>
     <button data-a="photo">${ICON.cam}Справи з фото записів</button>
+    <button data-a="receipt">${ICON.cam}Фото чека</button><button data-a="expense">${ICON.coin}Витрата</button>
     <button data-a="task">${ICON.task}Справа</button><button data-a="event">${ICON.event}Подія</button>
     <button data-a="note">${ICON.note}Текстова нотатка</button><button data-a="voice">${ICON.mic}Голосова нотатка</button></div>`);
   bindClose(sh);
@@ -1094,6 +1100,8 @@ function newItem(kind) {
   if (sec) p.section = sec;
   if (kind === 'quick') quickTask(true);
   else if (kind === 'photo') photoTasks(p);
+  else if (kind === 'receipt') receiptPick();
+  else if (kind === 'expense') editExpense(null, {});
   else if (kind === 'task') editTask(null, p);
   else if (kind === 'event') editEvent(null, p);
   else if (kind === 'note') editNote(null, p);
@@ -1433,6 +1441,7 @@ async function boot() {
   idb = await openDB();
   if (!idb) memOnly = true;
   try { await load(); } catch (e) { console.error(e); memOnly = true; idb = null; await load(); }
+  try { const P = X('plugins'); if (!P.money) { P.money = 1; if (!P.on.includes('money')) P.on.splice(Math.max(0, P.on.indexOf('shopping') + 1), 0, 'money'); await saveX('plugins'); } } catch (e) {}
   route(); booted = true;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -1696,6 +1705,273 @@ function photoSettings() {
   const del = sh.querySelector('[data-ckdel]');
   if (del) del.onclick = () => { lsSet('claudeKey', null); lsSet('ocrMode', 'local'); closeSheet(); toast('Ключ видалено');
     document.querySelectorAll('[data-phmode]').forEach(x => x.classList.toggle('on', x.dataset.phmode === 'local')); };
+}
+
+/* ---------- shopping: today / long-term lists ---------- */
+ICON.coin = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>';
+ICON.move = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>';
+const shopWhen = x => x.when === 'later' ? 'later' : 'today';
+const shopRow = x => `<div class="row${x.done ? ' done' : ''}"><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
+function shopView() {
+  const tab = ui.shopTab || 'today';
+  const L = X('shopping').list;
+  const open = w => L.filter(x => !x.done && shopWhen(x) === w);
+  const mine = open(tab), done = L.filter(x => x.done);
+  return `<div class="chips"><button class="chip${tab === 'today' ? ' on' : ''}" data-shoptab="today">На сьогодні · ${open('today').length}</button><button class="chip${tab === 'later' ? ' on' : ''}" data-shoptab="later">Довгострокові · ${open('later').length}</button></div>
+    <form class="list addf" data-addf="shopping" style="padding:10px;display:grid;gap:8px"><input class="in" name="name" placeholder="${tab === 'today' ? 'Що купити сьогодні? Можна кілька через кому' : 'Що купити колись: шини, подарунок, пилосос…'}" required enterkeyhint="done"><button class="btn pri">Додати</button></form>
+    <p class="qhint" style="margin:8px 0">${tab === 'today' ? 'Кнопка зі стрілками переносить покупку в довгострокові.' : 'Довгострокові не зникають, доки не купиш. Стрілки переносять покупку на сьогодні.'}</p>` +
+    listOr(mine.map(shopRow), tab === 'today' ? 'На сьогодні нічого купувати.' : 'Довгострокових покупок немає.') +
+    (done.length ? `<h2>Куплено · ${done.length}</h2>` + listOr(done.map(shopRow), '') +
+      `<div class="two" style="margin-top:10px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-shopclear>Прибрати куплене</button></div>` : '');
+}
+
+/* ---------- finances: receipts, categories, totals ---------- */
+const BASE_CATS = [
+  { k: 'food', name: 'Їжа', c: '#4f6b2e' }, { k: 'fuel', name: 'Бензин', c: '#35577a' }, { k: 'home', name: 'Дім', c: '#b07a12' },
+  { k: 'health', name: 'Здоровʼя', c: '#a8322a' }, { k: 'car', name: 'Авто', c: '#6b4a2b' }, { k: 'other', name: 'Інше', c: '#857563' }
+];
+const CAT_COLORS = ['#8e4ec6', '#0f9fb5', '#d6409f', '#3e63dd', '#2f9e5b', '#d98a00', '#6b6f76', '#c2410c'];
+const finCats = () => [...BASE_CATS.slice(0, -1), ...(X('money').cats || []), BASE_CATS[BASE_CATS.length - 1]];
+const catOf = k => finCats().find(c => c.k === k) || BASE_CATS[BASE_CATS.length - 1];
+const money = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('uk-UA', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ₴';
+// own expenses + car bookmark records (read-only here)
+function allExpenses() {
+  const out = (X('money').list || []).slice();
+  if (plugOn('car')) for (const c of X('car').list || []) out.push({ id: 'car:' + c.id, date: c.date, amount: +c.amount || 0, cat: c.kind === 'Пальне' ? 'fuel' : 'car', note: c.kind + (c.note ? ' · ' + c.note : ''), car: true });
+  return out;
+}
+function finRange() {
+  const p = ui.finP || 'month', at = ui.finAt || todayS(), d = parseD(at);
+  if (p === 'day') return { from: at, to: at, label: fmtDate(at) + ', ' + WDL[d.getDay()] };
+  if (p === 'week') { const from = addDays(at, -((d.getDay() + 6) % 7)), to = addDays(from, 6); const a = parseD(from), b = parseD(to);
+    return { from, to, label: a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MONTHS_G[b.getMonth()]}` : `${a.getDate()} ${MONTHS_G[a.getMonth()]} – ${b.getDate()} ${MONTHS_G[b.getMonth()]}` }; }
+  const from = at.slice(0, 8) + '01', to = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+  return { from, to, label: MONTHS[d.getMonth()][0].toUpperCase() + MONTHS[d.getMonth()].slice(1) + ' ' + d.getFullYear() };
+}
+function finShift(n) {
+  const p = ui.finP || 'month', d = parseD(ui.finAt || todayS());
+  if (p === 'day') d.setDate(d.getDate() + n); else if (p === 'week') d.setDate(d.getDate() + 7 * n); else d.setMonth(d.getMonth() + n, 1);
+  ui.finAt = ymd(d);
+}
+function finView() {
+  const p = ui.finP || 'month', r = finRange();
+  const L = allExpenses().filter(x => x.date >= r.from && x.date <= r.to).sort((a, b) => b.date.localeCompare(a.date) || String(b.created || '').localeCompare(String(a.created || '')));
+  const total = L.reduce((s, x) => s + (+x.amount || 0), 0);
+  const by = {}; L.forEach(x => by[x.cat] = (by[x.cat] || 0) + (+x.amount || 0));
+  const rows = Object.entries(by).map(([k, v]) => ({ c: catOf(k), v })).sort((a, b) => b.v - a.v);
+  const max = rows.length ? rows[0].v : 1;
+  const t = todayS(), sumIn = (a, b) => allExpenses().filter(x => x.date >= a && x.date <= b).reduce((s, x) => s + (+x.amount || 0), 0);
+  const wk = addDays(t, -((parseD(t).getDay() + 6) % 7));
+  // per-day columns for week / month
+  let cols = '';
+  if (p !== 'day') {
+    const days = []; for (let d = r.from; d <= r.to; d = addDays(d, 1)) days.push(d);
+    const per = days.map(d => L.filter(x => x.date === d).reduce((s, x) => s + (+x.amount || 0), 0)); const m = Math.max(...per, 1);
+    cols = `<div class="fcols" style="--n:${days.length}" aria-hidden="true">${days.map((d, i) => `<i style="height:${Math.max(per[i] ? 6 : 2, per[i] / m * 100)}%"${d === t ? ' class="now"' : ''} title="${esc(fmtDate(d))}: ${esc(money(per[i]))}"></i>`).join('')}</div>`;
+  }
+  return `<div class="two" style="margin-bottom:10px"><button class="btn pri" data-receipt>${ICON.cam}Фото чека</button><button class="btn" data-expadd>${ICON.plus}Витрата</button></div>
+    <div class="fsum"><div><span class="qhint">Сьогодні</span><b>${money(sumIn(t, t))}</b></div><div><span class="qhint">Тиждень</span><b>${money(sumIn(wk, addDays(wk, 6)))}</b></div><div><span class="qhint">Місяць</span><b>${money(sumIn(t.slice(0, 8) + '01', t.slice(0, 8) + '31'))}</b></div></div>
+    <div class="chips" style="margin-top:12px">${[['day', 'День'], ['week', 'Тиждень'], ['month', 'Місяць']].map(([k, n]) => `<button class="chip${p === k ? ' on' : ''}" data-finp="${k}">${n}</button>`).join('')}</div>
+    <div class="fnav"><button class="ib" data-finmove="-1" aria-label="Попередній">${ICON.l}</button><button class="fper" data-finnow>${esc(r.label)}</button><button class="ib" data-finmove="1" aria-label="Наступний">${ICON.r}</button></div>
+    <div class="list" style="padding:14px 14px 10px"><div class="ftot"><span>Усього</span><b>${money(total)}</b></div>${cols}
+      ${rows.length ? `<div class="fbars">${rows.map(x => `<div class="fbar"><div class="fl"><span><i class="dot" style="background:${x.c.c}"></i>${esc(x.c.name)}</span><b>${money(x.v)}</b><small>${Math.round(x.v / (total || 1) * 100)}%</small></div><div class="ft"><i style="width:${Math.max(2, x.v / max * 100)}%;background:${x.c.c}"></i></div></div>`).join('')}</div>` : '<div class="empty" style="padding:8px 0">Витрат за цей період немає.</div>'}</div>
+    <h2>Витрати · ${L.length}</h2>` +
+    listOr(L.map(x => { const c = catOf(x.cat); return `<button class="row" data-expopen="${esc(x.id)}"><i class="dot" style="background:${c.c};width:12px;height:12px"></i><span class="main"><span class="t">${esc(x.note || c.name)}</span><span class="s"><span>${esc(c.name)}</span><span>${esc(fmtDate(x.date))}</span>${x.photo ? '<span>📷 чек</span>' : ''}${x.car ? '<span>із закладки «Авто»</span>' : ''}</span></span><b class="famt">${money(x.amount)}</b></button>`; }), 'Тут зʼявляться витрати. Сфотографуй чек або додай витрату вручну.') +
+    `<div class="two" style="margin-top:12px"><button class="btn" data-fincats>Категорії</button><button class="btn" data-fincsv>Таблиця CSV</button></div>
+    <p class="qhint" style="margin:10px 0 0">Усе зберігається лише на цьому пристрої. Чеки й витрати входять у резервну копію (Меню → Експорт).</p>`;
+}
+async function finClick(d, el) {
+  if (d.shoptab) { ui.shopTab = d.shoptab; render(); return true; }
+  if (d.shopmove) { const x = X('shopping').list.find(x => x.id === d.shopmove); if (x) { x.when = shopWhen(x) === 'today' ? 'later' : 'today'; await saveX('shopping'); render(); toast(x.when === 'today' ? 'Купити сьогодні' : 'Перенесено в довгострокові'); } return true; }
+  if (d.shopdel) { X('shopping').list = X('shopping').list.filter(x => x.id !== d.shopdel); await saveX('shopping'); render(); return true; }
+  if ('shopspent' in d) { const names = X('shopping').list.filter(x => x.done).map(x => x.name); editExpense(null, { cat: 'food', note: names.join(', ').slice(0, 120) }); return true; }
+  if ('receipt' in d) { receiptPick(); return true; }
+  if ('expadd' in d) { editExpense(null, {}); return true; }
+  if (d.finp) { ui.finP = d.finp; render(); return true; }
+  if (d.finmove) { finShift(+d.finmove); render(); return true; }
+  if ('finnow' in d) { ui.finAt = todayS(); render(); return true; }
+  if (d.expopen) { if (d.expopen.startsWith('car:')) { ui.plug = 'car'; render(); window.scrollTo(0, 0); } else editExpense(d.expopen); return true; }
+  if ('fincats' in d) { finCatsSheet(); return true; }
+  if ('fincsv' in d) { finCsv(); return true; }
+  return false;
+}
+
+/* photo of a receipt: pick → compress & store → editor fills sum/date/category from OCR */
+function receiptPick() {
+  const sh = openSheet(`${sheetHead('Фото чека')}<div class="sb">
+    <p class="qhint" style="margin:0">Фото зберігається лише на цьому пристрої. Суму, дату й категорію я спробую прочитати з чека, ти перевіриш.</p>
+    <div class="menu" style="padding:0">
+      <label class="phbtn">${ICON.cam}Сфотографувати чек<input type="file" accept="image/*" capture="environment" hidden data-rcfile></label>
+      <label class="phbtn">${ICON.note}Обрати з галереї<input type="file" accept="image/*" hidden data-rcfile></label>
+    </div></div>`);
+  bindClose(sh);
+  sh.querySelectorAll('[data-rcfile]').forEach(inp => inp.onchange = () => { const f = inp.files[0]; if (!f) return; closeSheet(); editExpense(null, { file: f }); });
+}
+async function storePhoto(file) {
+  const c = await photoCanvas(file, 1600);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.78));
+  const id = uid(); await dbPut('photos', { id, type: 'image/jpeg', blob, created: now() }); return id;
+}
+const RC_NUM = /(\d{1,3}(?:[  ]\d{3})+|\d+)\s?[.,]\s?(\d{2})(?!\d)/g;
+const RC_TOTAL = /(с\s?у\s?м\s?[аa]|cyma|суммa?|вс[ьb]ого|разом|до\s+спла|до\s+опла|итого|total|загальна)/i;
+const RC_SKIP = /(пдв|пдb|акциз|решта|здача|знижк|готівк|бонус|кешбек|ндс)/i;
+const RC_CATS = [
+  ['fuel', /(азс|окко|okko|wog|вог|socar|сокар|upg|брсм|кло\b|shell|amic|авіас|бензин|дизел|а-?95|а-?92|пальн|паливо|\bдп\b|\bгаз\b)/i],
+  ['health', /(аптек|фарм|pharm|подорожник|бажаємо здоров|ліки|медик|клінік|стомат)/i],
+  ['home', /(епіцентр|нова лінія|леруа|jysk|ikea|будмаркет|господар|eva\b|ева\b|watsons|прост[іи]р)/i],
+  ['car', /(автозапч|шиномонт|сто\b|автомий|мийка|автосервіс)/i],
+  ['food', /(атб|сільпо|silpo|новус|novus|ашан|auchan|варус|varus|фора|fora|metro|метро|велмарт|таврія|наш край|сім23|копійка|рукавичка|продукт|хліб|молок|кафе|ресторан|піца|макдон|mcdonald|kfc|пузата)/i]
+];
+const rcNum = m => +(m[1].replace(/[  ]/g, '') + '.' + m[2]);
+function parseReceipt(text) {
+  const lines = String(text || '').split('\n').map(s => s.trim()).filter(Boolean);
+  let amount = 0;
+  const tot = [];
+  lines.forEach((ln, i) => {
+    if (!RC_TOTAL.test(ln) || RC_SKIP.test(ln)) return;
+    let ms = [...ln.matchAll(RC_NUM)];
+    if (!ms.length && lines[i + 1] && !RC_SKIP.test(lines[i + 1])) ms = [...lines[i + 1].matchAll(RC_NUM)];
+    if (ms.length) tot.push(rcNum(ms[ms.length - 1]));
+  });
+  const all = lines.filter(l => !RC_SKIP.test(l)).flatMap(l => [...l.matchAll(RC_NUM)].map(rcNum)).filter(v => v > 0 && v < 200000);
+  if (tot.length) amount = Math.max(...tot.filter(v => v < 200000), 0);
+  if (!amount && all.length) { const cnt = {}; all.forEach(v => cnt[v] = (cnt[v] || 0) + 1); const rep = Object.entries(cnt).filter(([, n]) => n > 1).map(([v]) => +v); amount = rep.length ? Math.max(...rep) : Math.max(...all); }
+  let date = '';
+  const t = todayS(), old = addDays(t, -400);
+  for (const m of String(text).matchAll(/(?<!\d)(\d{1,2})\s?[.\/-]\s?(\d{1,2})\s?[.\/-]\s?(\d{4}|\d{2})(?!\d)/g)) {
+    const y = m[3].length === 2 ? 2000 + +m[3] : +m[3], mo = +m[2], da = +m[1];
+    if (mo < 1 || mo > 12 || da < 1 || da > 31) continue;
+    const s = y + '-' + pad(mo) + '-' + pad(da); if (s <= t && s >= old) { date = s; break; }
+  }
+  if (!date) for (const m of String(text).matchAll(/(20\d{2})-(\d{2})-(\d{2})/g)) { const s = m[0]; if (s <= t && s >= old) { date = s; break; } }
+  const hit = RC_CATS.find(([, re]) => re.test(text));
+  return { amount: Math.round(amount * 100) / 100, date, cat: hit ? hit[0] : '', store: '' };
+}
+async function receiptClaude(file) {
+  const c = await photoCanvas(file, 1568);
+  const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  const { default: Anthropic } = await import('./vendor/anthropic.min.js');
+  const client = new Anthropic({ apiKey: lsGet('claudeKey'), dangerouslyAllowBrowser: true });
+  const cats = finCats();
+  const schema = { type: 'object', additionalProperties: false, required: ['total', 'date', 'store', 'category'], properties: {
+    total: { type: 'number', description: 'final amount paid, in UAH' }, date: { type: 'string', description: 'YYYY-MM-DD or empty' },
+    store: { type: 'string' }, category: { type: 'string', enum: cats.map(c => c.k) } } };
+  const msg = await client.beta.messages.create({
+    model: 'claude-opus-5-5', max_tokens: 2000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { format: { type: 'json_schema', schema } },
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+      { type: 'text', text: `This is a photo of a shop receipt (usually Ukrainian). Return the final total paid, the purchase date (today is ${todayS()}), the shop name, and the best spending category: ${cats.map(c => c.k + ' = ' + c.name).join(', ')}.` }] }]
+  });
+  const block = msg.content.find(b => b.type === 'text'); if (!block) throw new Error('порожня відповідь');
+  const r = JSON.parse(block.text);
+  return { amount: +r.total || 0, date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= todayS() ? r.date : '', cat: r.category || '', store: r.store || '' };
+}
+async function readReceipt(file, st) {
+  if (phMode() === 'claude') { try { st('Claude читає чек…'); return await receiptClaude(file); } catch (e) { st('Claude недоступний, читаю на пристрої…'); } }
+  PH.prog = m => { if (m.status === 'recognizing text') st('Читаю чек… ' + Math.round(m.progress * 100) + '%'); else if (/load|initializ/i.test(m.status)) st('Готую розпізнавач' + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…')); };
+  const w = await ocrWorker();
+  const c = await photoCanvas(file, 2400);
+  const { data } = await w.recognize(c);
+  return parseReceipt(data.text);
+}
+
+async function photoURL(id) { const p = id && await dbGet('photos', id); return p && p.blob ? URL.createObjectURL(p.blob) : ''; }
+function showPhoto(url) {
+  const sh = openSheet(`${sheetHead('Чек')}<div class="sb" style="align-items:center"><img src="${url}" alt="Фото чека" style="max-width:100%;border-radius:10px"></div>`, { full: true });
+  bindClose(sh);
+}
+async function editExpense(id, preset = {}) {
+  const M = X('money'); const old = id ? M.list.find(x => x.id === id) : null; if (id && !old) return;
+  const x = old ? { ...old } : { id: uid(), date: todayS(), amount: 0, cat: preset.cat || 'food', note: preset.note || '', photo: '', created: now() };
+  const file = preset.file || null;
+  let touched = { amount: !!old, date: !!old, cat: !!old || !!preset.cat }, url = old ? await photoURL(old.photo) : file ? URL.createObjectURL(file) : '';
+  const catChips = () => finCats().map(c => `<button type="button" class="chip${x.cat === c.k ? ' on' : ''}" data-ecat="${c.k}"><i class="dot" style="background:${c.c}"></i>${esc(c.name)}</button>`).join('');
+  const sh = openSheet(`${sheetHead(old ? 'Витрата' : file ? 'Новий чек' : 'Нова витрата')}<div class="sb">
+    ${url ? `<button class="rcimg" data-eimg><img src="${url}" alt="Фото чека"></button>` : ''}
+    ${file ? '<div class="rcst" id="rcSt"><div class="phspin"></div><span>Читаю чек…</span></div>' : ''}
+    <div class="two"><label class="fld"><span>Сума, ₴</span><input class="in" id="eAmt" type="number" inputmode="decimal" step="0.01" min="0" value="${x.amount || ''}" placeholder="0" ${file ? '' : 'autofocus'}></label>
+    <label class="fld"><span>Дата</span><input class="in" id="eDate" type="date" value="${esc(x.date)}"></label></div>
+    <div class="fld"><span>Категорія</span><div class="chips" style="flex-wrap:wrap;padding:0" id="eCats">${catChips()}</div></div>
+    <label class="fld"><span>Нотатка</span><input class="in" id="eNote" value="${esc(x.note)}" placeholder="Магазин або що купив"></label>
+    ${!url ? `<label class="chip" style="align-self:flex-start">${ICON.cam}Додати фото чека<input type="file" accept="image/*" hidden id="eFile"></label>` : ''}
+  </div><div class="btns">${old ? '<button class="btn del" data-edel>Видалити</button>' : ''}<button class="btn pri" data-esave>Зберегти</button></div>`,
+    { onClose: () => { alive = false; if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); } });
+  let alive = true, newFile = file;
+  bindClose(sh);
+  const $e = q => sh.querySelector(q);
+  $e('#eAmt').oninput = () => touched.amount = true; $e('#eDate').onchange = () => touched.date = true;
+  $e('#eCats').onclick = e => { const b = e.target.closest('[data-ecat]'); if (!b) return; x.cat = b.dataset.ecat; touched.cat = true; $e('#eCats').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
+  const img = $e('[data-eimg]'); if (img) img.onclick = () => showPhoto(url);
+  const fi = $e('#eFile'); if (fi) fi.onchange = () => { const f = fi.files[0]; if (!f) return; closeSheet(); editExpense(id, { file: f, keep: { ...x, amount: +$e('#eAmt').value || 0, date: $e('#eDate').value, note: $e('#eNote').value } }); };
+  if (preset.keep) { Object.assign(x, preset.keep); $e('#eAmt').value = x.amount || ''; $e('#eDate').value = x.date; $e('#eNote').value = x.note; touched = { amount: !!x.amount, date: true, cat: true }; $e('#eCats').innerHTML = catChips(); }
+  $e('[data-esave]').onclick = async () => {
+    const amt = Math.round((parseFloat(String($e('#eAmt').value).replace(',', '.')) || 0) * 100) / 100;
+    if (!(amt > 0)) { toast('Вкажи суму'); $e('#eAmt').focus(); return; }
+    const btn = $e('[data-esave]'); btn.disabled = true;
+    try {
+      if (newFile) { const pid = await storePhoto(newFile); if (x.photo && x.photo !== pid) await dbDel('photos', x.photo); x.photo = pid; }
+    } catch (e) { toast('Фото не вдалося зберегти: ' + (e.message || e)); }
+    Object.assign(x, { amount: amt, date: $e('#eDate').value || todayS(), note: $e('#eNote').value.trim(), updated: now() });
+    const i = M.list.findIndex(z => z.id === x.id); if (i >= 0) M.list[i] = x; else M.list.push(x);
+    await saveX('money'); closeSheet(); render(); toast(old ? 'Збережено' : 'Витрату записано: ' + money(amt));
+  };
+  const del = $e('[data-edel]');
+  if (del) del.onclick = async () => {
+    if (!await confirmBox('Видалити цю витрату' + (old.photo ? ' разом із фото чека' : '') + '?', 'Видалити')) return;
+    if (old.photo) await dbDel('photos', old.photo);
+    M.list = M.list.filter(z => z.id !== old.id); await saveX('money'); closeSheet(); render(); toast('Видалено');
+  };
+  if (file) {
+    const st = t => { const e = $e('#rcSt span'); if (e) e.textContent = t; };
+    try {
+      const r = await readReceipt(file, st);
+      if (!alive) return;
+      const got = [];
+      if (r.amount && !touched.amount) { $e('#eAmt').value = r.amount; got.push('суму'); }
+      if (r.date && !touched.date) { $e('#eDate').value = r.date; got.push('дату'); }
+      if (r.cat && !touched.cat && finCats().some(c => c.k === r.cat)) { x.cat = r.cat; $e('#eCats').innerHTML = catChips(); got.push('категорію'); }
+      if (r.store && !$e('#eNote').value) $e('#eNote').value = r.store;
+      const box = $e('#rcSt'); if (box) box.innerHTML = got.length ? `<span>Прочитав ${got.join(', ')}. Перевір і збережи.</span>` : '<span>Не вдалося прочитати суму. Введи її вручну, фото чека збережеться.</span>';
+    } catch (e) {
+      const box = $e('#rcSt'); if (box && alive) box.innerHTML = `<span>Розпізнати не вийшло (${esc(e.message || e)}). Введи суму вручну, фото збережеться.</span>`;
+    }
+  }
+}
+
+function finCatsSheet() {
+  const M = X('money'); M.cats = M.cats || [];
+  const draw = () => `${sheetHead('Категорії витрат')}<div class="sb">
+    <div class="list">${BASE_CATS.map(c => `<div class="row"><i class="dot" style="background:${c.c};width:14px;height:14px"></i><span class="main"><span class="t">${esc(c.name)}</span></span><small class="qhint">основна</small></div>`).join('')}
+    ${M.cats.map(c => `<div class="row"><i class="dot" style="background:${c.c};width:14px;height:14px"></i><span class="main"><span class="t">${esc(c.name)}</span></span><button class="ib" data-catdel="${esc(c.k)}" aria-label="Видалити">${ICON.x}</button></div>`).join('')}</div>
+    <form class="list" id="catAdd" style="padding:10px;display:grid;gap:8px"><input class="in" name="name" placeholder="Нова категорія: діти, одяг, подарунки…" required maxlength="30"><button class="btn pri">Додати категорію</button></form>
+  </div>`;
+  const sh = openSheet(draw());
+  const bind = () => {
+    bindClose(sh);
+    sh.querySelector('#catAdd').onsubmit = async e => {
+      e.preventDefault(); const name = new FormData(e.target).get('name').trim(); if (!name) return;
+      if (finCats().some(c => c.name.toLowerCase() === name.toLowerCase())) { toast('Така категорія вже є'); return; }
+      M.cats.push({ k: 'c' + uid(), name, c: CAT_COLORS[M.cats.length % CAT_COLORS.length] }); await saveX('money'); sh.innerHTML = draw(); bind(); render();
+    };
+    sh.querySelectorAll('[data-catdel]').forEach(b => b.onclick = async () => {
+      const k = b.dataset.catdel, n = M.list.filter(x => x.cat === k).length;
+      if (!await confirmBox(`Видалити категорію?${n ? ` Витрати (${n}) перейдуть в «Інше».` : ''}`, 'Видалити')) return;
+      M.cats = M.cats.filter(c => c.k !== k); M.list.forEach(x => { if (x.cat === k) x.cat = 'other'; }); await saveX('money'); sh.innerHTML = draw(); bind(); render();
+    });
+  };
+  bind();
+}
+async function finCsv() {
+  const r = finRange(), q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+  const L = allExpenses().filter(x => x.date >= r.from && x.date <= r.to).sort((a, b) => a.date.localeCompare(b.date));
+  if (!L.length) { toast('За цей період витрат немає'); return; }
+  const csv = '﻿' + ['Дата;Категорія;Сума;Нотатка;Фото чека', ...L.map(x => [x.date, q(catOf(x.cat).name), String(x.amount).replace('.', ','), q(x.note), x.photo ? 'так' : ''].join(';'))].join('\r\n');
+  const name = `vytraty-${r.from}_${r.to}.csv`;
+  const file = new File([csv], name, { type: 'text/csv' });
+  if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  toast('Таблицю збережено');
 }
 
 boot();
