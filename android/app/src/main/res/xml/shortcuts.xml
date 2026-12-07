@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="wallpaper" android:enabled="true" android:icon="@drawable/ic_shortcut_clock"
+        android:shortcutShortLabel="@string/wp_short" android:shortcutLongLabel="@string/wp_install">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.dymastar.planner"
+            android:targetClass="io.github.dymastar.planner.WallpaperSettingsActivity" />
+    </shortcut>
+</shortcuts>
