@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="io.github.dymastar.planner.WallpaperSettingsActivity"
+    android:thumbnail="@drawable/wp_thumb"
+    android:author="@string/app_name"
+    android:description="@string/wp_desc" />

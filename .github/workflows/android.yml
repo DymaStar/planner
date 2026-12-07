@@ -2,7 +2,9 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', '.github/workflows/android.yml', '.github/scripts/**']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml', '.github/scripts/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -34,12 +36,55 @@ jobs:
       - name: Build APK
         env: { VERSION_CODE: '${{ github.run_number }}' }
         run: gradle -p android assembleRelease --no-daemon
+      - name: Lint
+        run: gradle -p android lintRelease --no-daemon
       - name: Rename
-        run: cp android/app/build/outputs/apk/release/app-release.apk planner.apk
+        if: always()
+        run: cp android/app/build/outputs/apk/release/app-release.apk planner.apk || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: planner-apk
+          path: |
+            planner.apk
+            android/app/build/reports/lint-results-release.*
       - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           tag_name: android-${{ github.run_number }}
           name: Планувальник для Android ${{ github.run_number }}
           body_path: sha256.txt
           files: planner.apk
           make_latest: true
+
+  # Installs the APK on emulators, renders the wallpaper scene in several seasons/times, sets the live wallpaper
+  # through the system screen and fails on any crash of our package. Screenshots are uploaded as an artifact.
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: planner-apk }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/emulator-check.sh shots-${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-shots-${{ matrix.api }}
+          path: shots-${{ matrix.api }}
