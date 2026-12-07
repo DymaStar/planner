@@ -126,16 +126,18 @@ function taskRow(t, opts = {}) {
   if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
   return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}">
     <button class="chk" data-toggle="${esc(t.id)}" aria-label="${t.done ? 'Повернути' : 'Виконано'}"><i></i></button>
-    <div class="main" data-open-task="${esc(t.id)}" role="button" tabindex="0"><span class="t">${esc(t.title)}</span>${meta.length ? `<span class="s">${meta.join('')}</span>` : ''}</div></div>`;
+    <div class="main" data-open-task="${esc(t.id)}" role="button" tabindex="0"><span class="t">${esc(t.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</div></div>`;
 }
 function eventRow(e, opts = {}) {
   const meta = [];
   if (!opts.noDate) meta.push(esc(fmtDate(e.date)));
   if (e.end) meta.push('до ' + esc(e.end));
+  if (e.endDate) meta.push('до ' + esc(fmtDate(e.endDate)));
+  if (e.src) meta.push('Google: ' + esc(e.src));
   if (e.place) meta.push(esc(e.place));
   if (e.section) meta.push(secPill(e.section));
   return `<button class="row" data-open-event="${esc(e.id)}"><span class="time">${esc(e.start || 'весь день').replace('весь день', '<small>весь<br>день</small>')}</span>
-    <span class="main"><span class="t">${esc(e.title)}</span>${meta.length ? `<span class="s">${meta.join('')}</span>` : ''}</span><i class="dot" style="background:var(--q2)"></i></button>`;
+    <span class="main"><span class="t">${esc(e.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</span><i class="dot" style="background:var(--q2)"></i></button>`;
 }
 function noteRow(n) {
   const meta = [];
@@ -145,7 +147,7 @@ function noteRow(n) {
   const pv = (n.text || '').trim().slice(0, 200);
   return `<div class="row nrow">${n.audio ? `<button class="play" data-play="${esc(n.audio)}" aria-label="Слухати">${ICON.play}</button>` : ''}
     <div class="main" data-open-note="${esc(n.id)}" role="button" tabindex="0"><span class="t">${esc(n.title || (pv ? pv.split('\n')[0].slice(0, 60) : 'Голосова нотатка'))}</span>
-    ${pv && n.title ? `<span class="pv">${esc(pv)}</span>` : ''}${meta.length ? `<span class="s">${meta.join('')}</span>` : ''}</div></div>`;
+    ${pv && n.title ? `<span class="pv">${esc(pv)}</span>` : ''}${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</div></div>`;
 }
 const listOr = (items, empty) => `<div class="list">${items.length ? items.join('') : `<div class="empty">${esc(empty)}</div>`}</div>`;
 const byTaskOrder = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent);
@@ -186,7 +188,7 @@ function vCalendar() {
   const mark = {};
   const add = (d, k) => { (mark[d] = mark[d] || new Set()).add(k); };
   S.tasks.forEach(x => x.date && !x.done && add(x.date, 't'));
-  S.events.forEach(x => add(x.date, 'e'));
+  S.events.forEach(x => { add(x.date, 'e'); if (x.endDate) for (let d = addDays(x.date, 1), i = 0; d <= x.endDate && i < 62; d = addDays(d, 1), i++) add(d, 'e'); });
   S.notes.forEach(x => x.date && add(x.date, 'n'));
   let cells = WD.map(w => `<div class="wd">${w}</div>`).join('');
   const weeks = Math.ceil((off + new Date(y, m, 0).getDate()) / 7);
@@ -196,7 +198,7 @@ function vCalendar() {
     cells += `<button class="day${d.getMonth() !== m - 1 ? ' out' : ''}${s === t ? ' today' : ''}${s === ui.calSel ? ' sel' : ''}" data-day="${s}" aria-label="${d.getDate()} ${MONTHS_G[d.getMonth()]}">${d.getDate()}<span class="ds">${mk}</span></button>`;
   }
   const sel = ui.calSel;
-  const evs = S.events.filter(e => e.date === sel).sort(byEvent);
+  const evs = S.events.filter(e => e.date === sel || (e.endDate && e.date <= sel && sel <= e.endDate)).sort(byEvent);
   const tks = S.tasks.filter(x => x.date === sel).sort((a, b) => a.done - b.done || byTaskOrder(a, b));
   const nts = S.notes.filter(n => n.date === sel);
   const sd = parseD(sel);
@@ -461,7 +463,7 @@ async function exportAll() {
   toast('Файл резервної копії збережено');
 }
 function importAll() {
-  const fi = $('#fileIn'); fi.accept = '.json,application/json'; fi.removeAttribute('capture'); fi.value = '';
+  const fi = $('#fileIn'); fi.accept = '.json,application/json'; fi.removeAttribute('capture'); fi.multiple = false; fi.value = '';
   fi.onchange = async () => {
     const file = fi.files[0]; if (!file) return;
     let data; try { data = JSON.parse(await file.text()); } catch (e) { toast('Це не файл резервної копії'); return; }
@@ -475,6 +477,158 @@ function importAll() {
   fi.click();
 }
 
+/* ---------- Google Calendar import (.ics / .zip) ---------- */
+async function unzipIcs(buf) {
+  const v = new DataView(buf); const out = [];
+  let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('zip');
+  const n = v.getUint16(e + 10, true); let p = v.getUint32(e + 16, true);
+  const dec = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
+    const lho = v.getUint32(p + 42, true);
+    const name = dec.decode(new Uint8Array(buf, p + 46, nl));
+    p += 46 + nl + xl + cl;
+    if (!/\.ics$/i.test(name)) continue;
+    const start = lho + 30 + v.getUint16(lho + 26, true) + v.getUint16(lho + 28, true);
+    const raw = new Uint8Array(buf, start, csize);
+    let text;
+    if (method === 0) text = dec.decode(raw);
+    else if (method === 8) {
+      if (!window.DecompressionStream) throw new Error('nodecomp');
+      text = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    } else continue;
+    out.push({ name, text });
+  }
+  return out;
+}
+function icsDate(val, params) {
+  // returns {date:'YYYY-MM-DD', time:'HH:MM'|''}
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/.exec(val || '');
+  if (!m) return null;
+  if (!m[4] || /VALUE=DATE(?!-)/.test(params || '')) return { date: `${m[1]}-${m[2]}-${m[3]}`, time: '' };
+  if (m[7]) { const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])); return { date: ymd(d), time: pad(d.getHours()) + ':' + pad(d.getMinutes()) }; }
+  return { date: `${m[1]}-${m[2]}-${m[3]}`, time: m[4] + ':' + m[5] }; // TZID / floating: taken as local time
+}
+const icsText = s => (s || '').replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+function parseIcs(text) {
+  const lines = text.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+  let cal = '', cur = null; const evs = [];
+  for (const ln of lines) {
+    const i = ln.indexOf(':'); if (i < 0) continue;
+    const head = ln.slice(0, i), val = ln.slice(i + 1);
+    const [key, ...ps] = head.split(';'); const params = ps.join(';'); const K = key.toUpperCase();
+    if (K === 'BEGIN' && val === 'VEVENT') cur = { exdates: [] };
+    else if (K === 'END' && val === 'VEVENT') { if (cur) evs.push(cur); cur = null; }
+    else if (!cur) { if (K === 'X-WR-CALNAME') cal = icsText(val); }
+    else if (K === 'UID') cur.uid = val;
+    else if (K === 'SUMMARY') cur.title = icsText(val);
+    else if (K === 'LOCATION') cur.place = icsText(val);
+    else if (K === 'DESCRIPTION') cur.notes = icsText(val).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
+    else if (K === 'DTSTART') cur.s = icsDate(val, params);
+    else if (K === 'DTEND') cur.e = icsDate(val, params);
+    else if (K === 'RRULE') cur.rrule = val;
+    else if (K === 'EXDATE') val.split(',').forEach(x => { const d = icsDate(x, params); if (d) cur.exdates.push(d.date); });
+    else if (K === 'RECURRENCE-ID') cur.recId = icsDate(val, params);
+    else if (K === 'STATUS') cur.status = val.toUpperCase();
+  }
+  return { cal, evs };
+}
+function expandRule(ev, from, to) {
+  const r = {}; ev.rrule.split(';').forEach(kv => { const [k, v] = kv.split('='); r[k] = v; });
+  const freq = r.FREQ, iv = Math.max(1, +r.INTERVAL || 1), count = +r.COUNT || 0;
+  const until = r.UNTIL ? icsDate(r.UNTIL, '').date : '';
+  const byday = r.BYDAY ? r.BYDAY.split(',').map(x => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'].indexOf(x.slice(-2))) : null;
+  const out = []; const start = parseD(ev.s.date); let n = 0;
+  const push = d => { const s = ymd(d); if (s < ev.s.date) return true; if (until && s > until) return false; if (count && n >= count) return false; n++; if (s >= from && s <= to && !ev.exdates.includes(s)) out.push(s); return s <= to; };
+  if (freq === 'DAILY') { for (let d = new Date(start); out.length < 800; d.setDate(d.getDate() + iv)) if (!push(d)) break; }
+  else if (freq === 'WEEKLY') {
+    const days = byday && byday.every(x => x >= 0) ? byday : [start.getDay()];
+    const wk = new Date(start); wk.setDate(wk.getDate() - ((wk.getDay() + 6) % 7));
+    outer: for (let w = 0; w < 2000 && out.length < 800; w += iv) {
+      for (const dd of [1, 2, 3, 4, 5, 6, 0]) if (days.includes(dd)) { const d = new Date(wk); d.setDate(wk.getDate() + w * 7 + ((dd + 6) % 7)); if (!push(d)) break outer; }
+    }
+  } else if (freq === 'MONTHLY') { for (let k = 0; k < 1200 && out.length < 800; k += iv) { const d = new Date(start.getFullYear(), start.getMonth() + k, start.getDate()); if (d.getDate() !== start.getDate()) continue; if (!push(d)) break; } }
+  else if (freq === 'YEARLY') { for (let k = 0; k < 200; k += iv) { const d = new Date(start.getFullYear() + k, start.getMonth(), start.getDate()); if (d.getMonth() !== start.getMonth()) continue; if (!push(d)) break; } }
+  else return [ev.s.date];
+  return out;
+}
+async function importIcsFiles(files) {
+  const from = addDays(todayS(), -365), to = addDays(todayS(), 730);
+  let added = 0, removed = 0; const cals = [];
+  for (const f of files) {
+    const { cal: calName, evs } = parseIcs(f.text);
+    const cal = calName || f.name.replace(/^.*\//, '').replace(/\.ics$/i, '');
+    cals.push(cal);
+    const overrides = {}; evs.filter(e => e.recId).forEach(e => { overrides[e.uid + '|' + e.recId.date] = e; });
+    const keep = new Set();
+    for (const ev of evs) {
+      if (!ev.s || ev.status === 'CANCELLED' && !ev.recId) continue;
+      let dates;
+      if (ev.recId) dates = [ev.s.date];
+      else if (ev.rrule) dates = expandRule(ev, from, to).filter(d => !overrides[ev.uid + '|' + d]);
+      else dates = ev.s.date >= from && ev.s.date <= to ? [ev.s.date] : [];
+      if (ev.status === 'CANCELLED') continue;
+      for (const d of dates) {
+        const key = (ev.uid || ev.title) + '|' + (ev.recId ? ev.recId.date : d);
+        const id = 'ics-' + cal + '-' + key;
+        let endDate = '';
+        if (ev.e && !ev.s.time) { const last = addDays(ev.e.date, -1); if (last > ev.s.date) endDate = addDays(d, Math.round((parseD(last) - parseD(ev.s.date)) / 864e5)); }
+        const old = S.events.find(x => x.id === id);
+        const obj = { id, title: ev.title || '(без назви)', date: d, start: ev.s.time, end: ev.e && ev.e.time && ev.e.date === ev.s.date ? ev.e.time : '', endDate,
+          place: ev.place || '', notes: (ev.notes || '').trim(), section: old ? old.section : '', src: cal, created: old ? old.created : now() };
+        keep.add(id); await save('events', obj); if (!old) added++;
+      }
+    }
+    for (const x of S.events.filter(x => x.src === cal && !keep.has(x.id))) { await remove('events', x.id); removed++; }
+  }
+  return { added, removed, cals, total: S.events.filter(x => cals.includes(x.src)).length };
+}
+function importIcs() {
+  const fi = $('#fileIn'); fi.accept = '.ics,.zip,text/calendar,application/zip'; fi.removeAttribute('capture'); fi.multiple = true; fi.value = '';
+  fi.onchange = async () => {
+    const list = [...fi.files]; fi.multiple = false; if (!list.length) return;
+    try {
+      const files = [];
+      for (const f of list) {
+        if (/\.zip$/i.test(f.name) || f.type.includes('zip')) files.push(...await unzipIcs(await f.arrayBuffer()));
+        else files.push({ name: f.name, text: await f.text() });
+      }
+      if (!files.length) { toast('У файлі немає календарів (.ics)'); return; }
+      const r = await importIcsFiles(files);
+      closeSheet(); render();
+      toast(`Календарі: ${r.cals.length}. Подій: ${r.total} (нових ${r.added}${r.removed ? ', прибрано ' + r.removed : ''})`);
+    } catch (e) {
+      console.error(e);
+      toast(e.message === 'nodecomp' ? 'Браузер не вміє розпаковувати zip. Розпакуй архів і вибери файл .ics' : 'Не вдалося прочитати файл календаря');
+    }
+  };
+  fi.click();
+}
+function icsHelp() {
+  const cals = [...new Set(S.events.filter(x => x.src).map(x => x.src))];
+  const sh = openSheet(`${sheetHead('Google Календар')}<div class="sb">
+    <ol style="margin:0;padding-left:20px;display:grid;gap:6px">
+      <li>На компʼютері відкрий <b>calendar.google.com</b> → ⚙ Налаштування → <b>Імпорт і експорт</b> → <b>Експортувати</b>. Завантажиться архів .zip.</li>
+      <li>Перекинь архів на телефон (Telegram «Збережене», Google Диск чи пошта).</li>
+      <li>Натисни кнопку нижче і вибери цей .zip (або окремий файл .ics).</li>
+    </ol>
+    <p class="qhint" style="margin:0">Події за останній рік і на два роки вперед, повторювані теж. Повторний імпорт оновлює події без дублів, а видалені в Google прибирає. Правки імпортованих подій у планувальнику перезапишуться при наступному імпорті, крім розділу.</p>
+    ${cals.length ? `<p class="qhint" style="margin:0">Уже імпортовано: ${cals.map(esc).join(', ')}</p>` : ''}
+  </div><div class="btns">${cals.length ? '<button class="btn del" data-icsdel>Прибрати імпортовані</button>' : ''}<button class="btn pri" data-icsgo>Вибрати файл</button></div>`);
+  bindClose(sh);
+  sh.querySelector('[data-icsgo]').onclick = importIcs;
+  const d = sh.querySelector('[data-icsdel]');
+  if (d) d.onclick = async () => {
+    if (!await confirmBox('Прибрати всі події, імпортовані з Google Календаря? Твої власні події залишаться.', 'Прибрати')) return;
+    for (const x of S.events.filter(x => x.src)) await remove('events', x.id);
+    closeSheet(); render(); toast('Імпортовані події прибрано');
+  };
+}
+
 /* ---------- menu ---------- */
 function applyTheme() { const t = localStorage.getItem('theme') || ''; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
 function moreMenu() {
@@ -483,6 +637,7 @@ function moreMenu() {
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
     <button data-m="sections">${ICON.note}Розділи</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
+    <button data-m="ics">${ICON.event}Імпорт з Google Календаря</button>
     <button data-m="export">${ICON.file}Експорт усіх даних у файл</button>
     <button data-m="import">${ICON.file.replace('M7 10l5 5 5-5', 'M7 8l5-5 5 5')}Імпорт з файлу</button>
     <p class="qhint" style="margin:4px 2px">${last ? 'Остання копія: ' + esc(fmtDate(last)) + '. ' : ''}Усі дані зберігаються лише на цьому пристрої. Роби копію хоча б раз на тиждень.</p>
@@ -492,6 +647,7 @@ function moreMenu() {
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
   sh.querySelector('[data-m=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
   sh.querySelector('[data-m=import]').onclick = importAll;
+  sh.querySelector('[data-m=ics]').onclick = () => { closeSheet(); icsHelp(); };
 }
 function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
