@@ -296,7 +296,7 @@ function vCalendar() {
   const nts = S.notes.filter(n => n.date === sel);
   const sd = parseD(sel);
   return `<div class="calhead"><button class="ib" data-mon="-1" aria-label="Попередній місяць">${ICON.l}</button><b>${MONTHS[m - 1]} ${y}</b>
-    <button class="chip" data-gotoday>Сьогодні</button><button class="ib" data-mon="1" aria-label="Наступний місяць">${ICON.r}</button></div>
+    <button class="chip" data-gotoday>Сьогодні</button><button class="ib" id="syncBtn" data-gsyncbtn data-st="${esc(G.badge || '')}" aria-label="Оновити з Google Календаря">↻</button><button class="ib" data-mon="1" aria-label="Наступний місяць">${ICON.r}</button></div>
     <div class="grid">${cells}</div>
     <h2 style="color:var(--ink);font-size:18px">${sd.getDate()} ${MONTHS_G[sd.getMonth()]}, ${WDL[sd.getDay()]}</h2>
     <h2>Події</h2>${listOr(evs.map(e => eventRow(e, { noDate: true })), 'Подій немає.')}
@@ -397,6 +397,8 @@ function editEvent(id, preset = {}) {
     <label class="fld"><span>Місце</span><input class="in" name="place" value="${esc(e.place)}"></label>
     <label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(e.section)}</select></label>
     <label class="fld"><span>Опис</span><textarea class="in" name="notes" rows="3">${esc(e.notes)}</textarea></label>
+    ${gConnected() && !e.gId ? `<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" name="toG" ${lsGet('gPushDefault', '1') === '1' ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Додати також у Google Календар</span></label>` : ''}
+    ${e.gId ? `<p class="qhint" style="margin:0">Подія з Google Календаря «${esc(e.src)}». Зміни підуть і в Google.</p>` : ''}
   </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
   bindClose(sh);
   const f = sh.querySelector('#f');
@@ -404,12 +406,15 @@ function editEvent(id, preset = {}) {
     const fd = new FormData(f); const title = String(fd.get('title')).trim();
     if (!title) { toast('Додай назву'); return; } if (!fd.get('date')) { toast('Вибери дату'); return; }
     Object.assign(e, { title, date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), place: fd.get('place'), section: fd.get('section'), notes: fd.get('notes') });
-    await save('events', e); closeSheet(); render(); toast('Збережено');
+    const toG = !!fd.get('toG'); if (gConnected() && !e.gId) lsSet('gPushDefault', toG ? '1' : '0');
+    closeSheet();
+    await gPushEvent(e, toG);
+    await save('events', e); render(); toast('Збережено');
   };
   f.onsubmit = ev => { ev.preventDefault(); doSave(); };
   sh.querySelector('[data-save]').onclick = doSave;
   const del = sh.querySelector('[data-del]');
-  if (del) del.onclick = async () => { if (await confirmBox('Видалити подію «' + e.title + '»?', 'Видалити')) { await remove('events', e.id); closeSheet(); render(); } };
+  if (del) del.onclick = async () => { if (await confirmBox('Видалити подію «' + e.title + '»?', 'Видалити')) { await gDeleteEvent(e); await remove('events', e.id); closeSheet(); render(); } };
 }
 
 /* audio */
@@ -722,6 +727,153 @@ function icsHelp() {
   };
 }
 
+/* ---------- Google Calendar sync (in-browser OAuth, no server) ---------- */
+const G = {
+  scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  api: 'https://www.googleapis.com/calendar/v3',
+  client: null, busy: false
+};
+const DEFAULT_GCLIENT = '';
+const lsGet = (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
+const gClientId = () => lsGet('gClientId', DEFAULT_GCLIENT);
+const gConnected = () => lsGet('gConnected') === '1';
+const gToken = () => { const t = lsGet('gToken'), x = +lsGet('gTokenExp', '0'); return t && Date.now() < x - 60000 ? t : ''; };
+function loadGis() {
+  return new Promise((res, rej) => {
+    if (window.google && google.accounts && google.accounts.oauth2) return res();
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = () => res(); s.onerror = () => rej(new Error('Немає звʼязку з Google')); document.head.appendChild(s);
+  });
+}
+async function gAuth(prompt) {
+  if (!gClientId()) throw new Error('Не вказано Client ID');
+  await loadGis();
+  return new Promise((res, rej) => {
+    const tc = google.accounts.oauth2.initTokenClient({
+      client_id: gClientId(), scope: G.scope,
+      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); lsSet('gToken', r.access_token); lsSet('gTokenExp', String(Date.now() + (r.expires_in || 3600) * 1000)); lsSet('gConnected', '1'); res(r.access_token); },
+      error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Вікно входу закрито' : 'Не вдалося увійти в Google'))
+    });
+    tc.requestAccessToken({ prompt });
+  });
+}
+async function gFetch(path, opts = {}) {
+  let tok = gToken(); if (!tok) throw Object.assign(new Error('auth'), { auth: true });
+  const r = await fetch(G.api + path, { ...opts, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  if (r.status === 401) { lsSet('gToken', null); throw Object.assign(new Error('auth'), { auth: true }); }
+  if (r.status === 204) return null;
+  if (!r.ok) throw new Error('Google: ' + r.status);
+  return r.json();
+}
+const gLocalFromApi = (t) => {
+  if (!t) return null;
+  if (t.date) return { date: t.date, time: '' };
+  const d = new Date(t.dateTime); return { date: ymd(d), time: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
+};
+async function gSync(interactive) {
+  if (G.busy || !gConnected() && !interactive) return;
+  if (!navigator.onLine) { if (interactive) toast('Немає інтернету'); return; }
+  G.busy = true; setSyncBadge('…');
+  try {
+    if (!gToken()) { if (!interactive) { setSyncBadge('↻'); return; } await gAuth(gConnected() ? '' : 'consent'); }
+    const from = new Date(); from.setDate(from.getDate() - 60); const to = new Date(); to.setDate(to.getDate() + 400);
+    const cl = await gFetch('/users/me/calendarList?minAccessRole=reader&maxResults=250');
+    const hidden = JSON.parse(lsGet('gHidden', '[]'));
+    const cals = (cl.items || []).filter(c => !hidden.includes(c.id) && c.selected !== false);
+    lsSet('gCals', JSON.stringify((cl.items || []).map(c => ({ id: c.id, name: c.summaryOverride || c.summary, primary: !!c.primary, color: c.backgroundColor }))));
+    let n = 0; const seen = new Set();
+    for (const c of cals) {
+      let pt = '';
+      do {
+        const q = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', timeMin: from.toISOString(), timeMax: to.toISOString() });
+        if (pt) q.set('pageToken', pt);
+        const r = await gFetch('/calendars/' + encodeURIComponent(c.id) + '/events?' + q);
+        for (const ge of r.items || []) {
+          if (ge.status === 'cancelled' || !ge.start) continue;
+          const s = gLocalFromApi(ge.start), e = gLocalFromApi(ge.end);
+          const id = 'g-' + c.id + '-' + ge.id; seen.add(id);
+          const old = S.events.find(x => x.id === id);
+          if (old && old.gEtag === ge.etag) continue;
+          let endDate = '';
+          if (!s.time && e && e.date) { const last = addDays(e.date, -1); if (last > s.date) endDate = last; }
+          await save('events', { id, title: ge.summary || '(без назви)', date: s.date, start: s.time, end: e && e.time && e.date === s.date ? e.time : '', endDate,
+            place: ge.location || '', notes: (ge.description || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim(), section: old ? old.section : '',
+            src: c.summaryOverride || c.summary, gCal: c.id, gId: ge.id, gEtag: ge.etag, created: old ? old.created : now() });
+          n++;
+        }
+        pt = r.nextPageToken || '';
+      } while (pt);
+    }
+    const calIds = new Set(cals.map(c => c.id));
+    for (const x of S.events.filter(x => x.id.startsWith('g-') && (!calIds.has(x.gCal) || !seen.has(x.id)) && x.date >= ymd(from))) await remove('events', x.id);
+    lsSet('gLast', new Date().toISOString()); setSyncBadge('');
+    if (interactive) toast(n ? `Google Календар: оновлено подій ${n}` : 'Google Календар: усе актуально');
+    if (!sheetStack.length) render();
+  } catch (e) {
+    setSyncBadge(e.auth ? '↻' : '!');
+    if (interactive) toast(e.auth ? 'Потрібно увійти в Google ще раз' : e.message);
+  } finally { G.busy = false; }
+}
+async function gPushEvent(ev, toGoogle) {
+  if (!gConnected()) return ev;
+  if (!ev.gId && !toGoogle) return ev;
+  if (!gToken()) { try { await gAuth(''); } catch (e) { toast('Подію збережено лише тут: ' + e.message); return ev; } }
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const body = { summary: ev.title, location: ev.place || '', description: ev.notes || '' };
+  if (ev.start) {
+    const st = parseD(ev.date); const [h, m] = ev.start.split(':'); st.setHours(+h, +m);
+    const en = new Date(st); if (ev.end) { const [h2, m2] = ev.end.split(':'); en.setHours(+h2, +m2); if (en <= st) en.setTime(st.getTime() + 3600e3); } else en.setTime(st.getTime() + 3600e3);
+    body.start = { dateTime: st.toISOString(), timeZone: tz }; body.end = { dateTime: en.toISOString(), timeZone: tz };
+  } else { body.start = { date: ev.date }; body.end = { date: addDays(ev.endDate || ev.date, 1) }; }
+  try {
+    if (ev.gId) {
+      const r = await gFetch(`/calendars/${encodeURIComponent(ev.gCal)}/events/${encodeURIComponent(ev.gId)}`, { method: 'PATCH', body: JSON.stringify(body) });
+      ev.gEtag = r.etag;
+    } else {
+      const cal = 'primary';
+      const r = await gFetch(`/calendars/${cal}/events`, { method: 'POST', body: JSON.stringify(body) });
+      const prim = JSON.parse(lsGet('gCals', '[]')).find(c => c.primary);
+      const calId = prim ? prim.id : r.organizer && r.organizer.email || 'primary';
+      await remove('events', ev.id);
+      Object.assign(ev, { id: 'g-' + calId + '-' + r.id, gCal: calId, gId: r.id, gEtag: r.etag, src: prim ? prim.name : 'Google' });
+    }
+  } catch (e) { toast('У Google не збережено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
+  return ev;
+}
+async function gDeleteEvent(ev) {
+  if (!ev.gId || !gConnected()) return;
+  try { if (!gToken()) await gAuth(''); await gFetch(`/calendars/${encodeURIComponent(ev.gCal)}/events/${encodeURIComponent(ev.gId)}`, { method: 'DELETE' }); }
+  catch (e) { toast('У Google не видалено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
+}
+function setSyncBadge(t) { G.badge = t; const b = document.getElementById('syncBtn'); if (b) b.dataset.st = t; }
+function gSettings() {
+  const cals = JSON.parse(lsGet('gCals', '[]')); const hidden = JSON.parse(lsGet('gHidden', '[]'));
+  const last = lsGet('gLast');
+  const sh = openSheet(`${sheetHead('Google Календар')}<div class="sb">
+    ${gConnected() ? `<p style="margin:0">Синхронізація увімкнена.${last ? ' Остання: ' + esc(new Date(last).toLocaleString('uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>` :
+    `<p style="margin:0">Увійди в Google, і події з твоїх календарів зʼявляться тут. Оновлення: під час відкриття, кожні 15 хвилин і кнопкою ↻ у календарі. Нові події з планувальника можна одразу відправляти в Google.</p>`}
+    ${cals.length ? `<div class="fld"><span>Які календарі показувати</span>${cals.map(c => `<label class="row" style="border:1px solid var(--line);border-radius:12px;margin-top:6px"><input type="checkbox" data-gcal="${esc(c.id)}" ${hidden.includes(c.id) ? '' : 'checked'} style="width:22px;height:22px"><i class="dot" style="background:${esc(c.color || '#888')}"></i><span class="main">${esc(c.name)}</span></label>`).join('')}</div>` : ''}
+    <details><summary class="qhint" style="cursor:pointer">Технічне: Client ID</summary><input class="in" id="gcid" value="${esc(gClientId())}" placeholder="…apps.googleusercontent.com" style="margin-top:8px"></details>
+    <p class="qhint" style="margin:0">Дані йдуть напряму між цим пристроєм і Google, без проміжних серверів. Імпорт файлом .ics теж лишається.</p>
+  </div><div class="btns">${gConnected() ? '<button class="btn del" data-gout>Відʼєднати</button>' : '<button class="btn" data-ics>Імпорт .ics</button>'}<button class="btn pri" data-gsync>${gConnected() ? 'Оновити зараз' : 'Увійти в Google'}</button></div>`);
+  bindClose(sh);
+  const saveCid = () => { const v = sh.querySelector('#gcid').value.trim(); if (v !== gClientId()) lsSet('gClientId', v || null); };
+  sh.querySelectorAll('[data-gcal]').forEach(cb => cb.onchange = () => {
+    const h = new Set(JSON.parse(lsGet('gHidden', '[]'))); cb.checked ? h.delete(cb.dataset.gcal) : h.add(cb.dataset.gcal); lsSet('gHidden', JSON.stringify([...h]));
+  });
+  sh.querySelector('[data-gsync]').onclick = async () => { saveCid(); if (!gClientId()) { toast('Спершу встав Client ID (розділ «Технічне»)'); sh.querySelector('details').open = true; return; } closeSheet(); await gSync(true); };
+  const ics = sh.querySelector('[data-ics]'); if (ics) ics.onclick = () => { closeSheet(); icsHelp(); };
+  const out = sh.querySelector('[data-gout]');
+  if (out) out.onclick = async () => {
+    if (!await confirmBox('Відʼєднати Google Календар? Події з Google буде прибрано з планувальника (у самому Google нічого не зміниться).', 'Відʼєднати')) return;
+    try { const t = lsGet('gToken'); if (t && window.google) google.accounts.oauth2.revoke(t, () => {}); } catch (e) {}
+    ['gToken', 'gTokenExp', 'gConnected', 'gCals', 'gLast'].forEach(k => lsSet(k, null));
+    for (const x of S.events.filter(x => x.id.startsWith('g-'))) await remove('events', x.id);
+    closeSheet(); render(); toast('Google Календар відʼєднано');
+  };
+}
+
 /* ---------- menu ---------- */
 function applyTheme() { const t = localStorage.getItem('theme') || ''; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
 function moreMenu() {
@@ -730,7 +882,7 @@ function moreMenu() {
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
     <button data-m="sections">${ICON.note}Розділи</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
-    <button data-m="ics">${ICON.event}Імпорт з Google Календаря</button>
+    <button data-m="gcal">${ICON.event}Google Календар${gConnected() ? ' · увімкнено' : ''}</button>
     <button data-m="export">${ICON.file}Експорт усіх даних у файл</button>
     <button data-m="import">${ICON.file.replace('M7 10l5 5 5-5', 'M7 8l5-5 5 5')}Імпорт з файлу</button>
     <p class="qhint" style="margin:4px 2px">${last ? 'Остання копія: ' + esc(fmtDate(last)) + '. ' : ''}Усі дані зберігаються лише на цьому пристрої. Роби копію хоча б раз на тиждень.</p>
@@ -740,7 +892,7 @@ function moreMenu() {
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
   sh.querySelector('[data-m=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
   sh.querySelector('[data-m=import]').onclick = importAll;
-  sh.querySelector('[data-m=ics]').onclick = () => { closeSheet(); icsHelp(); };
+  sh.querySelector('[data-m=gcal]').onclick = () => { closeSheet(); gSettings(); };
 }
 function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
@@ -780,6 +932,7 @@ document.addEventListener('click', async e => {
   else if (d.play) togglePlay(d.play, el);
   else if (d.day) { ui.calSel = d.day; if (d.day.slice(0, 7) !== ui.calMonth) ui.calMonth = d.day.slice(0, 7); render(); }
   else if (d.mon) { const [y, m] = ui.calMonth.split('-').map(Number); const n = new Date(y, m - 1 + Number(d.mon), 1); ui.calMonth = ymd(n).slice(0, 7); render(); turn($('.grid'), Number(d.mon)); }
+  else if ('gsyncbtn' in d) { if (!gConnected()) gSettings(); else gSync(true); }
   else if ('gotoday' in d) { ui.calSel = todayS(); ui.calMonth = ui.calSel.slice(0, 7); render(); }
   else if (d.tsec) { ui.taskSec = d.tsec; render(); }
   else if (d.nsec) { ui.noteSec = d.nsec; render(); }
@@ -829,6 +982,8 @@ async function boot() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
   }
+  if (gConnected()) { setTimeout(() => gSync(false), 1500); setInterval(() => { if (!document.hidden) gSync(false); }, 15 * 60000); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && gConnected() && Date.now() - Date.parse(lsGet('gLast') || 0) > 5 * 60000) gSync(false); });
   // refresh "today" when the day changes while app stays open
   let lastDay = todayS();
   setInterval(() => { if (todayS() !== lastDay) { lastDay = todayS(); render(); } }, 60000);
