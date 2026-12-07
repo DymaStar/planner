@@ -2719,6 +2719,19 @@ const moodOf = v => MOODS[Math.min(5, Math.max(1, Math.round(v))) - 1];
 const monthKey = d => d.slice(0, 7);
 const shiftMonth = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
 const monthName = k => { const [y, m] = k.split('-').map(Number); return MONTHS[m - 1] + (y !== new Date().getFullYear() ? ' ' + y : ''); };
+const EMOS = [
+  ['joy', '😊', 'радість', '#e0a21f', 1], ['calm', '😌', 'спокій', '#6fa88a', 1], ['love', '🥰', 'любов', '#d46a8c', 1], ['proud', '😎', 'гордість', '#c9822b', 1],
+  ['inspired', '🤩', 'натхнення', '#d9b23a', 1], ['hope', '🌱', 'надія', '#7da35a', 1], ['grateful', '🙏', 'вдячність', '#b9925a', 1], ['interest', '🤔', 'цікавість', '#4f8fa8', 1],
+  ['sad', '😢', 'сум', '#5a73a8', 0], ['anxious', '😰', 'тривога', '#7b6aa8', 0], ['angry', '😠', 'злість', '#b8443a', 0], ['irritated', '😤', 'роздратування', '#c76a3a', 0],
+  ['tired', '😩', 'втома', '#8a7f70', 0], ['apathy', '😶', 'апатія', '#9a9a9a', 0], ['lonely', '🥺', 'самотність', '#6a7f9a', 0], ['fear', '😨', 'страх', '#5c4f7a', 0],
+  ['stress', '🤯', 'стрес', '#a8503a', 0], ['confused', '😵‍💫', 'розгубленість', '#8f86ad', 0], ['hurt', '💔', 'образа', '#9a4a6a', 0], ['guilt', '😔', 'провина', '#6b6070', 0],
+  ['bored', '🥱', 'нудьга', '#a89a7a', 0], ['sick', '🤒', 'нездужання', '#7a8f5a', 0]
+].map(([k, e, n, c, pos]) => ({ k, e, n, c, pos: !!pos }));
+const emoOf = k => EMOS.find(x => x.k === k);
+const emoChips = sel => `<div class="emos"><div class="qhint" style="margin:0">Приємні</div><div class="emog">${EMOS.filter(x => x.pos).map(x => emoChip(x, sel)).join('')}</div><div class="qhint" style="margin:6px 0 0">Важкі, і це нормально</div><div class="emog">${EMOS.filter(x => !x.pos).map(x => emoChip(x, sel)).join('')}</div></div>`;
+const emoChip = (x, sel) => `<button type="button" class="emo${sel.includes(x.k) ? ' on' : ''}" data-emo="${x.k}" style="--mc:${x.c}">${x.e} ${x.n}</button>`;
+const dayEmoji = e => e && e.m ? moodOf(e.m).e : e && e.emo && e.emo.length ? emoOf(e.emo[0])?.e || '✎' : e ? '✎' : '';
+const dayColor = e => e && e.m ? moodOf(e.m).c : e && e.emo && e.emo.length ? emoOf(e.emo[0])?.c : '';
 const moodPicker = (cur, attr) => `<div class="mpick">${MOODS.map(x => `<button type="button" class="${cur === x.v ? 'on' : ''}" ${attr}="${x.v}" style="--mc:${x.c}" aria-label="${x.n}"><span>${x.e}</span><small>${x.n}</small></button>`).join('')}</div>`;
 function monthStats(k) {
   const D = XM().days; const days = Object.keys(D).filter(d => d.startsWith(k) && D[d].m).sort();
@@ -2740,12 +2753,13 @@ function vMood() {
   const t = todayS(); const k = ui.moodM || monthKey(t); const D = XM().days; const te = D[t];
   const [y, m] = k.split('-').map(Number); const first = new Date(y, m - 1, 1); const N = new Date(y, m, 0).getDate(); const lead = (first.getDay() + 6) % 7;
   let h = bkStrip('mood');
-  h += te && te.m ? `<div class="list mtoday"><button class="row" data-mday="${t}"><span class="mbig">${moodOf(te.m).e}</span><span class="main"><span class="s"><span>Сьогодні: ${moodOf(te.m).n}</span></span><span class="t jt" data-ink="mood-${t}">${esc(te.good || te.thanks || te.better || 'Допиши, що доброго було сьогодні')}</span></span></button></div>`
+  h += te && te.m ? `<div class="list mtoday"><button class="row" data-mday="${t}"><span class="mbig">${moodOf(te.m).e}</span><span class="main"><span class="s"><span>Сьогодні: ${moodOf(te.m).n}</span></span><span class="t jt" data-ink="mood-${t}">${esc(te.good || te.thanks || te.hard || te.better || (te.emo || []).map(x => emoOf(x)?.n).join(', ') || 'Допиши, що відчуваєш і що було за день')}</span></span></button></div>`
     : `<div class="list mtoday" style="padding:12px"><b class="mq">Як ти сьогодні?</b>${moodPicker(0, 'data-moodpick')}</div>`;
   h += `<div class="calhead" style="margin-top:14px"><button class="ib" data-moodmove="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center">${esc(monthName(k))}</b><button class="ib" data-moodmove="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
   h += `<div class="grid mgrid">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${'<span></span>'.repeat(lead)}${Array.from({ length: N }, (_, i) => {
-    const d = k + '-' + pad(i + 1), e = D[d], mo = e && e.m ? moodOf(e.m) : null, fut = d > t;
-    return `<button class="mday${mo ? ' has' : ''}${d === t ? ' today' : ''}" data-mday="${d}"${fut ? ' disabled' : ''}${mo ? ` style="--mc:${mo.c}"` : ''} aria-label="${i + 1}${mo ? ': ' + mo.n : ''}"><span>${i + 1}</span><i>${mo ? mo.e : e ? '✎' : ''}</i></button>`;
+    const d = k + '-' + pad(i + 1), e = D[d], mc = dayColor(e), fut = d > t;
+    const lab = e ? [e.m ? moodOf(e.m).n : '', ...(e.emo || []).map(x => emoOf(x)?.n)].filter(Boolean).join(', ') : '';
+    return `<button class="mday${mc ? ' has' : ''}${d === t ? ' today' : ''}" data-mday="${d}"${fut ? ' disabled' : ''}${mc ? ` style="--mc:${mc}"` : ''} aria-label="${i + 1}${lab ? ': ' + esc(lab) : ''}"><span>${i + 1}</span><i>${dayEmoji(e)}</i></button>`;
   }).join('')}</div>`;
   const st = monthStats(k), prev = monthStats(shiftMonth(k, -1));
   const cnt = MOODS.map(x => st.days.filter(d => D[d].m === x.v).length); const mx = Math.max(1, ...cnt);
@@ -2759,7 +2773,12 @@ function vMood() {
     ${moodChart(k)}
     <div class="fbars" style="margin-top:8px">${MOODS.slice().reverse().map(x => `<div class="fbar"><div class="fl"><span>${x.e} ${x.n}</span><b>${cnt[x.v - 1]}</b></div><div class="ft"><i style="width:${cnt[x.v - 1] ? Math.max(3, cnt[x.v - 1] / mx * 100) : 0}%;background:${x.c}"></i></div></div>`).join('')}</div>`
     : '<div class="empty" style="padding:4px 0">Цього місяця записів ще немає. Познач настрій сьогодні, і тут зʼявиться графік.</div>'}</div>`;
-  h += lst('good', 'Добрі справи', 'Поки порожньо.') + lst('thanks', 'Вдячність', 'Поки порожньо.') + lst('better', 'Що покращити', 'Поки порожньо.');
+  { const ec = {}; Object.keys(D).filter(d => d.startsWith(k)).forEach(d => (D[d].emo || []).forEach(x => ec[x] = (ec[x] || 0) + 1));
+    const top = Object.entries(ec).filter(([x]) => emoOf(x)).sort((a, b) => b[1] - a[1]); const em = Math.max(1, ...top.map(x => x[1]));
+    const pos = top.filter(([x]) => emoOf(x).pos).reduce((s, x) => s + x[1], 0), neg = top.filter(([x]) => !emoOf(x).pos).reduce((s, x) => s + x[1], 0);
+    if (top.length) h += `<h2>Емоції місяця</h2><div class="list" style="padding:14px"><div class="ebal"><i style="flex:${pos || .001};background:var(--ok)"></i><i style="flex:${neg || .001};background:#7b6aa8"></i></div><p class="qhint" style="margin:6px 0 12px">Приємних ${pos}, важких ${neg}. Важкі дні теж частина життя: добре, що вони записані.</p>
+      <div class="fbars">${top.map(([x, n]) => { const o = emoOf(x); return `<div class="fbar"><div class="fl"><span>${o.e} ${o.n}</span><b>${n}</b></div><div class="ft"><i style="width:${Math.max(3, n / em * 100)}%;background:${o.c}"></i></div></div>`; }).join('')}</div></div>`; }
+  h += lst('hard', 'Що було важко', 'Поки порожньо.') + lst('good', 'Добрі справи', 'Поки порожньо.') + lst('thanks', 'Вдячність', 'Поки порожньо.') + lst('better', 'Що покращити', 'Поки порожньо.');
   return h;
 }
 function moodYearAgo(d) {
@@ -2769,11 +2788,13 @@ function moodYearAgo(d) {
     ${dl ? `<span class="t jt">${esc(dl)}</span>` : ''}${e && e.good ? `<span class="pv">Добре: ${esc(e.good)}</span>` : ''}${e && e.thanks ? `<span class="pv">Вдячність: ${esc(e.thanks)}</span>` : ''}</span></div></div>`;
 }
 function editMood(d, pre = 0) {
-  const D = XM().days; const e = { m: 0, good: '', better: '', thanks: '', ...(D[d] || {}) }; if (pre) e.m = pre;
+  const D = XM().days; const e = { m: 0, good: '', better: '', thanks: '', hard: '', emo: [], ...(D[d] || {}) }; e.emo = [...(e.emo || [])]; if (pre) e.m = pre;
   const diaryOn = plugOn('diary'); const dd = X('diary').days || {};
   const ta = (id, label, v, ph) => `<label class="fld"><span>${label}</span><textarea class="in inkfield" id="${id}" rows="2" placeholder="${ph}">${esc(v)}</textarea></label>`;
   const sh = openSheet(`${sheetHead(d === todayS() ? 'Настрій сьогодні' : fmtDate(d).replace(/^./, c => c.toUpperCase()))}<div class="sb">
     ${moodPicker(e.m, 'data-mset')}
+    <div class="fld"><span>Що я відчуваю (можна кілька)</span>${emoChips(e.emo)}</div>
+    ${ta('mhard', 'Що було важко', e.hard, 'Що засмутило, втомило чи розізлило…')}
     ${ta('mgood', 'Що доброго вдалося зробити', e.good, 'Допоміг сусідові, подзвонив мамі…')}
     ${ta('mthanks', 'За що чи кому я вдячний', e.thanks, 'За тепле сонце, за підтримку друга…')}
     ${ta('mbetter', 'Що хочу покращити', e.better, 'Раніше лягати спати…')}
@@ -2784,9 +2805,10 @@ function editMood(d, pre = 0) {
   bindClose(sh);
   const q = s => sh.querySelector(s);
   sh.addEventListener('click', ev => { const b = ev.target.closest('[data-mset]'); if (!b) return; e.m = e.m === +b.dataset.mset ? 0 : +b.dataset.mset; sh.querySelectorAll('[data-mset]').forEach(x => x.classList.toggle('on', +x.dataset.mset === e.m)); if (e.m) spark(b); });
+  sh.addEventListener('click', ev => { const b = ev.target.closest('[data-emo]'); if (!b) return; const k2 = b.dataset.emo, i = e.emo.indexOf(k2); if (i >= 0) e.emo.splice(i, 1); else e.emo.push(k2); b.classList.toggle('on', i < 0); });
   q('[data-msave]').onclick = async () => {
-    const v = { m: e.m, good: q('#mgood').value.trim(), better: q('#mbetter').value.trim(), thanks: q('#mthanks').value.trim(), at: now() };
-    if (!v.m && !v.good && !v.better && !v.thanks) delete D[d]; else D[d] = v;
+    const v = { m: e.m, emo: e.emo, hard: q('#mhard').value.trim(), good: q('#mgood').value.trim(), better: q('#mbetter').value.trim(), thanks: q('#mthanks').value.trim(), at: now() };
+    if (!v.m && !v.emo.length && !v.hard && !v.good && !v.better && !v.thanks) delete D[d]; else D[d] = v;
     await saveE('mood');
     if (diaryOn) { const l = q('#mdiary').value.trim(); if (l) dd[d] = l; else delete dd[d]; X('diary').days = dd; await saveX('diary'); }
     closeSheet(); render(); toast('Записано');
@@ -2799,10 +2821,10 @@ function moodToday() {
   return `<h2>Настрій дня</h2><div class="list" style="padding:10px 10px 6px">${moodPicker(0, 'data-moodpick')}</div>`;
 }
 function moodSearch(hit) {
-  const D = XM().days; const ms = Object.keys(D).filter(d => hit(D[d].good, D[d].better, D[d].thanks)).sort().reverse().slice(0, 40);
+  const D = XM().days; const ms = Object.keys(D).filter(d => hit(D[d].good, D[d].better, D[d].thanks, D[d].hard, (D[d].emo || []).map(x => emoOf(x)?.n).join(' '))).sort().reverse().slice(0, 40);
   const ts = XT().list.filter(t => hit(t.title, t.place, ccName(t.cc), t.notes, (t.pack || []).map(x => x.t).join(' '))).slice(0, 30);
   return (ts.length ? `<h2>Подорожі · ${ts.length}</h2>${listOr(ts.map(tripRow), '')}` : '') +
-    (ms.length ? `<h2>Настрій · ${ms.length}</h2>${listOr(ms.map(d => `<button class="row" data-mday="${d}"><span class="main"><span class="s"><span>${esc(fmtDate(d))}</span>${D[d].m ? `<span>${moodOf(D[d].m).e}</span>` : ''}</span><span class="t">${esc([D[d].good, D[d].thanks, D[d].better].filter(Boolean).join(' · '))}</span></span></button>`), '')}` : '');
+    (ms.length ? `<h2>Настрій · ${ms.length}</h2>${listOr(ms.map(d => `<button class="row" data-mday="${d}"><span class="main"><span class="s"><span>${esc(fmtDate(d))}</span>${D[d].m ? `<span>${moodOf(D[d].m).e}</span>` : ''}</span><span class="t">${esc([(D[d].emo || []).map(x => emoOf(x)?.n).join(', '), D[d].hard, D[d].good, D[d].thanks, D[d].better].filter(Boolean).join(' · '))}</span></span></button>`), '')}` : '');
 }
 function wave2After(v) {
   if (v === 'book' && ui.book === 'trips') { fillThumbs($('#view')); if ((ui.tripTab || '') === 'map') drawMap(); }
