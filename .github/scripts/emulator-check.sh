@@ -57,6 +57,16 @@ adb shell dumpsys appwidget | grep -i -m3 "ClockWidgetProvider" > "$OUT/widget-p
 cat "$OUT/widget-provider.txt"
 adb shell dumpsys gfxinfo $PKG > "$OUT/gfxinfo.txt" || true
 
+# small previews in the job log (artifacts are not reachable from every review tool)
+python3 -m pip install -q pillow >/dev/null 2>&1 || true
+python3 - "$OUT" <<'PY' || true
+import sys, glob, base64, io, os
+from PIL import Image
+for f in sorted(glob.glob(os.path.join(sys.argv[1], '*.png'))):
+    im = Image.open(f).convert('RGB'); im.thumbnail((360, 800))
+    b = io.BytesIO(); im.save(b, 'JPEG', quality=72)
+    print('SHOTB64', os.path.basename(f)[:-4], base64.b64encode(b.getvalue()).decode())
+PY
 adb logcat -d > "$OUT/logcat.txt"
 if grep -B2 -A25 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PKG"; then
   echo "::error::crash of $PKG"; grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt"; exit 1
