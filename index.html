@@ -86,6 +86,18 @@ h2:first-child{margin-top:6px}
 .oak.gust .sw{animation:gust 1.6s ease-in-out}
 .oak .fl{animation:fall var(--t,6s) linear forwards}
 .oak .ff{animation:fly var(--t,7s) ease-in-out infinite alternate}
+.wxchip{border:0;background:none;padding:4px 0;min-height:32px;font:italic 600 17px/1.2 var(--serif);color:var(--mute);text-decoration:underline dotted;text-underline-offset:3px}
+.oak .sun{transform-box:fill-box;transform-origin:center;animation:spin 60s linear infinite}
+.oak .cloud{animation:drift var(--t,50s) linear infinite alternate}
+.oak .drop{animation:rain var(--t,.9s) linear infinite}
+.oak .flake{animation:snow var(--t,7s) linear infinite}
+.oak .tw{animation:tw 3s ease-in-out infinite alternate}
+.oak .flash{opacity:0;animation:flash 7s infinite}
+@keyframes drift{to{transform:translateX(60px)}}
+@keyframes rain{from{transform:translateY(0)}to{transform:translateY(270px)}}
+@keyframes snow{from{transform:translate(0,0)}to{transform:translate(var(--x,10px),265px)}}
+@keyframes tw{to{opacity:.2}}
+@keyframes flash{0%,93%,97%,100%{opacity:0}94%,96%{opacity:.5}}
 .tally{font:italic 600 18px/1.2 var(--serif);color:var(--mute);text-align:right;padding-bottom:4px}
 @keyframes sway{from{transform:rotate(calc(var(--a,1.2deg)*-1))}to{transform:rotate(var(--a,1.2deg))}}
 @keyframes gust{30%{transform:rotate(calc(var(--a,1.2deg)*4))}60%{transform:rotate(calc(var(--a,1.2deg)*-2))}}

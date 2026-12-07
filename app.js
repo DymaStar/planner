@@ -156,10 +156,22 @@ const byEvent = (a, b) => a.date.localeCompare(b.date) || (a.start || '').locale
 /* ---------- living oak ---------- */
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 const OAK = { tips: [], timer: 0 };
+function season(d = new Date()) { const m = d.getMonth(); return m <= 1 || m === 11 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'autumn'; }
+const PAL = {
+  spring: ['#8fb84f', '#9cc35a', '#7aa443', '#b2d16b', '#86b04a', '#a6c862'],
+  summer: ['#4f6b2e', '#5d7a34', '#3f5a25', '#6f8a3c', '#7d9440', '#47632a'],
+  autumn: ['#c08a1e', '#d29a2a', '#a8622a', '#8f4a1e', '#7d8a3c', '#b5762a'],
+  winter: ['#8a5a2c', '#9c6b35', '#7a4a22', '#a87a45', '#8f6236', '#6e4420']
+};
+const isDark = () => document.documentElement.dataset.theme === 'dark' || document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches;
 function oakSvg() {
   const R = rng(20261207); const tips = []; const W = 400, H = 260;
-  const leafCols = ['#4f6b2e', '#5d7a34', '#3f5a25', '#6f8a3c', '#7d9440', '#47632a'];
-  let leaves = '';
+  const se = season(); const leafCols = PAL[se];
+  const doneTotal = S.tasks.filter(t => t.done).length;
+  const grow = Math.min(1, doneTotal / 120);
+  const density = (se === 'winter' ? .32 : .55) + (se === 'winter' ? .25 : .45) * grow;
+  const wx = weatherNow();
+  const snowy = wx && (wx.kind === 'snow' || wx.temp <= 0) || se === 'winter' && !wx;
   const br = (x, y, ang, len, w, d) => {
     const a = ang * Math.PI / 180;
     const bend = (R() - .5) * 18;
@@ -172,7 +184,7 @@ function oakSvg() {
       for (let i = 0; i < n; i++) {
         let off = n === 3 ? [-1, 0, 1][i] * (30 + R() * 16) : (i ? 1 : -1) * (20 + R() * 22);
         let na = ang + off;
-        na = na + (-90 - na) * -0.18; // spread outward like an oak
+        na = na + (-90 - na) * -0.18;
         if (na > -8) na = -8 - R() * 10; if (na < -172) na = -172 + R() * 10;
         kids += br(x2, y2, na, len * (.7 + R() * .12) * (d === 6 && n === 3 && i !== 1 ? 1.15 : 1), w * .66, d - 1);
       }
@@ -180,30 +192,77 @@ function oakSvg() {
     if (d <= 1) {
       tips.push([x2, y2]);
       for (let k = 0; k < 5; k++) {
-        const r = 7 + R() * 6, lx = x2 + (R() - .5) * 22, ly = y2 + (R() - .6) * 18;
-        lv += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="${r.toFixed(1)}" fill="${leafCols[(R() * leafCols.length) | 0]}" fill-opacity="${(.78 + R() * .22).toFixed(2)}"/>`;
+        const r = 7 + R() * 6, lx = x2 + (R() - .5) * 22, ly = y2 + (R() - .6) * 18, ci = (R() * leafCols.length) | 0, op = .78 + R() * .22, keep = R() < density;
+        if (keep) lv += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="${(se === 'winter' ? r * .7 : r).toFixed(1)}" fill="${leafCols[ci]}" fill-opacity="${op.toFixed(2)}"/>`;
       }
-      if (R() < .12) lv += `<ellipse cx="${(x2 + 3).toFixed(1)}" cy="${(y2 + 9).toFixed(1)}" rx="3" ry="4" fill="#8a5a22"/><path d="M${(x2).toFixed(1)} ${(y2 + 6).toFixed(1)}h6" stroke="#5a3a14" stroke-width="2.5"/>`;
+      const acorn = R() < .12 * (.4 + grow);
+      if (acorn && se !== 'spring') lv += `<ellipse cx="${(x2 + 3).toFixed(1)}" cy="${(y2 + 9).toFixed(1)}" rx="3" ry="4" fill="#8a5a22"/><path d="M${(x2).toFixed(1)} ${(y2 + 6).toFixed(1)}h6" stroke="#5a3a14" stroke-width="2.5"/>`;
+      if (snowy && R() < .55) lv += `<ellipse cx="${x2.toFixed(1)}" cy="${(y2 - 2).toFixed(1)}" rx="${(5 + R() * 5).toFixed(1)}" ry="2.6" fill="#fbfbf7"/>`;
+      if (se === 'spring' && R() < .25) lv += `<circle cx="${(x2 + (R() - .5) * 14).toFixed(1)}" cy="${(y2 + 4).toFixed(1)}" r="2.2" fill="#e3d56b"/>`;
     }
     const sw = d >= 3 ? ` class="sw" style="transform-origin:${x.toFixed(0)}px ${y.toFixed(0)}px;--a:${(0.6 + R() * 1.4).toFixed(2)}deg;--d:${(4 + R() * 4).toFixed(1)}s;--dl:${(-R() * 6).toFixed(1)}s"` : '';
     return `<g${sw}>${h}${kids}<g stroke="none">${lv}</g></g>`;
   };
   const tree = br(200, 238, -90, 62, 24, 7);
-  OAK.tips = tips;
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
-  const flies = dark ? Array.from({ length: 9 }, (_, i) => `<circle class="ff" cx="${40 + R() * 320}" cy="${60 + R() * 160}" r="${1.6 + R() * 1.4}" fill="#ffe28a" style="--t:${5 + R() * 5}s;--x:${(R() - .5) * 60}px;--y:${(R() - .5) * 50}px;animation-delay:${-R() * 8}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
+  OAK.tips = tips; OAK.season = se;
+  const dark = isDark();
+  const night = wx ? !wx.day : dark;
+  const flies = dark && (se === 'summer' || se === 'spring') && !(wx && /rain|snow|storm/.test(wx.kind)) ? Array.from({ length: 9 }, () => `<circle class="ff" cx="${40 + R() * 320}" cy="${60 + R() * 160}" r="${1.6 + R() * 1.4}" fill="#ffe28a" style="--t:${5 + R() * 5}s;--x:${(R() - .5) * 60}px;--y:${(R() - .5) * 50}px;animation-delay:${-R() * 8}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
+  const [back, front] = weatherLayers(wx, night, R);
+  const ground = snowy ? `<path d="M20 246q90-10 180-6t180 4v8H20z" fill="#fbfbf7" opacity=".9"/>` : `<path d="M30 244q60-8 120-3t120 2 100-1" stroke="var(--leaf)" stroke-width="2" fill="none" opacity=".5"/>`;
   return `<svg class="oak" id="oak" viewBox="-20 -6 ${W + 40} ${H + 6}" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Дуб. Торкнись, щоб подув вітер">
-    <ellipse cx="200" cy="244" rx="150" ry="12" fill="#3a2a14" opacity=".16"/>
-    <path d="M30 244q60-8 120-3t120 2 100-1" stroke="var(--leaf)" stroke-width="2" fill="none" opacity=".5"/>
+    ${back}<ellipse cx="200" cy="244" rx="150" ry="12" fill="#3a2a14" opacity=".16"/>${ground}
     <path d="M186 240q-14 4-28 4M214 240q16 4 30 3M196 241q-4 6-12 8" stroke="#5a3a1c" stroke-width="5" stroke-linecap="round" fill="none"/>
-    <g fill="none" stroke="#5a3a1c" stroke-linecap="round">${tree}</g><g id="falls"></g>${flies}</svg>`;
+    <g fill="none" stroke="#5a3a1c" stroke-linecap="round">${tree}</g><g id="falls"></g>${front}${flies}</svg>`;
+}
+
+/* ---------- weather over the oak (Open-Meteo, no key) ---------- */
+function weatherNow() { try { const w = JSON.parse(lsGet('wx', 'null')); return w && Date.now() - w.at < 6 * 3600e3 ? w : null; } catch (e) { return null; } }
+function wxKind(code) {
+  if (code === 0 || code === 1) return 'clear'; if (code <= 3) return 'clouds'; if (code === 45 || code === 48) return 'fog';
+  if (code >= 95) return 'storm'; if (code >= 71 && code <= 77 || code === 85 || code === 86) return 'snow'; return 'rain';
+}
+const WX_NAME = { clear: 'ясно', clouds: 'хмарно', fog: 'туман', rain: 'дощ', snow: 'сніг', storm: 'гроза' };
+async function fetchWeather(force) {
+  const loc = lsGet('wxLoc'); if (!loc || !navigator.onLine) return;
+  const w = weatherNow(); if (!force && w && Date.now() - w.at < 30 * 60e3) return;
+  try {
+    const [la, lo] = loc.split(',');
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code,is_day&timezone=auto`);
+    const j = await r.json(); const c = j.current;
+    lsSet('wx', JSON.stringify({ at: Date.now(), temp: Math.round(c.temperature_2m), kind: wxKind(c.weather_code), day: !!c.is_day }));
+    if (ui.view === 'today' && !sheetStack.length) render();
+  } catch (e) {}
+}
+function askWeather() {
+  if (!navigator.geolocation) { toast('Браузер не дає визначити місце'); return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    lsSet('wxLoc', p.coords.latitude.toFixed(2) + ',' + p.coords.longitude.toFixed(2)); fetchWeather(true);
+  }, () => toast('Без доступу до місця погоду не показати'), { timeout: 15000, maximumAge: 3600e3 });
+}
+function weatherLayers(wx, night, R) {
+  if (!wx) return ['', ''];
+  let back = '', front = '';
+  const sky = (wx.kind === 'clear' || wx.kind === 'clouds');
+  if (sky && !night) back += `<g class="sun"><circle cx="392" cy="20" r="16" fill="#f2c14e" opacity=".85"/>${Array.from({ length: 10 }, (_, i) => `<path d="M392 -2v-7" stroke="#f2c14e" stroke-width="3" stroke-linecap="round" opacity=".6" transform="rotate(${i * 36} 392 20)"/>`).join('')}</g>`;
+  if (sky && night) back += `<circle cx="392" cy="20" r="14" fill="#f3e6b8"/><circle cx="385" cy="15" r="13" fill="var(--card)" opacity=".95"/>` + Array.from({ length: 8 }, () => `<circle cx="${(R() * 400).toFixed(0)}" cy="${(R() * 70).toFixed(0)}" r="1.3" fill="#f3e6b8" class="tw" style="animation-delay:${(-R() * 3).toFixed(1)}s"/>`).join('');
+  const clouds = wx.kind === 'clear' ? 0 : wx.kind === 'clouds' ? 2 : 3;
+  for (let i = 0; i < clouds; i++) {
+    const x = 20 + R() * 360, y = 6 + R() * 14, dk = /rain|storm/.test(wx.kind);
+    back += `<g class="cloud" style="--t:${(40 + R() * 30).toFixed(0)}s;animation-delay:${(-R() * 40).toFixed(0)}s" fill="${dk ? '#8a8f96' : '#ffffff'}" opacity="${dk ? .6 : .75}"><ellipse cx="${x}" cy="${y}" rx="34" ry="12"/><ellipse cx="${x + 18}" cy="${y - 8}" rx="20" ry="12"/><ellipse cx="${x - 14}" cy="${y - 5}" rx="16" ry="10"/></g>`;
+  }
+  if (wx.kind === 'rain' || wx.kind === 'storm') front += `<g stroke="#7f9bb8" stroke-width="1.6" stroke-linecap="round" opacity=".7">` + Array.from({ length: 34 }, () => `<path class="drop" d="M${(R() * 420 - 10).toFixed(0)} -10l-4 14" style="--t:${(.7 + R() * .5).toFixed(2)}s;animation-delay:${(-R() * 1.2).toFixed(2)}s"/>`).join('') + `</g>`;
+  if (wx.kind === 'storm') front += `<rect class="flash" x="-20" y="-6" width="440" height="266" fill="#fff"/>`;
+  if (wx.kind === 'snow') front += `<g fill="#ffffff">` + Array.from({ length: 30 }, () => `<circle class="flake" cx="${(R() * 420 - 10).toFixed(0)}" cy="-8" r="${(1.4 + R() * 2).toFixed(1)}" style="--t:${(5 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 40).toFixed(0)}px;animation-delay:${(-R() * 9).toFixed(1)}s"/>`).join('') + `</g>`;
+  if (wx.kind === 'fog') front += `<g fill="#ffffff" opacity=".35">` + Array.from({ length: 4 }, (_, i) => `<rect class="cloud" x="-60" y="${120 + i * 28}" width="520" height="16" rx="8" style="--t:${30 + i * 8}s"/>`).join('') + `</g>`;
+  return [back, front];
 }
 function dropLeaf(n = 1) {
   const g = document.getElementById('falls'); if (!g || !OAK.tips.length) return;
   for (let i = 0; i < n; i++) {
     if (g.childElementCount > 14) return;
     const [x, y] = OAK.tips[(Math.random() * OAK.tips.length) | 0];
-    const c = ['#7d9440', '#a8862e', '#c08a1e', '#6f8a3c'][(Math.random() * 4) | 0];
+    const pal = PAL[OAK.season || 'summer']; const c = pal[(Math.random() * pal.length) | 0];
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     el.setAttribute('d', `M${x} ${y}c4-6 10-6 12 0c-2 6-8 7-12 0z`); el.setAttribute('fill', c);
     el.setAttribute('class', 'fl'); el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
@@ -251,7 +310,7 @@ function render() {
   const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections })[v]();
   const vEl = $('#view');
   vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
-  if (v === 'today') startOak();
+  if (v === 'today') { startOak(); fetchWeather(false); }
 }
 function vToday() {
   const t = todayS(); const d = new Date();
@@ -264,7 +323,8 @@ function vToday() {
   const left = todays.filter(x => !x.done).length + overdue.length;
   const doneToday = todays.filter(x => x.done).length;
   return `<div class="page"><div class="hero"><div><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
-    <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}</div></div>
+    <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
+    <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
     ${oakSvg()}</div>
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
     <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
@@ -934,6 +994,7 @@ document.addEventListener('click', async e => {
   else if (d.play) togglePlay(d.play, el);
   else if (d.day) { ui.calSel = d.day; if (d.day.slice(0, 7) !== ui.calMonth) ui.calMonth = d.day.slice(0, 7); render(); }
   else if (d.mon) { const [y, m] = ui.calMonth.split('-').map(Number); const n = new Date(y, m - 1 + Number(d.mon), 1); ui.calMonth = ymd(n).slice(0, 7); render(); turn($('.grid'), Number(d.mon)); }
+  else if ('wx' in d) { if (lsGet('wxLoc')) fetchWeather(true).then(() => toast('Погоду оновлено')); else askWeather(); }
   else if ('gsyncbtn' in d) { if (!gConnected()) gSettings(); else gSync(true); }
   else if ('gotoday' in d) { ui.calSel = todayS(); ui.calMonth = ui.calSel.slice(0, 7); render(); }
   else if (d.tsec) { ui.taskSec = d.tsec; render(); }
