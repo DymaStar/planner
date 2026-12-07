@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+// Signing key comes from the environment (CI): a repository secret if set, otherwise a key generated for that build.
+android {
+    namespace 'io.github.dymastar.planner'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.dymastar.planner'
+        minSdk 21
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName '1.' + (System.getenv('VERSION_CODE') ?: '0')
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KS_FILE') ?: '../ci.keystore')
+            storePassword System.getenv('KS_PASS') ?: ''
+            keyAlias 'planner'
+            keyPassword System.getenv('KS_PASS') ?: ''
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
