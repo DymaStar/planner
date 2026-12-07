@@ -31,6 +31,7 @@ class ClockFace(ctx: Context) {
     private val glass = Paint(Paint.ANTI_ALIAS_FLAG)
     private var lastDim = -1f
     private var capShader: Shader? = null
+    private val dateBox = RectF()
 
     fun release() { cache?.recycle(); cache = null }
 
@@ -92,8 +93,13 @@ class ClockFace(ctx: Context) {
         text.typeface = serif
         text.textSize = max(17 * sp, if (style == OakPrefs.STYLE_DIGITAL) r * 0.2f else r * 0.15f)
         text.letterSpacing = 0.04f
+        // soft dark plate so the date stays readable over bright leaves
+        val tw = text.measureText(str); val ts = text.textSize
+        dateBox.set(cx - tw / 2 - ts * 0.7f, dateY + ts * 0.05f, cx + tw / 2 + ts * 0.7f, dateY + ts * 1.45f)
+        p.style = Paint.Style.FILL; p.shader = null; p.color = 0x4D140A04
+        c.drawRoundRect(dateBox, ts * 0.7f, ts * 0.7f, p)
         text.color = 0xFFFFF6E2.toInt()
-        text.setShadowLayer(6 * density, 0f, 1.5f * density, 0xCC1A0F05.toInt())
+        text.setShadowLayer(6 * density, 0f, 1.5f * density, 0xEE1A0F05.toInt())
         c.drawText(str, cx, dateY + text.textSize, text)
         text.clearShadowLayer()
         text.letterSpacing = 0f
