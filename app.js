@@ -153,14 +153,105 @@ const listOr = (items, empty) => `<div class="list">${items.length ? items.join(
 const byTaskOrder = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent);
 const byEvent = (a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '');
 
+/* ---------- living oak ---------- */
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+const OAK = { tips: [], timer: 0 };
+function oakSvg() {
+  const R = rng(20261207); const tips = []; const W = 400, H = 260;
+  const leafCols = ['#4f6b2e', '#5d7a34', '#3f5a25', '#6f8a3c', '#7d9440', '#47632a'];
+  let leaves = '';
+  const br = (x, y, ang, len, w, d) => {
+    const a = ang * Math.PI / 180;
+    const bend = (R() - .5) * 18;
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+    const cx = x + Math.cos(a + bend * Math.PI / 180) * len * .55, cy = y + Math.sin(a + bend * Math.PI / 180) * len * .55;
+    let h = `<path d="M${x.toFixed(1)} ${y.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke-width="${w.toFixed(1)}"/>`;
+    let kids = '', lv = '';
+    if (d > 0) {
+      const n = d >= 5 ? 3 : 2;
+      for (let i = 0; i < n; i++) {
+        let off = n === 3 ? [-1, 0, 1][i] * (30 + R() * 16) : (i ? 1 : -1) * (20 + R() * 22);
+        let na = ang + off;
+        na = na + (-90 - na) * -0.18; // spread outward like an oak
+        if (na > -8) na = -8 - R() * 10; if (na < -172) na = -172 + R() * 10;
+        kids += br(x2, y2, na, len * (.7 + R() * .12) * (d === 6 && n === 3 && i !== 1 ? 1.15 : 1), w * .66, d - 1);
+      }
+    }
+    if (d <= 1) {
+      tips.push([x2, y2]);
+      for (let k = 0; k < 5; k++) {
+        const r = 7 + R() * 6, lx = x2 + (R() - .5) * 22, ly = y2 + (R() - .6) * 18;
+        lv += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="${r.toFixed(1)}" fill="${leafCols[(R() * leafCols.length) | 0]}" fill-opacity="${(.78 + R() * .22).toFixed(2)}"/>`;
+      }
+      if (R() < .12) lv += `<ellipse cx="${(x2 + 3).toFixed(1)}" cy="${(y2 + 9).toFixed(1)}" rx="3" ry="4" fill="#8a5a22"/><path d="M${(x2).toFixed(1)} ${(y2 + 6).toFixed(1)}h6" stroke="#5a3a14" stroke-width="2.5"/>`;
+    }
+    const sw = d >= 3 ? ` class="sw" style="transform-origin:${x.toFixed(0)}px ${y.toFixed(0)}px;--a:${(0.6 + R() * 1.4).toFixed(2)}deg;--d:${(4 + R() * 4).toFixed(1)}s;--dl:${(-R() * 6).toFixed(1)}s"` : '';
+    return `<g${sw}>${h}${kids}<g stroke="none">${lv}</g></g>`;
+  };
+  const tree = br(200, 238, -90, 62, 24, 7);
+  OAK.tips = tips;
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  const flies = dark ? Array.from({ length: 9 }, (_, i) => `<circle class="ff" cx="${40 + R() * 320}" cy="${60 + R() * 160}" r="${1.6 + R() * 1.4}" fill="#ffe28a" style="--t:${5 + R() * 5}s;--x:${(R() - .5) * 60}px;--y:${(R() - .5) * 50}px;animation-delay:${-R() * 8}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
+  return `<svg class="oak" id="oak" viewBox="-20 -6 ${W + 40} ${H + 6}" preserveAspectRatio="xMidYMax meet" role="img" aria-label="Дуб. Торкнись, щоб подув вітер">
+    <ellipse cx="200" cy="244" rx="150" ry="12" fill="#3a2a14" opacity=".16"/>
+    <path d="M30 244q60-8 120-3t120 2 100-1" stroke="var(--leaf)" stroke-width="2" fill="none" opacity=".5"/>
+    <path d="M186 240q-14 4-28 4M214 240q16 4 30 3M196 241q-4 6-12 8" stroke="#5a3a1c" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <g fill="none" stroke="#5a3a1c" stroke-linecap="round">${tree}</g><g id="falls"></g>${flies}</svg>`;
+}
+function dropLeaf(n = 1) {
+  const g = document.getElementById('falls'); if (!g || !OAK.tips.length) return;
+  for (let i = 0; i < n; i++) {
+    if (g.childElementCount > 14) return;
+    const [x, y] = OAK.tips[(Math.random() * OAK.tips.length) | 0];
+    const c = ['#7d9440', '#a8862e', '#c08a1e', '#6f8a3c'][(Math.random() * 4) | 0];
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    el.setAttribute('d', `M${x} ${y}c4-6 10-6 12 0c-2 6-8 7-12 0z`); el.setAttribute('fill', c);
+    el.setAttribute('class', 'fl'); el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
+    el.style.setProperty('--x', ((Math.random() - .4) * 120).toFixed(0) + 'px');
+    el.style.setProperty('--y', (244 - y + 4).toFixed(0) + 'px');
+    el.style.setProperty('--r', ((Math.random() - .5) * 900).toFixed(0) + 'deg');
+    el.style.setProperty('--t', (4 + Math.random() * 4).toFixed(1) + 's');
+    el.addEventListener('animationend', () => el.remove());
+    g.appendChild(el);
+  }
+}
+function startOak() {
+  clearInterval(OAK.timer);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  OAK.timer = setInterval(() => { if (!document.getElementById('oak')) { clearInterval(OAK.timer); return; } if (!document.hidden) dropLeaf(1); }, 3800);
+}
+function gust() {
+  const o = document.getElementById('oak'); if (!o) return;
+  o.classList.remove('gust'); void o.getBBox(); o.classList.add('gust');
+  setTimeout(() => o.classList.remove('gust'), 1700);
+  dropLeaf(6); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+}
+function spark(el) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = el.getBoundingClientRect(); const s = document.createElement('div'); s.className = 'spark';
+  s.style.left = (r.left + r.width / 2 - 9) + 'px'; s.style.top = (r.top + r.height / 2 - 9) + 'px';
+  s.style.setProperty('--x', ((Math.random() - .5) * 50).toFixed(0) + 'px');
+  s.innerHTML = '<svg viewBox="0 0 20 20"><path d="M3 17C3 8 9 3 17 3c0 8-5 14-14 14z" fill="#6f8a3c"/><path d="M3 17 13 7" stroke="#3f5a25" stroke-width="1.5"/></svg>';
+  document.body.appendChild(s); setTimeout(() => s.remove(), 1000);
+  try { navigator.vibrate && navigator.vibrate(10); } catch (e) {}
+}
+
 /* ---------- views ---------- */
+const ORDER = ['today', 'calendar', 'tasks', 'matrix', 'notes', 'sections'];
+function turn(el, dir) {
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.classList.remove('turnF', 'turnB'); void el.offsetWidth; el.classList.add(dir > 0 ? 'turnF' : 'turnB');
+  el.addEventListener('animationend', () => el.classList.remove('turnF', 'turnB'), { once: true });
+}
 const TITLES = { today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи' };
 function render() {
   const v = ui.view;
   $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || 'Розділ') : TITLES[v];
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections })[v]();
-  $('#view').innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
+  const vEl = $('#view');
+  vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
+  if (v === 'today') startOak();
 }
 function vToday() {
   const t = todayS(); const d = new Date();
@@ -171,8 +262,10 @@ function vToday() {
   const evs = S.events.filter(e => e.date >= t && e.date <= addDays(t, 7)).sort(byEvent).slice(0, 8);
   const notes = S.notes.filter(n => n.date === t);
   const left = todays.filter(x => !x.done).length + overdue.length;
-  return `<div class="hero"><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
-    <p style="margin:0 0 4px;color:var(--mute)">${left ? `Залишилось справ: ${left}` : 'На сьогодні все зроблено або ще нічого не заплановано.'}</p>
+  const doneToday = todays.filter(x => x.done).length;
+  return `<div class="page"><div class="hero"><div><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
+    <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}</div></div>
+    ${oakSvg()}</div>
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
     <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
@@ -670,17 +763,23 @@ function newItem(kind) {
 
 /* ---------- events ---------- */
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else { ui.view = v; render(); } }
-function route() { const h = location.hash.slice(1); ui.view = TITLES[h] ? h : 'today'; render(); window.scrollTo(0, 0); }
+function route() {
+  const h = location.hash.slice(1); const prev = ui.view; ui.view = TITLES[h] ? h : 'today';
+  render(); window.scrollTo(0, 0);
+  if (prev !== ui.view && booted) turn($('#view'), ORDER.indexOf(ui.view) - ORDER.indexOf(prev));
+}
+let booted = false;
 document.addEventListener('click', async e => {
   const el = e.target.closest('button,[role=button]'); if (!el) return;
   const d = el.dataset;
-  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; await save('tasks', t); render(); } }
+  if (e.target.closest('#oak')) { gust(); return; }
+  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) spark(el); await save('tasks', t); render(); } }
   else if (d.openTask) editTask(d.openTask);
   else if (d.openEvent) editEvent(d.openEvent);
   else if (d.openNote) editNote(d.openNote);
   else if (d.play) togglePlay(d.play, el);
   else if (d.day) { ui.calSel = d.day; if (d.day.slice(0, 7) !== ui.calMonth) ui.calMonth = d.day.slice(0, 7); render(); }
-  else if (d.mon) { const [y, m] = ui.calMonth.split('-').map(Number); const n = new Date(y, m - 1 + Number(d.mon), 1); ui.calMonth = ymd(n).slice(0, 7); render(); }
+  else if (d.mon) { const [y, m] = ui.calMonth.split('-').map(Number); const n = new Date(y, m - 1 + Number(d.mon), 1); ui.calMonth = ymd(n).slice(0, 7); render(); turn($('.grid'), Number(d.mon)); }
   else if ('gotoday' in d) { ui.calSel = todayS(); ui.calMonth = ui.calSel.slice(0, 7); render(); }
   else if (d.tsec) { ui.taskSec = d.tsec; render(); }
   else if (d.nsec) { ui.noteSec = d.nsec; render(); }
@@ -696,6 +795,18 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && sheetStack.length) closeSheet();
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); }
 });
+/* swipe: between tabs, or months on the calendar grid */
+let tStart = null;
+document.addEventListener('touchstart', e => { if (sheetStack.length || e.touches.length > 1) { tStart = null; return; } const t = e.touches[0]; tStart = { x: t.clientX, y: t.clientY, el: e.target, at: Date.now() }; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!tStart) return; const t = e.changedTouches[0]; const dx = t.clientX - tStart.x, dy = t.clientY - tStart.y; const el = tStart.el, at = tStart.at; tStart = null;
+  if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * .6 || Date.now() - at > 700) return;
+  if (el.closest('.chips,.scroll,[data-task],input,textarea,select,audio,nav')) return;
+  if (el.closest('.grid')) { const b = document.querySelector(`[data-mon="${dx < 0 ? 1 : -1}"]`); if (b) b.click(); return; }
+  if (!el.closest('main')) return;
+  const tabs = ORDER.slice(0, 5); const i = tabs.indexOf(ui.view); if (i < 0) return;
+  const j = i + (dx < 0 ? 1 : -1); if (j >= 0 && j < tabs.length) go(tabs[j]);
+}, { passive: true });
 $('#fab').onclick = addMenu;
 $('#moreBtn').onclick = moreMenu;
 window.addEventListener('hashchange', route);
@@ -713,7 +824,7 @@ async function boot() {
   idb = await openDB();
   if (!idb) memOnly = true;
   try { await load(); } catch (e) { console.error(e); memOnly = true; idb = null; await load(); }
-  route();
+  route(); booted = true;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
