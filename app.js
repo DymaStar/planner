@@ -239,11 +239,12 @@ function oakPhoto() {
   const flies = night && (se === 'summer' || se === 'spring') && !(wx && /rain|snow|storm/.test(wx.kind)) ? Array.from({ length: 9 }, () => `<circle class="ff" cx="${(30 + R() * 340).toFixed(0)}" cy="${(80 + R() * 200).toFixed(0)}" r="${(1.6 + R() * 1.4).toFixed(1)}" fill="#ffe28a" style="--t:${(5 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 60).toFixed(0)}px;--y:${((R() - .5) * 50).toFixed(0)}px;animation-delay:${(-R() * 8).toFixed(1)}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
   let [back, front] = weatherLayers(wx, night, R);
   back = back.replace(/<circle cx="385" cy="15" r="13" fill="var\(--card\)"[^>]*\/>/, '');
-  const snow = snowy ? `<path d="M0 ${P.ground - 8}q100-14 200-6t200 2V320H0z" fill="url(#snowg)"/>` : '';
+  const sc = night ? '#b8c0cc' : '#f4f6f8';
+  const snow = snowy ? `<path d="M0 ${P.ground - 6}q100-10 200-4t200 2V320H0z" fill="url(#snowg)"/>` : '';
   return `<div class="oakph${night ? ' night' : ''}" role="button" aria-label="Дуб. Торкнись, щоб подув вітер"><img src="${P.src}" alt="" style="filter:${f}" decoding="async">
     <svg class="oak photo" id="oak" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><radialGradient id="oglow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
-    <linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfbf7" stop-opacity="0"/><stop offset=".35" stop-color="#fbfbf7" stop-opacity=".85"/></linearGradient></defs>
+    <linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sc}" stop-opacity="0"/><stop offset=".5" stop-color="${sc}" stop-opacity="${night ? .2 : .32}"/><stop offset="1" stop-color="${sc}" stop-opacity="${night ? .28 : .45}"/></linearGradient></defs>
     ${night ? '<rect width="400" height="320" fill="#0b1630" opacity=".28"/>' : ''}
     <circle class="glow" cx="${P.glow[0]}" cy="${P.glow[1]}" r="${(70 + 60 * grow).toFixed(0)}" fill="url(#oglow)" opacity="${night ? 0 : (.12 + .4 * grow).toFixed(2)}"/>
     ${back}${snow}<g id="falls"></g>${front}${flies}</svg></div>`;
@@ -279,15 +280,21 @@ function weatherLayers(wx, night, R) {
   const sky = (wx.kind === 'clear' || wx.kind === 'clouds');
   if (sky && !night) back += `<g class="sun"><circle cx="392" cy="20" r="16" fill="#f2c14e" opacity=".85"/>${Array.from({ length: 10 }, (_, i) => `<path d="M392 -2v-7" stroke="#f2c14e" stroke-width="3" stroke-linecap="round" opacity=".6" transform="rotate(${i * 36} 392 20)"/>`).join('')}</g>`;
   if (sky && night) back += `<circle cx="392" cy="20" r="14" fill="#f3e6b8"/><circle cx="385" cy="15" r="13" fill="var(--card)" opacity=".95"/>` + Array.from({ length: 8 }, () => `<circle cx="${(R() * 400).toFixed(0)}" cy="${(R() * 70).toFixed(0)}" r="1.3" fill="#f3e6b8" class="tw" style="animation-delay:${(-R() * 3).toFixed(1)}s"/>`).join('');
-  const clouds = wx.kind === 'clear' ? 0 : wx.kind === 'clouds' ? 2 : 3;
+  // soft clouds and fog: radial-gradient blobs (no hard edges, no blur filters), dimmer at night / in dark theme
+  const dim = night || matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  const dk = /rain|storm/.test(wx.kind);
+  const cc = dk ? '#8a8f96' : dim ? '#9ea4ad' : '#ffffff', fc = dim ? '#8d95a3' : '#eef0f2';
+  back += `<defs><radialGradient id="wxcloud"><stop offset="0" stop-color="${cc}" stop-opacity="${dim || dk ? .55 : .85}"/><stop offset=".55" stop-color="${cc}" stop-opacity="${dim || dk ? .3 : .5}"/><stop offset="1" stop-color="${cc}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="wxfog"><stop offset="0" stop-color="${fc}" stop-opacity="${dim ? .22 : .38}"/><stop offset=".6" stop-color="${fc}" stop-opacity="${dim ? .1 : .18}"/><stop offset="1" stop-color="${fc}" stop-opacity="0"/></radialGradient></defs>`;
+  const clouds = wx.kind === 'clear' ? 0 : wx.kind === 'clouds' ? 2 : wx.kind === 'fog' ? 0 : 3;
   for (let i = 0; i < clouds; i++) {
-    const x = 20 + R() * 360, y = 6 + R() * 14, dk = /rain|storm/.test(wx.kind);
-    back += `<g class="cloud" style="--t:${(40 + R() * 30).toFixed(0)}s;animation-delay:${(-R() * 40).toFixed(0)}s" fill="${dk ? '#8a8f96' : '#ffffff'}" opacity="${dk ? .6 : .75}"><ellipse cx="${x}" cy="${y}" rx="34" ry="12"/><ellipse cx="${x + 18}" cy="${y - 8}" rx="20" ry="12"/><ellipse cx="${x - 14}" cy="${y - 5}" rx="16" ry="10"/></g>`;
+    const x = 20 + R() * 360, y = 8 + R() * 14;
+    back += `<g class="cloud" style="--t:${(40 + R() * 30).toFixed(0)}s;animation-delay:${(-R() * 40).toFixed(0)}s" fill="url(#wxcloud)"><ellipse cx="${x}" cy="${y}" rx="52" ry="20"/><ellipse cx="${x + 22}" cy="${y - 9}" rx="32" ry="17"/><ellipse cx="${x - 20}" cy="${y - 4}" rx="28" ry="14"/></g>`;
   }
   if (wx.kind === 'rain' || wx.kind === 'storm') front += `<g stroke="#7f9bb8" stroke-width="1.6" stroke-linecap="round" opacity=".7">` + Array.from({ length: 34 }, () => `<path class="drop" d="M${(R() * 420 - 10).toFixed(0)} -10l-4 14" style="--t:${(.7 + R() * .5).toFixed(2)}s;animation-delay:${(-R() * 1.2).toFixed(2)}s"/>`).join('') + `</g>`;
   if (wx.kind === 'storm') front += `<rect class="flash" x="-20" y="-6" width="440" height="266" fill="#fff"/>`;
   if (wx.kind === 'snow') front += `<g fill="#ffffff">` + Array.from({ length: 30 }, () => `<circle class="flake" cx="${(R() * 420 - 10).toFixed(0)}" cy="-8" r="${(1.4 + R() * 2).toFixed(1)}" style="--t:${(5 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 40).toFixed(0)}px;animation-delay:${(-R() * 9).toFixed(1)}s"/>`).join('') + `</g>`;
-  if (wx.kind === 'fog') front += `<g fill="#ffffff" opacity=".35">` + Array.from({ length: 4 }, (_, i) => `<rect class="cloud" x="-60" y="${120 + i * 28}" width="520" height="16" rx="8" style="--t:${30 + i * 8}s"/>`).join('') + `</g>`;
+  if (wx.kind === 'fog') front += `<g fill="url(#wxfog)">` + Array.from({ length: 5 }, (_, i) => `<ellipse class="cloud" cx="${(60 + R() * 280).toFixed(0)}" cy="${(150 + i * 32 + R() * 10).toFixed(0)}" rx="${(230 + R() * 80).toFixed(0)}" ry="${(30 + R() * 14).toFixed(0)}" style="--t:${30 + i * 9}s;animation-delay:${(-R() * 30).toFixed(0)}s"/>`).join('') + `</g>`;
   return [back, front];
 }
 function dropLeaf(n = 1) {
@@ -366,7 +373,9 @@ function todayPlugins() {
     const dd = X('diary').days; const t = todayS();
     const yr = addDays(t, -365), mo = ymd(new Date(new Date().getFullYear(), new Date().getMonth() - 1, new Date().getDate()));
     const mem = [[yr, 'рік тому'], [mo, 'місяць тому'], [addDays(t, -7), 'тиждень тому']].filter(([d]) => dd[d]);
-    h += `<h2>Рядок про сьогодні</h2><div class="list"><div class="row" style="flex-wrap:wrap"><input class="in" id="diaryIn" value="${esc(dd[t] || '')}" placeholder="Що сьогодні було головним?" enterkeyhint="done" style="border:0;background:none;padding:6px 0;flex:1"><button class="btn" data-diarysave style="min-height:40px">Записати</button></div>
+    h += `<h2>Рядок про сьогодні</h2><div class="list"><div class="row" style="flex-wrap:wrap"><input class="in" id="diaryIn" value="${esc(dd[t] || '')}" placeholder="Що сьогодні було головним?" enterkeyhint="done" style="border:0;background:none;padding:6px 0;flex:1"><button class="ib dmic" data-dtoday aria-label="Надиктувати рядок">${ICON.mic}</button><button class="btn" data-diarysave style="min-height:40px">Записати</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-dnew="text" style="flex:1">Довгий запис</button><button class="btn" data-dnew="voice" style="flex:1">Голосова замітка</button></div>
+      ${(DIA().list.filter(x => x.date === t)).sort((a, b) => (a.created || '').localeCompare(b.created || '')).map(diaryRow).join('')}
       ${mem.map(([d, w]) => `<div class="row"><span class="main"><span class="s"><span>Цей день ${w}</span></span><span class="t" style="font:italic 600 19px/1.3 var(--serif)">${esc(dd[d])}</span></span></div>`).join('')}</div>`;
   }
   const marks = PLUGINS.filter(p => on.includes(p.k) && p.k !== 'diary');
@@ -411,10 +420,7 @@ function vBookmarks() {
     return back + form(`<input class="in" name="name" placeholder="Імʼя" required><div class="two"><input class="in" name="date" type="date" required><input class="in" name="noyear" type="hidden"></div><p class="qhint" style="margin:0">Рік народження необовʼязковий: якщо невідомий, вибери будь-який рік і зніми галочку.</p><label class="row" style="min-height:40px;padding:0"><input type="checkbox" name="hasyear" checked style="width:22px;height:22px"><span class="main">Рік народження відомий</span></label>`) +
       `<h2>Найближчі</h2>` + listOr(L.map(({ b, n }) => `<div class="row"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span>${b.d} ${MONTHS_G[b.m - 1]}</span><span${n.days <= 7 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? `<span>виповнюється ${n.age}</span>` : ''}</span></span><button class="ib" data-xdel="bdays:${esc(b.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай дні народження родини й друзів.');
   }
-  if (p.k === 'diary') {
-    const dd = X('diary').days; const keys = Object.keys(dd).sort().reverse();
-    return back + `<p class="qhint" style="margin:0 0 10px">Запис робиться на сторінці «Сьогодні». Тут уся історія.</p>` + listOr(keys.map(k => `<div class="row"><span class="main"><span class="s"><span>${esc(fmtDate(k))}</span></span><span class="t" style="font:italic 600 19px/1.3 var(--serif)">${esc(dd[k])}</span></span></div>`), 'Ще немає записів.');
-  }
+  if (p.k === 'diary') return back + vDiary();
   return back;
 }
 async function plugSubmit(f) {
@@ -1154,7 +1160,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#oak')) { gust(); return; }
   if (d.oakmode !== undefined) { lsSet('oakMode', lsGet('oakMode', 'photo') === 'photo' ? 'drawn' : 'photo'); render(); startOak(); return; }
   if (await plugClick(d, el)) return;
-  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) spark(el); await save('tasks', t); render(); } }
+  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); render(); } }
   else if (d.openTask) editTask(d.openTask);
   else if (d.openEvent) editEvent(d.openEvent);
   else if (d.openNote) editNote(d.openNote);
@@ -1427,6 +1433,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     if (s.dx > 0) { t.done = !t.done; if (t.done) spark(r.querySelector('.chk') || r); }
     else { postponeTask(t); toast('Перенесено на ' + fmtDate(t.date)); }
     try { buzz(12); } catch (e) {}
+    if (s.dx > 0 && t.done) { setTimeout(() => r.classList.remove('swr', 'swl'), 0); await penDone(r); }
     await save('tasks', t); render();
   });
   document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); cancelDrag(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
@@ -1471,6 +1478,11 @@ document.addEventListener('click', e => {
   const row = b.closest('.row'); if (!row || row.classList.contains('done')) return;
   const a = [...b.attributes].find(x => x.name.startsWith('data-')); if (a) INK.strike = `[${a.name}="${CSS.escape(a.value)}"]`;
 }, true);
+// the pen strikes the row out where it stands, and only then the list re-sorts or hides done items
+async function penDone(row) {
+  INK.strike = null; if (!row || calm()) return;
+  row.classList.add('done', 'inkstrike'); await new Promise(r => setTimeout(r, 750));
+}
 let inkQueue = Promise.resolve();
 function inkType(el, text) { // dictated text is "written" letter by letter
   if (!text) return inkQueue;
@@ -1483,7 +1495,7 @@ function inkType(el, text) { // dictated text is "written" letter by letter
   }));
   return inkQueue;
 }
-function inkIds() { const ids = new Set(); ['tasks', 'notes', 'events'].forEach(k => S[k].forEach(x => ids.add(x.id))); (S.extra.journal?.list || []).forEach(x => ids.add(x.id)); (S.extra.contacts?.list || []).forEach(x => ids.add(x.id)); (S.extra.trips?.list || []).forEach(x => ids.add(x.id)); Object.keys(S.extra.mood?.days || {}).forEach(d => ids.add('mood-' + d)); return ids; }
+function inkIds() { const ids = new Set(); ['tasks', 'notes', 'events'].forEach(k => S[k].forEach(x => ids.add(x.id))); (S.extra.journal?.list || []).forEach(x => ids.add(x.id)); (S.extra.diary?.list || []).forEach(x => ids.add(x.id)); (S.extra.contacts?.list || []).forEach(x => ids.add(x.id)); (S.extra.trips?.list || []).forEach(x => ids.add(x.id)); Object.keys(S.extra.mood?.days || {}).forEach(d => ids.add('mood-' + d)); return ids; }
 function inkAfter() {
   const ids = inkIds(); const prev = INK.known; INK.known = ids;
   if (calm()) { INK.strike = null; return; }
@@ -1900,7 +1912,8 @@ $('#fab').onclick = () => {
 function bookSearch(hit) {
   const cs = XD('contacts').list.filter(c => hit(c.name, c.phone, c.phone2, c.email, c.desc, c.address)).slice(0, 30);
   const js = XD('journal').list.filter(x => hit(x.title, x.text, (x.tags || []).join(' '), BK[x.kind].name)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
-  return (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '') + moodSearch(hit);
+  const dl = (S.extra.diary?.list || []).filter(x => hit(x.text)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);
+  return (dl.length ? `<h2>Щоденник · ${dl.length}</h2>${listOr(dl.map(diaryRow), '')}` : '') + (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '') + moodSearch(hit);
 }
 
 /* ---------- boot ---------- */
@@ -2847,6 +2860,91 @@ document.addEventListener('click', async e => {
   else if (d.moodmove) { const k = shiftMonth(ui.moodM || monthKey(todayS()), +d.moodmove); if (k > monthKey(todayS())) return; ui.moodM = k; render(); }
 });
 { const prevFab = $('#fab').onclick; $('#fab').onclick = () => { if (ui.view === 'book' && ui.book === 'trips') return editTrip(null); if (ui.view === 'book' && ui.book === 'mood') return editMood(todayS()); prevFab(); }; }
+
+
+/* ---------- full diary: many entries a day, long text, dictation, voice memos; the old "line of the day" stays ---------- */
+const DIA = () => { const d = X('diary'); d.days = d.days || {}; d.list = d.list || []; return d; };
+const hhmm = iso => { try { return new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+function diaryRow(x) {
+  const txt = (x.text || '').trim();
+  return `<div class="row drow"><span class="main" data-dopen="${esc(x.id)}" role="button" tabindex="0"><span class="s"><span>${esc(hhmm(x.created))}</span>${x.audio ? `<span>голосова · ${fmtDur(x.duration || 0)}</span>` : ''}</span>
+    <span class="t dtext" data-ink="${esc(x.id)}">${txt ? esc(txt.length > 420 ? txt.slice(0, 420) + '…' : txt) : '<i style="color:var(--mute)">голосова замітка</i>'}</span></span>
+    ${x.audio ? `<button class="ib" data-play="${esc(x.audio)}" aria-label="Слухати">${ICON.play}</button>` : ''}</div>`;
+}
+function lineRow(d, t) {
+  return `<div class="row drow"><span class="main" data-dline="${esc(d)}" role="button" tabindex="0"><span class="s"><span>рядок дня</span></span><span class="t" style="font:italic 600 19px/1.35 var(--serif)">${esc(t)}</span></span></div>`;
+}
+function diaryHit(q) { const n = String(q || '').trim().toLowerCase(); return n ? v => String(v || '').toLowerCase().includes(n) : () => true; }
+function vDiary() {
+  const D = DIA(); const hit = diaryHit(ui.dq);
+  const days = new Map();
+  Object.entries(D.days).forEach(([d, t]) => { if (hit(t)) (days.get(d) || days.set(d, { line: '', list: [] }).get(d)).line = t; });
+  D.list.forEach(x => { if (hit(x.text)) (days.get(x.date) || days.set(x.date, { line: '', list: [] }).get(x.date)).list.push(x); });
+  const keys = [...days.keys()].sort().reverse();
+  const mic = ICON.mic.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"');
+  let h = `<div class="dbtns"><button class="btn pri" data-dnew="text">${ICON.note.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Новий запис</button><button class="btn" data-dnew="dict">${mic}Диктувати</button><button class="btn" data-dnew="voice">${mic}Голосова замітка</button></div>
+    <input class="in" id="dq" type="search" placeholder="Пошук у щоденнику" value="${esc(ui.dq || '')}" style="margin:10px 0">`;
+  if (!keys.length) return h + `<p class="empty">${ui.dq ? 'Нічого не знайдено.' : 'Щоденник поки порожній. Напиши, надиктуй або запиши голосом, що було сьогодні.'}</p>`;
+  for (const d of keys.slice(0, 120)) {
+    const g = days.get(d); g.list.sort((a, b) => (a.created || '').localeCompare(b.created || ''));
+    h += `<h2>${esc(fmtDate(d))}</h2><div class="list">${g.line ? lineRow(d, g.line) : ''}${g.list.map(diaryRow).join('')}</div>`;
+  }
+  return h;
+}
+function editDiary(id, mode, date) {
+  const D = DIA(); const old = D.list.find(x => x.id === id);
+  const x = old ? { ...old } : { id: uid(), date: date || todayS(), text: '', audio: '', duration: 0, created: now() };
+  let pending = null, stop = () => {};
+  const sh = openSheet(`${sheetHead(old ? 'Запис у щоденнику' : 'Новий запис')}<div class="sb">
+    <label class="fld"><span>Дата</span><input class="in" id="ddt" type="date" value="${esc(x.date)}"></label>
+    <div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button class="recbtn" id="dmic" aria-label="Диктувати" style="width:56px;height:56px;flex:none">${ICON.mic}</button><span id="dst" style="color:var(--mute);font-size:14px">Пиши або натисни мікрофон і говори: слова впишуться пером.</span></div>
+    <textarea class="in inkfield" id="dtx" rows="10" placeholder="Як минув день? Що відчуваю, що запамʼяталось…" style="min-height:42vh">${esc(x.text)}</textarea>
+    <div id="daud"></div>
+  </div><div class="btns">${old ? '<button class="btn del" data-ddel>Видалити</button>' : ''}<button class="btn" data-drec>${x.audio ? 'Перезаписати голос' : 'Голосова замітка'}</button><button class="btn pri" data-dsave>Зберегти</button></div>`, { full: true, sticky: true, onClose: () => stop() });
+  bindClose(sh);
+  const ta = sh.querySelector('#dtx'), box = sh.querySelector('#daud'), recB = sh.querySelector('[data-drec]');
+  const showAudio = async () => { const u = pending ? URL.createObjectURL(pending.blob) : x.audio ? await audioUrl(x.audio) : null; box.innerHTML = u ? `<audio controls preload="metadata" src="${u}" style="width:100%"></audio>` : ''; };
+  showAudio();
+  const rec = () => recorder(r => { pending = r; showAudio(); recB.textContent = 'Перезаписати голос'; });
+  recB.onclick = rec;
+  stop = dictate(sh.querySelector('#dmic'), ta, sh.querySelector('#dst'));
+  sh.querySelector('[data-dsave]').onclick = async () => {
+    stop(); await inkQueue;
+    x.text = ta.value; x.date = sh.querySelector('#ddt').value || todayS(); x.updated = now();
+    if (!x.text.trim() && !pending && !x.audio) { toast('Запис порожній'); return; }
+    if (pending) {
+      const aid = uid(); await dbPut('audio', { id: aid, blob: pending.blob, type: pending.type, duration: pending.duration, created: now() });
+      if (x.audio) { await dbDel('audio', x.audio); urls.delete(x.audio); }
+      x.audio = aid; x.duration = pending.duration;
+    }
+    if (old) Object.assign(old, x); else D.list.push(x);
+    await saveX('diary'); closeSheet(); render(); toast('Записано');
+  };
+  const del = sh.querySelector('[data-ddel]');
+  if (del) del.onclick = async () => { if (!await confirmBox('Видалити запис?', 'Видалити')) return; if (x.audio) await dbDel('audio', x.audio); D.list = D.list.filter(e => e.id !== x.id); await saveX('diary'); closeSheet(); render(); };
+  if (mode === 'dict') setTimeout(() => sh.querySelector('#dmic').click(), 250);
+  else if (mode === 'voice') setTimeout(rec, 250);
+  else if (!old) setTimeout(() => ta.focus(), 250);
+}
+function editLine(d) {
+  const D = DIA();
+  const sh = openSheet(`${sheetHead('Рядок дня · ' + fmtDate(d))}<div class="sb"><input class="in inkfield" id="dl" value="${esc(D.days[d] || '')}" placeholder="Головне за день одним рядком">
+    <div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button class="recbtn" id="dlm" aria-label="Диктувати" style="width:48px;height:48px;flex:none">${ICON.mic}</button><span id="dls" style="color:var(--mute);font-size:14px">Можна надиктувати</span></div></div>
+    <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-ls>Зберегти</button></div>`, { sticky: true, onClose: () => stop() });
+  bindClose(sh);
+  const inp = sh.querySelector('#dl'); const stop = dictate(sh.querySelector('#dlm'), inp, sh.querySelector('#dls'));
+  sh.querySelector('[data-ls]').onclick = async () => { stop(); await inkQueue; const v = inp.value.trim(); if (v) D.days[d] = v; else delete D.days[d]; await saveX('diary'); closeSheet(); render(); };
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-dnew],[data-dopen],[data-dline],[data-dtoday]'); if (!t) return;
+  e.stopPropagation();
+  if (t.dataset.dnew) editDiary(null, t.dataset.dnew);
+  else if (t.dataset.dopen) editDiary(t.dataset.dopen);
+  else if (t.dataset.dline) editLine(t.dataset.dline);
+  else if ('dtoday' in t.dataset) { const i = $('#diaryIn'); if (!i) return; const st = { textContent: '' }; t.classList.add('live'); const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { i.focus(); toast('Натисни мікрофон на клавіатурі й диктуй'); t.classList.remove('live'); return; } const r = new SR(); r.lang = 'uk-UA'; r.interimResults = false; r.onresult = ev => inkType(i, ev.results[0][0].transcript.trim()); r.onend = () => t.classList.remove('live'); r.onerror = ev => { t.classList.remove('live'); toast(ev.error === 'not-allowed' ? 'Немає доступу до мікрофона' : 'Не почув, спробуй ще'); }; try { r.start(); } catch (er) { t.classList.remove('live'); } }
+}, true);
+document.addEventListener('input', e => { if (e.target.id === 'dq') { ui.dq = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#dq'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) {} } } });
+{ const prevFab2 = $('#fab').onclick; $('#fab').onclick = () => { if (ui.view === 'bookmarks' && ui.plug === 'diary') return editDiary(null, 'text'); prevFab2(); }; }
 
 boot();
 }
