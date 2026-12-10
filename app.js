@@ -167,7 +167,9 @@ const PAL = {
 };
 const isDark = () => document.documentElement.dataset.theme === 'dark' || document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches;
 function oakSvg() {
-  if (lsGet('oakMode', 'photo') === 'photo') return oakPhoto();
+  const mode = oakMode(); OAK.mono = false;
+  if (mode === 'photo') return oakPhoto();
+  if (mode !== 'drawn') return oakSchema(mode);
   OAK.ground = 244;
   const R = rng(20261207); const tips = []; const W = 400, H = 260;
   const se = season(); const leafCols = PAL[se];
@@ -250,6 +252,125 @@ function oakPhoto() {
     ${back}${snow}<g id="falls"></g>${front}${flies}</svg></div>`;
 }
 
+/* schematic «tree of life»: one-tone symbol (crown above, mirrored roots below), colour from the theme.
+   variants: ring (коло), knot (вузол-стрічка), bare (просте, без кола). Grows with done tasks, follows seasons. */
+const OAK_MODES = [
+  ['ring', 'Коло життя', 'крона й коріння вростають у коло'],
+  ['knot', 'Вузол', 'стрічкове плетиво, як старовинний оберіг'],
+  ['bare', 'Просте дерево', 'кругла крона й коріння, без кола'],
+  ['photo', 'Фото', 'справжній дуб, ранок і вечір'],
+  ['drawn', 'Малюнок', 'перший намальований дуб']
+];
+const oakMode = () => { const m = lsGet('oakMode', 'photo'); return OAK_MODES.some(x => x[0] === m) ? m : 'photo'; };
+function oakSchema(v, opt = {}) {
+  const R = rng(1203 + v.length * 7);
+  const cx = 200, cy = 160, RING = 146;
+  const se = season(); const doneAll = S.tasks.filter(t => t.done).length;
+  const grow = opt.grow ?? Math.min(1, doneAll / 120);
+  const fruit = opt.mini ? 0 : Math.min(12, S.tasks.filter(t => t.done && t.date === todayS()).length);
+  const depth = grow < .25 ? 4 : 5;
+  const knot = v === 'knot', ring = v !== 'bare';
+  const top = cy - 30, bot = cy + 30;
+  const tips = [], rootTips = [];
+  // radius limit: for ring variants branches reach the ring; bare tree keeps a round crown
+  const lim = ring ? RING - (knot ? 9 : 4) : 118;
+  const ccy = ring ? cy : cy - 8, rcy = ring ? cy : cy + 14;
+  const clip = (x, y, ox, oy, L) => { const dx = x - ox, dy = y - oy, d = Math.hypot(dx, dy); return d > L ? [ox + dx / d * L, oy + dy / d * L] : [x, y]; };
+  let crown = '', roots = '';
+  const P = n => n.toFixed(1);
+  // one half (right), mirrored for perfect symmetry
+  const br = (x, y, ang, len, w, d, up, out) => {
+    const a = ang * Math.PI / 180;
+    let x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+    const oy = up ? ccy : rcy;
+    if (d === 0 && ring) { const dx = x2 - cx, dy = y2 - oy, dd = Math.hypot(dx, dy) || 1; x2 = cx + dx / dd * lim; y2 = oy + dy / dd * lim; }
+    else [x2, y2] = clip(x2, y2, cx, oy, lim - d * 6);
+    const curl = (up ? 1 : -1) * (14 + R() * 8) * (d ? 1 : 1.4);
+    const mx = (x + x2) / 2 + Math.cos(a + Math.PI / 2) * curl * .5, my = (y + y2) / 2 + Math.sin(a + Math.PI / 2) * curl * .5;
+    out.push(`<path d="M${P(x)} ${P(y)}Q${P(mx)} ${P(my)} ${P(x2)} ${P(y2)}" stroke-width="${P(w)}"/>`);
+    if (d > 0) {
+      const spread = 22 + R() * 10;
+      const k = d >= depth - 1 && d > 2 ? 3 : 2;
+      for (let i = 0; i < k; i++) {
+        const off = k === 3 ? [-1, 0, 1][i] * spread : (i ? 1 : -1) * spread * .8;
+        br(x2, y2, ang + off, len * (.72 + R() * .1), Math.max(1.1, w * .66), d - 1, up, out);
+      }
+    } else (up ? tips : rootTips).push([x2, y2, ang]);
+  };
+  const half = up => {
+    const out = [], y0 = up ? top : bot, s = up ? -1 : 1;
+    // three main limbs per side: near-vertical, diagonal, near-horizontal
+    [[-80, 42, 9], [-50, 46, 8], [-22, 42, 6.5]].forEach(([ang, len, w], i) => {
+      if (!up && i === 0 && v === 'bare') return;
+      const a = up ? ang : -ang;
+      const g = [];
+      br(cx + (i ? 3 : 1), y0, a, len * (ring ? 1 : .9), w * (up ? 1 : .8), up ? depth - (i === 2 ? 1 : 0) : depth - 1 - (i === 2 ? 1 : 0), up, g);
+      const sw = up && !opt.mini ? ` class="sw" style="transform-origin:${cx}px ${y0}px;--a:${(.5 + R() * .7).toFixed(2)}deg;--d:${(5 + R() * 4).toFixed(1)}s;--dl:${(-R() * 6).toFixed(1)}s"` : '';
+      out.push(`<g${sw}>${g.join('')}</g>`);
+    });
+    return out.join('');
+  };
+  crown = half(true); roots = half(false);
+  const mirror = s => `<g>${s}</g><g transform="translate(${cx * 2} 0) scale(-1 1)">${s}</g>`;
+  // trunk: braided strands (knot) or a tapered column
+  const trunk = knot
+    ? [-6, 0, 6].map((o, i) => `<path d="M${cx + o} ${bot + 4}C${cx - o * 1.8} ${cy + 8} ${cx + o * 1.8} ${cy - 8} ${cx - o} ${top - 4}" stroke-width="5"/>`).join('')
+    : `<path d="M${cx - 9} ${bot + 2}Q${cx - 5} ${cy} ${cx - 8} ${top - 2}M${cx + 9} ${bot + 2}Q${cx + 5} ${cy} ${cx + 8} ${top - 2}" stroke-width="5"/><path d="M${cx} ${bot + 4}V${top - 4}" stroke-width="7"/>`;
+  // leaves: count grows with done tasks; season shapes them
+  const dens = { spring: .45, summer: .75, autumn: .5, winter: 0 }[se] * (.35 + .65 * grow);
+  const leaf = (x, y, a, sc) => `<path class="lp" d="M0 0c3-5 9-6 13-1c-4 5-10 5-13 1z" transform="translate(${P(x)} ${P(y)}) rotate(${(a + (R() - .5) * 60).toFixed(0)}) scale(${sc.toFixed(2)})" style="animation-delay:${(-R() * 6).toFixed(1)}s"/>`;
+  let lv = '', bud = '';
+  const tipsR = tips.filter(([x]) => x >= cx - 1);
+  tipsR.forEach(([x, y, a]) => {
+    for (let k = 0; k < 3; k++) {
+      const t = .55 + R() * .4; const bx = cx + (x - cx) * t + (R() - .5) * 14, by = ccy + (y - ccy) * t + (R() - .5) * 14;
+      if (R() < dens) lv += leaf(bx, by, a, se === 'spring' ? .7 : 1);
+    }
+    if (se === 'winter' || !ring) bud += `<circle cx="${P(x)}" cy="${P(y)}" r="${ring ? 2.2 : 2.6}"/>`;
+    if (se === 'spring' && R() < .35) bud += `<circle cx="${P(x + (R() - .5) * 18)}" cy="${P(y + 8)}" r="3.4" fill="none" stroke-width="1.3"/>`;
+    if (se === 'autumn' && R() < .25) bud += `<circle cx="${P(x - 4)}" cy="${P(y + 10)}" r="2.6"/>`;
+  });
+  rootTips.filter(([x]) => x >= cx - 1).forEach(([x, y]) => { if (!ring) bud += `<circle cx="${P(x)}" cy="${P(y)}" r="1.8"/>`; });
+  // fruits of the day: one golden seed per task done today, on the crown
+  let fr = '';
+  for (let i = 0; i < fruit; i++) {
+    const [x0, y] = tips[(i * 7 + 3) % tips.length] || [cx, top]; const x = i % 2 ? cx * 2 - x0 : x0;
+    fr += `<circle class="fr" cx="${P(cx + (x - cx) * .78)}" cy="${P(ccy + (y - ccy) * .78)}" r="4.2" style="animation-delay:${(i * .15).toFixed(2)}s"/>`;
+  }
+  const W = knot ? 1.9 : 1; // ribbon outlines for knot variant via mask
+  const tree = `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${mirror(crown)}${mirror(roots)}${trunk}</g>`;
+  let ringSvg = '';
+  if (ring) ringSvg = knot
+    ? `<circle cx="${cx}" cy="${cy}" r="${RING - 4}" fill="none" stroke-width="9"/>`
+    : `<circle cx="${cx}" cy="${cy}" r="${RING}" fill="none" stroke-width="4"/><circle cx="${cx}" cy="${cy}" r="${RING + 7}" fill="none" stroke-width="1.2" opacity=".55"/>`;
+  const groundLine = v === 'bare' ? `<path d="M${cx - 92} ${cy + 22}q92 -6 184 0" fill="none" stroke-width="1.6" opacity=".55"/>` : '';
+  const id = opt.mini ? 'm' + v : 's' + v;
+  let body;
+  if (knot) {
+    // stroke everything wide (white) then cut the middle (black): hollow ribbons that merge like a knot
+    const thick = s => s.replace(/stroke-width="([\d.]+)"/g, (_, w) => `stroke-width="${(+w * 1.3 + 4.5).toFixed(1)}"`);
+    const thin = s => s.replace(/stroke-width="([\d.]+)"/g, (_, w) => `stroke-width="${Math.max(.8, +w * 1.3 + 4.5 - 2 * W * 1.6).toFixed(1)}"`);
+    const all = tree + ringSvg;
+    body = `<defs><mask id="${id}k" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="320"><g stroke="#fff">${thick(all)}</g><g stroke="#000">${thin(all)}</g></mask></defs>
+      <rect width="400" height="320" fill="currentColor" mask="url(#${id}k)"/>`;
+  } else body = `<g stroke="currentColor">${ringSvg}${groundLine}${tree}</g>`;
+  if (!opt.mini) { OAK.tips = tips.flatMap(([x, y]) => [[cx + (x - cx) * .8, ccy + (y - ccy) * .8], [cx - (x - cx) * .8, ccy + (y - ccy) * .8]]); OAK.season = se; OAK.ground = ring ? cy + RING - 20 : cy + 22; OAK.mono = true; }
+  const dots = ring && !knot ? Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return `<circle cx="${P(cx + Math.cos(a) * (RING + 7))}" cy="${P(cy + Math.sin(a) * (RING + 7))}" r="1.8"/>`; }).join('') : '';
+  const snow = se === 'winter' && !opt.mini ? Array.from({ length: 14 }, () => `<circle class="flake" cx="${(cx - 120 + R() * 240).toFixed(0)}" cy="${(cy - 130).toFixed(0)}" r="${(1.2 + R() * 1.4).toFixed(1)}" style="--t:${(7 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 30).toFixed(0)}px;animation-delay:${(-R() * 9).toFixed(1)}s"/>`).join('') : '';
+  return `<svg class="oak schema${opt.mini ? ' mini' : ''}"${opt.mini ? '' : ' id="oak" role="button" aria-label="Дерево життя. Торкнись, щоб подув вітер"'} viewBox="0 0 400 320" preserveAspectRatio="xMidYMid meet">
+    ${opt.mini ? '' : `<circle class="aura" cx="${cx}" cy="${ccy - 20}" r="${(70 + 50 * grow).toFixed(0)}" opacity="${(.06 + .1 * grow).toFixed(2)}"/>`}
+    ${body}<g fill="currentColor" stroke="none">${mirror(lv)}${dots}</g><g fill="currentColor" stroke="currentColor">${mirror(bud)}</g>
+    <g fill="var(--gold)">${fr}</g>${snow ? `<g fill="currentColor" opacity=".5">${snow}</g>` : ''}${opt.mini ? '' : '<g id="falls"></g>'}</svg>`;
+}
+function oakPicker() {
+  const cur = oakMode();
+  const prev = k => k === 'photo' ? `<img src="img/oak-morning.webp" alt="">` : k === 'drawn' ? `<span class="pvtxt">🌳</span>` : oakSchema(k, { mini: true, grow: .7 });
+  const sh = openSheet(`${sheetHead('Вигляд дуба')}<div class="sb"><div class="oakpick">${OAK_MODES.map(([k, n, h]) => `<button class="opk${k === cur ? ' on' : ''}" data-opk="${k}"><span class="pv">${prev(k)}</span><b>${n}${k === 'ring' ? ' <i>раджу</i>' : ''}</b><small>${h}</small></button>`).join('')}</div>
+    <p style="color:var(--mute);font-size:14px;margin:12px 2px 0">Дерево росте від виконаних справ, змінюється з порою року, а кожна виконана сьогодні справа додає золоте зерно на крону.</p></div>`);
+  sh.querySelector('[data-close]').onclick = closeSheet;
+  sh.querySelectorAll('[data-opk]').forEach(b => b.onclick = () => { lsSet('oakMode', b.dataset.opk); closeSheet(); render(); startOak(); });
+}
+
 /* ---------- weather over the oak (Open-Meteo, no key) ---------- */
 function weatherNow() { try { const w = JSON.parse(lsGet('wx', 'null')); return w && Date.now() - w.at < 6 * 3600e3 ? w : null; } catch (e) { return null; } }
 function wxKind(code) {
@@ -302,9 +423,9 @@ function dropLeaf(n = 1) {
   for (let i = 0; i < n; i++) {
     if (g.childElementCount > 14) return;
     const [x, y] = OAK.tips[(Math.random() * OAK.tips.length) | 0];
-    const pal = PAL[OAK.season || 'summer']; const c = pal[(Math.random() * pal.length) | 0];
+    const pal = PAL[OAK.season || 'summer']; const c = OAK.mono ? 'currentColor' : pal[(Math.random() * pal.length) | 0];
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    el.setAttribute('d', `M${x} ${y}c4-6 10-6 12 0c-2 6-8 7-12 0z`); el.setAttribute('fill', c);
+    el.setAttribute('d', OAK.mono && OAK.season === 'winter' ? `M${x} ${y}m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0z` : `M${x} ${y}c4-6 10-6 12 0c-2 6-8 7-12 0z`); el.setAttribute('fill', c);
     el.setAttribute('class', 'fl'); el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
     el.style.setProperty('--x', ((Math.random() - .4) * 120).toFixed(0) + 'px');
     el.style.setProperty('--y', ((OAK.ground || 244) - y + 4 + Math.random() * 14).toFixed(0) + 'px');
@@ -476,7 +597,7 @@ function vToday() {
   return `<div class="page"><div class="hero"><div><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
     <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
     <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
-    ${oakSvg()}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${lsGet('oakMode', 'photo') === 'photo' ? 'малюнок' : 'фото'}</button></div>
+    ${oakSvg()}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${(OAK_MODES.find(x => x[0] === oakMode()) || [])[1]} ▾</button></div>
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
     <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
@@ -1100,6 +1221,7 @@ function moreMenu() {
   const th = localStorage.getItem('theme') || '';
   const last = localStorage.getItem('lastExport');
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
+    <button data-m="guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.6 2.5c-.6.3-1 .8-1 1.5v.7"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>Як користуватися</button>
     <button data-m="notif">${ICON.bell}Нагадування і ранковий сувій</button>
     <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, фінанси, авто, дні народження, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
@@ -1113,12 +1235,29 @@ function moreMenu() {
   bindClose(sh);
   sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { if (b.dataset.th) localStorage.setItem('theme', b.dataset.th); else localStorage.removeItem('theme'); applyTheme(); sh.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); });
   sh.querySelector('[data-m=notif]').onclick = () => { closeSheet(); notifSettings(); };
+  sh.querySelector('[data-m=guide]').onclick = () => { closeSheet(); guideSheet(); };
   sh.querySelector('[data-m=bookmarks]').onclick = () => { closeSheet(); ui.plug = null; go('bookmarks'); };
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
   sh.querySelector('[data-m=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
   sh.querySelector('[data-m=import]').onclick = importAll;
   sh.querySelector('[data-m=photo]').onclick = () => { closeSheet(); photoSettings(); };
   sh.querySelector('[data-m=gcal]').onclick = () => { closeSheet(); gSettings(); };
+}
+/* ---------- guide «Як користуватися» (text; interactive hints come later) ---------- */
+const GUIDE = [
+  ['Встановити', `<p>На телефоні відкрий <b>dymastar.github.io/planner</b> у Chrome → ⋮ → <b>Додати на головний екран</b>. Або встанови APK (Android): <a href="https://github.com/DymaStar/planner/releases/latest/download/planner.apk">завантажити</a>. Працює й без інтернету.</p>`],
+  ['Сьогодні', `<p>Дата, що залишилось, погода (торкнись «погода?» і дозволь місце). Під ними живий дуб: торкнись, і подує вітер. Кнопка в куті дуба відкриває <b>вигляд</b>: фото, малюнок або «дерево життя» (коло, вузол, просте). Дуб росте від виконаних справ, міняється з порою року, а кожна справа, виконана сьогодні, додає золоте зерно на крону.</p><p>Нижче: прострочені, справи на сьогодні, найважливіше, події на тиждень, нотатки, настрій і закладки.</p>`],
+  ['Справи', `<p><b>+</b> → Справа, або <b>Справа голосом</b>: скажи «завтра о 9 зателефонувати мамі». Свайп рядка вправо = виконано (перо викреслює), вліво = на завтра. Важлива/термінова справа потрапляє в <b>матрицю</b> (перемикач у «Справах»), там справи можна перетягувати між квадратами.</p><p><b>Справи з фото</b>: сфотографуй список на папері, текст розпізнається прямо на телефоні.</p>`],
+  ['Календар', `<p>Місяць, свайп для гортання, торкнись день, щоб побачити справи й події. Імпорт файлу .ics з Google. <b>Google Календар</b> (Меню → Google Календар → Увійти): синхронізація в обидва боки. Поки застосунок у тестовому режимі Google, увійти можуть лише додані тестові користувачі.</p>`],
+  ['Книга', `<p>Стрічки-закладки: нотатки (текст і голос), мої дані й контакти, мрії, ідеї, сни, подорожі зі скретч-мапою, настрій. Закладки: звички, покупки, фінанси (фото чеків), авто, дні народження, щоденник. Зайві закладки можна сховати.</p><p><b>Обмін</b>: список чи контакт можна надіслати посиланням або файлом, друг відкриває його в «Отримати від друга».</p>`],
+  ['Нагадування', `<p>Меню → Нагадування і ранковий сувій. Нагадування приходять, коли браузер може їх показати; з вимкненим екраном Android інколи затримує їх. Для важливого краще ще й системний будильник.</p>`],
+  ['Резервна копія', `<p>Усе зберігається лише на цьому пристрої. Меню → <b>Експорт</b> раз на тиждень, файл зберегти в хмару. На новому телефоні: Меню → Імпорт з файлу.</p>`],
+  ['Заставка й віджет', `<p>Тільки в APK: Меню → Встановити живу заставку з годинником (дуб і годинник: старовинний, сова або цифри), а також віджет годинника на головний екран.</p>`],
+  ['Анімації пера', `<p>Якщо в Android увімкнено «Вимкнути анімацію» (Спеціальні можливості), перо, вітер і листопад вимикаються навмисно.</p>`]
+];
+function guideSheet() {
+  const sh = openSheet(`${sheetHead('Як користуватися')}<div class="sb guide">${GUIDE.map(([t, h], i) => `<details${i === 1 ? ' open' : ''}><summary>${t}</summary>${h}</details>`).join('')}</div>`, { full: true });
+  bindClose(sh);
 }
 function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
@@ -1158,7 +1297,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('button,[role=button],input[data-plugon]'); if (!el) return;
   const d = el.dataset;
   if (e.target.closest('#oak')) { gust(); return; }
-  if (d.oakmode !== undefined) { lsSet('oakMode', lsGet('oakMode', 'photo') === 'photo' ? 'drawn' : 'photo'); render(); startOak(); return; }
+  if (d.oakmode !== undefined) { oakPicker(); return; }
   if (await plugClick(d, el)) return;
   if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); render(); } }
   else if (d.openTask) editTask(d.openTask);
