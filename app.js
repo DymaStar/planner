@@ -477,6 +477,7 @@ function vToday() {
     <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
     <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
     ${oakSvg()}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${lsGet('oakMode', 'photo') === 'photo' ? 'малюнок' : 'фото'}</button></div>
+    ${typeof wisdomToday === 'function' ? wisdomToday() : ''}
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
     <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
@@ -1338,6 +1339,7 @@ function morningScroll(force) {
     <p style="margin:0;font:italic 600 22px/1.3 var(--serif)">${d.getDate()} ${MONTHS_G[d.getMonth()]}, ${WDL[d.getDay()]}. ${top.length ? 'Три головні справи:' : 'Головних справ немає, гарний день для планів.'}</p>
     ${top.length ? `<div class="list">${top.map((x, i) => `<div class="row" style="gap:12px"><b style="font:700 28px/1 var(--serif);color:var(--gold);width:22px">${i + 1}</b>${taskRow(x).replace(/^<div class="row[^"]*"[^>]*>/, '<div class="main" style="flex-direction:row;align-items:center;gap:10px" data-task="' + esc(x.id) + '">')}</div>`).join('')}</div>` : ''}
     ${ev ? `<h2 style="margin-top:6px">Перша подія</h2><div class="list">${eventRow(ev, { noDate: true })}</div>` : ''}
+    ${(w => w ? `<h2 style="margin-top:6px">Мудрість дня</h2><p class="wis-t" style="margin:0 2px">${esc(w.text)}</p>` : '')(window.WISDOM && wisPick(wisState().cat, Date.parse(todayS() + 'T00:00:00Z'), wisState().off || 0))}
   </div><div class="btns"><button class="btn pri" data-close>До справ</button></div>`);
   bindClose(sh);
 }
@@ -2945,6 +2947,45 @@ document.addEventListener('click', e => {
 }, true);
 document.addEventListener('input', e => { if (e.target.id === 'dq') { ui.dq = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#dq'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) {} } } });
 { const prevFab2 = $('#fab').onclick; $('#fab').onclick = () => { if (ui.view === 'bookmarks' && ui.plug === 'diary') return editDiary(null, 'text'); prevFab2(); }; }
+
+/* ---------- «Мудрість дня»: одна порада на день (за датою), розділи і «ще одну» ---------- */
+const WIS_CATS = [['all', 'Усе'], ['wise', 'Мудрість'], ['money', 'Гроші'], ['family', 'Родина']];
+const WIS_NAME = { wise: 'Мудрість', money: 'Фінансова порада', family: 'Родина' };
+const wisHash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+function wisPick(cat, day, off) {
+  const W = window.WISDOM || {};
+  const pool = cat === 'all' ? ['wise', 'money', 'family'].flatMap(k => (W[k] || []).map((t, i) => [k, i])) : (W[cat] || []).map((t, i) => [cat, i]);
+  if (!pool.length) return null;
+  // the same order for everyone within a pass through the list; no repeats until the whole list is shown
+  const n = pool.length, k = Math.floor(day / 86400000) + off, cycle = Math.floor(k / n);
+  const order = pool.map((p, i) => [wisHash(cat + cycle + ':' + i), p]).sort((a, b) => a[0] - b[0]);
+  const [c, i] = order[((k % n) + n) % n][1];
+  return { cat: c, text: W[c][i] };
+}
+function wisState() {
+  const t = todayS(); let st = null; try { st = JSON.parse(lsGet('wisdom', 'null')); } catch (e) {}
+  if (!st || typeof st !== 'object' || !WIS_CATS.some(c => c[0] === st.cat)) st = { cat: 'all' };
+  if (st.date !== t) { st.date = t; st.off = 0; }
+  return st;
+}
+function wisdomToday() {
+  if (!window.WISDOM) return '';
+  const st = wisState();
+  const p = wisPick(st.cat, Date.parse(todayS() + 'T00:00:00Z'), st.off || 0); if (!p) return '';
+  return `<div class="wis"><div class="wis-h"><b>Мудрість дня</b><span>${WIS_NAME[p.cat]}</span></div>
+    <p class="wis-t">${esc(p.text)}</p>
+    <div class="wis-b"><div class="wis-c">${WIS_CATS.map(([k, n]) => `<button class="${st.cat === k ? 'on' : ''}" data-wiscat="${k}">${n}</button>`).join('')}</div>
+    <button class="wis-more" data-wismore aria-label="Ще одна порада">ще одну ↻</button></div></div>`;
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-wiscat],[data-wismore]'); if (!el) return;
+  const st = wisState();
+  if (el.dataset.wiscat) { if (st.cat === el.dataset.wiscat) return; st.cat = el.dataset.wiscat; st.off = 0; }
+  else st.off = (st.off || 0) + 1;
+  lsSet('wisdom', JSON.stringify(st));
+  const box = el.closest('.wis'); const h = wisdomToday();
+  if (box && h) { const tmp = document.createElement('div'); tmp.innerHTML = h; const nb = tmp.firstElementChild; box.replaceWith(nb); nb.querySelector('.wis-t').classList.add('fresh'); } else render();
+});
 
 boot();
 }

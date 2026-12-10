@@ -319,6 +319,21 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .emo{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 11px;min-height:38px;font-size:14px}
 .emo.on{border-color:var(--mc);background:color-mix(in srgb,var(--mc) 25%,var(--card));font-weight:650}
 .ebal{display:flex;height:10px;border-radius:99px;overflow:hidden;gap:2px}
+
+/* Мудрість дня */
+.wis{position:relative;margin:16px 0 4px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 16px 10px;box-shadow:inset 0 0 0 4px var(--card),inset 0 0 0 5px color-mix(in srgb,var(--gold) 35%,transparent)}
+.wis-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.wis-h b{font:700 19px/1.2 var(--serif);color:light-dark(var(--leather),var(--gold))}
+.wis-h span{font:italic 500 15px/1.2 var(--serif);color:var(--mute)}
+.wis-t{margin:8px 2px 10px;font:italic 600 21px/1.35 var(--serif);color:var(--ink);text-wrap:pretty}
+.wis-t::before{content:'\201E';color:var(--gold);margin-right:2px}.wis-t::after{content:'\201C';color:var(--gold);margin-left:2px}
+.wis-t.fresh{animation:wisIn .45s ease}
+@keyframes wisIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.wis-b{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:8px}
+.wis-c{display:flex;gap:4px;flex-wrap:wrap}
+.wis-c button,.wis-more{border:0;background:none;color:var(--mute);border-radius:99px;padding:6px 10px;min-height:34px;font-size:14px}
+.wis-c button.on{background:var(--leather);color:#f3d68a}
+.wis-more{margin-left:auto;color:var(--acc);font:italic 600 16px/1 var(--serif)}
 </style>
 </head>
 <body>
@@ -334,6 +349,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 <a href="#book" data-v="book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13v2"/><path d="M14 3v8l2-1.5 2 1.5V3"/></svg>Книга</a>
 </nav>
 <input type="file" id="fileIn" hidden>
+<script src="wisdom.js"></script>
 <script src="app.js"></script>
 <script src="android.js"></script>
 </body>
