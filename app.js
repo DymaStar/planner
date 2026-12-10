@@ -264,102 +264,111 @@ const OAK_MODES = [
 const oakMode = () => { const m = lsGet('oakMode', 'photo'); return OAK_MODES.some(x => x[0] === m) ? m : 'photo'; };
 function oakSchema(v, opt = {}) {
   const R = rng(1203 + v.length * 7);
-  const cx = 200, cy = 160, RING = 146;
+  const cx = 200, cy = 166, RING = 140;
   const se = season(); const doneAll = S.tasks.filter(t => t.done).length;
   const grow = opt.grow ?? Math.min(1, doneAll / 120);
   const fruit = opt.mini ? 0 : Math.min(12, S.tasks.filter(t => t.done && t.date === todayS()).length);
   const depth = grow < .25 ? 4 : 5;
   const knot = v === 'knot', ring = v !== 'bare';
-  const top = cy - 30, bot = cy + 30;
+  // trunk from the crown base (top) to the ground (bot); crown is a wide, tall, lobed dome, roots a smaller one
+  const top = 152, bot = 222;
+  const ccy = 122, crx = 166, cry = 112;          // crown ellipse (breaks out of the ring at the top and sides)
+  const rcy = 224, rrx = 118, rry = 70;           // roots ellipse (smaller than the crown)
   const tips = [], rootTips = [];
-  // radius limit: for ring variants branches reach the ring; bare tree keeps a round crown
-  const lim = ring ? RING - (knot ? 9 : 4) : 118;
-  const ccy = ring ? cy : cy - 8, rcy = ring ? cy : cy + 14;
-  const clip = (x, y, ox, oy, L) => { const dx = x - ox, dy = y - oy, d = Math.hypot(dx, dy); return d > L ? [ox + dx / d * L, oy + dy / d * L] : [x, y]; };
-  let crown = '', roots = '';
+  const lobe = (dx, dy, up) => { const t = Math.atan2(dy, dx); return up ? 1 + .07 * Math.cos(5 * t + .6) + .05 * Math.cos(9 * t) : 1 + .06 * Math.cos(4 * t + 1.3); };
+  const fit = (x, y, up, d) => {
+    const ox = cx, oy = up ? ccy : rcy, rx = up ? crx : rrx, ry = up ? cry : rry;
+    const dx = x - ox, dy = y - oy, e = Math.hypot(dx / rx, dy / ry), L = lobe(dx, dy, up) * (1 - d * .05) * (.96 + R() * .06);
+    return e > L ? [ox + dx * L / e, oy + dy * L / e] : [x, y];
+  };
   const P = n => n.toFixed(1);
   // one half (right), mirrored for perfect symmetry
   const br = (x, y, ang, len, w, d, up, out) => {
     const a = ang * Math.PI / 180;
-    let x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-    const oy = up ? ccy : rcy;
-    if (d === 0 && ring) { const dx = x2 - cx, dy = y2 - oy, dd = Math.hypot(dx, dy) || 1; x2 = cx + dx / dd * lim; y2 = oy + dy / dd * lim; }
-    else [x2, y2] = clip(x2, y2, cx, oy, lim - d * 6);
+    let [x2, y2] = fit(x + Math.cos(a) * len, y + Math.sin(a) * len, up, d);
+    if (!up && y2 < bot - 4) y2 = bot - 4 + R() * 4;
     const curl = (up ? 1 : -1) * (14 + R() * 8) * (d ? 1 : 1.4);
     const mx = (x + x2) / 2 + Math.cos(a + Math.PI / 2) * curl * .5, my = (y + y2) / 2 + Math.sin(a + Math.PI / 2) * curl * .5;
     out.push(`<path d="M${P(x)} ${P(y)}Q${P(mx)} ${P(my)} ${P(x2)} ${P(y2)}" stroke-width="${P(w)}"/>`);
     if (d > 0) {
-      const spread = 22 + R() * 10;
+      const spread = (up ? 24 : 22) + R() * 10;
       const k = d >= depth - 1 && d > 2 ? 3 : 2;
       for (let i = 0; i < k; i++) {
         const off = k === 3 ? [-1, 0, 1][i] * spread : (i ? 1 : -1) * spread * .8;
-        br(x2, y2, ang + off, len * (.72 + R() * .1), Math.max(1.1, w * .66), d - 1, up, out);
+        br(x2, y2, ang + off, len * (.74 + R() * .1), Math.max(1.1, w * .64), d - 1, up, out);
       }
     } else (up ? tips : rootTips).push([x2, y2, ang]);
   };
   const half = up => {
-    const out = [], y0 = up ? top : bot, s = up ? -1 : 1;
-    // three main limbs per side: near-vertical, diagonal, near-horizontal
-    [[-80, 42, 9], [-50, 46, 8], [-22, 42, 6.5]].forEach(([ang, len, w], i) => {
-      if (!up && i === 0 && v === 'bare') return;
-      const a = up ? ang : -ang;
+    const out = [], y0 = up ? top + 2 : bot - 2;
+    const limbs = up ? [[-84, 46, 12, 3], [-58, 52, 11, 8], [-30, 54, 9.5, 12]] : [[80, 30, 8, 4], [46, 38, 8, 9], [14, 40, 7, 14]];
+    limbs.forEach(([ang, len, w, ox], i) => {
       const g = [];
-      br(cx + (i ? 3 : 1), y0, a, len * (ring ? 1 : .9), w * (up ? 1 : .8), up ? depth - (i === 2 ? 1 : 0) : depth - 1 - (i === 2 ? 1 : 0), up, g);
+      br(cx + ox, y0, ang, len, w, up ? depth - (i === 0 ? 1 : 0) : depth - 1 - (i === 0 ? 1 : 0), up, g);
       const sw = up && !opt.mini ? ` class="sw" style="transform-origin:${cx}px ${y0}px;--a:${(.5 + R() * .7).toFixed(2)}deg;--d:${(5 + R() * 4).toFixed(1)}s;--dl:${(-R() * 6).toFixed(1)}s"` : '';
       out.push(`<g${sw}>${g.join('')}</g>`);
     });
     return out.join('');
   };
-  crown = half(true); roots = half(false);
+  const crown = half(true), roots = half(false);
   const mirror = s => `<g>${s}</g><g transform="translate(${cx * 2} 0) scale(-1 1)">${s}</g>`;
-  // trunk: braided strands (knot) or a tapered column
+  // thick trunk: flared at the crown and at the roots; braided strands for the knot
   const trunk = knot
-    ? [-6, 0, 6].map((o, i) => `<path d="M${cx + o} ${bot + 4}C${cx - o * 1.8} ${cy + 8} ${cx + o * 1.8} ${cy - 8} ${cx - o} ${top - 4}" stroke-width="5"/>`).join('')
-    : `<path d="M${cx - 9} ${bot + 2}Q${cx - 5} ${cy} ${cx - 8} ${top - 2}M${cx + 9} ${bot + 2}Q${cx + 5} ${cy} ${cx + 8} ${top - 2}" stroke-width="5"/><path d="M${cx} ${bot + 4}V${top - 4}" stroke-width="7"/>`;
+    ? [-9, 0, 9].map(o => `<path d="M${cx + o * 1.4} ${bot + 2}C${cx - o * 1.6} ${bot - 22} ${cx + o * 1.6} ${top + 22} ${cx - o * 1.3} ${top - 2}" stroke-width="6.5"/>`).join('')
+    : '';
+  const trunkFill = knot ? '' : `<path d="M${cx - 15} ${top - 4}C${cx - 13} ${top + 16} ${cx - 14} ${bot - 22} ${cx - 24} ${bot + 2}H${cx + 24}C${cx + 14} ${bot - 22} ${cx + 13} ${top + 16} ${cx + 15} ${top - 4}Z" fill="currentColor"/>`;
+  // hollow with an owl that blinks now and then
+  const hy = top + 32;
+  const hollow = `<ellipse cx="${cx}" cy="${hy}" rx="7.5" ry="11" fill="${knot ? 'currentColor' : '#000'}" fill-opacity="${knot ? 1 : .55}"/>` +
+    `<ellipse cx="${cx}" cy="${hy}" rx="9.5" ry="13" fill="none" stroke="currentColor" stroke-width="1.6" opacity="${knot ? 0 : .9}"/>` +
+    `<g class="owl" style="transform-origin:${cx}px ${hy - 2}px"><circle cx="${cx - 3}" cy="${hy - 2}" r="2.1"/><circle cx="${cx + 3}" cy="${hy - 2}" r="2.1"/></g>`;
   // leaves: count grows with done tasks; season shapes them
   const dens = { spring: .45, summer: .75, autumn: .5, winter: 0 }[se] * (.35 + .65 * grow);
   const leaf = (x, y, a, sc) => `<path class="lp" d="M0 0c3-5 9-6 13-1c-4 5-10 5-13 1z" transform="translate(${P(x)} ${P(y)}) rotate(${(a + (R() - .5) * 60).toFixed(0)}) scale(${sc.toFixed(2)})" style="animation-delay:${(-R() * 6).toFixed(1)}s"/>`;
   let lv = '', bud = '';
-  const tipsR = tips.filter(([x]) => x >= cx - 1);
-  tipsR.forEach(([x, y, a]) => {
+  tips.forEach(([x, y, a]) => {
     for (let k = 0; k < 3; k++) {
-      const t = .55 + R() * .4; const bx = cx + (x - cx) * t + (R() - .5) * 14, by = ccy + (y - ccy) * t + (R() - .5) * 14;
+      const t = .6 + R() * .38; const bx = cx + (x - cx) * t + (R() - .5) * 14, by = ccy + (y - ccy) * t + (R() - .5) * 14;
       if (R() < dens) lv += leaf(bx, by, a, se === 'spring' ? .7 : 1);
     }
     if (se === 'winter' || !ring) bud += `<circle cx="${P(x)}" cy="${P(y)}" r="${ring ? 2.2 : 2.6}"/>`;
     if (se === 'spring' && R() < .35) bud += `<circle cx="${P(x + (R() - .5) * 18)}" cy="${P(y + 8)}" r="3.4" fill="none" stroke-width="1.3"/>`;
     if (se === 'autumn' && R() < .25) bud += `<circle cx="${P(x - 4)}" cy="${P(y + 10)}" r="2.6"/>`;
   });
-  rootTips.filter(([x]) => x >= cx - 1).forEach(([x, y]) => { if (!ring) bud += `<circle cx="${P(x)}" cy="${P(y)}" r="1.8"/>`; });
+  rootTips.forEach(([x, y]) => { bud += `<circle cx="${P(x)}" cy="${P(y)}" r="1.7"/>`; });
   // fruits of the day: one golden seed per task done today, on the crown
   let fr = '';
   for (let i = 0; i < fruit; i++) {
     const [x0, y] = tips[(i * 7 + 3) % tips.length] || [cx, top]; const x = i % 2 ? cx * 2 - x0 : x0;
-    fr += `<circle class="fr" cx="${P(cx + (x - cx) * .78)}" cy="${P(ccy + (y - ccy) * .78)}" r="4.2" style="animation-delay:${(i * .15).toFixed(2)}s"/>`;
+    fr += `<circle class="fr" cx="${P(cx + (x - cx) * .8)}" cy="${P(ccy + (y - ccy) * .8)}" r="4.2" style="animation-delay:${(i * .15).toFixed(2)}s"/>`;
   }
-  const W = knot ? 1.9 : 1; // ribbon outlines for knot variant via mask
   const tree = `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${mirror(crown)}${mirror(roots)}${trunk}</g>`;
+  // the ring sits behind the tree: crown spills over it, roots stay inside
   let ringSvg = '';
   if (ring) ringSvg = knot
-    ? `<circle cx="${cx}" cy="${cy}" r="${RING - 4}" fill="none" stroke-width="9"/>`
-    : `<circle cx="${cx}" cy="${cy}" r="${RING}" fill="none" stroke-width="4"/><circle cx="${cx}" cy="${cy}" r="${RING + 7}" fill="none" stroke-width="1.2" opacity=".55"/>`;
-  const groundLine = v === 'bare' ? `<path d="M${cx - 92} ${cy + 22}q92 -6 184 0" fill="none" stroke-width="1.6" opacity=".55"/>` : '';
+    ? `<circle cx="${cx}" cy="${cy}" r="${RING}" fill="none" stroke-width="7"/>`
+    : `<circle cx="${cx}" cy="${cy}" r="${RING}" fill="none" stroke-width="3.4"/><circle cx="${cx}" cy="${cy}" r="${RING + 7}" fill="none" stroke-width="1.1" opacity=".5"/>`;
+  const groundLine = `<path d="M${cx - 110} ${bot + 1}q110 -7 220 0" fill="none" stroke-width="1.6" opacity="${ring ? .35 : .55}"/>`;
   const id = opt.mini ? 'm' + v : 's' + v;
+  // the crown erases the ring where it spills over it, so the circle is broken, not a hard frame
+  const cut = `<mask id="${id}c" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="320"><rect width="400" height="320" fill="#fff"/><path d="${(() => { let d = ''; for (let i = 0; i <= 48; i++) { const t = Math.PI + i / 48 * Math.PI; const dx = Math.cos(t), dy = Math.sin(t), L = lobe(dx * crx, dy * cry, true) * .9; d += `${i ? 'L' : 'M'}${P(cx + dx * crx * L)} ${P(ccy + dy * cry * L)}`; } return d + 'Z'; })()}" fill="#000"/></mask>`;
   let body;
   if (knot) {
     // stroke everything wide (white) then cut the middle (black): hollow ribbons that merge like a knot
     const thick = s => s.replace(/stroke-width="([\d.]+)"/g, (_, w) => `stroke-width="${(+w * 1.3 + 4.5).toFixed(1)}"`);
-    const thin = s => s.replace(/stroke-width="([\d.]+)"/g, (_, w) => `stroke-width="${Math.max(.8, +w * 1.3 + 4.5 - 2 * W * 1.6).toFixed(1)}"`);
-    const all = tree + ringSvg;
-    body = `<defs><mask id="${id}k" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="320"><g stroke="#fff">${thick(all)}</g><g stroke="#000">${thin(all)}</g></mask></defs>
+    const thin = s => s.replace(/stroke-width="([\d.]+)"/g, (_, w) => `stroke-width="${Math.max(.8, +w * 1.3 + 4.5 - 6).toFixed(1)}"`);
+    body = `<defs>${cut}<mask id="${id}k" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="320"><g stroke="#fff">${thick(tree)}</g><g stroke="#000">${thin(tree)}</g></mask>
+      <mask id="${id}r" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="320"><g stroke="#fff">${thick(ringSvg)}</g><g stroke="#000">${thin(ringSvg)}</g></mask></defs>
+      <g mask="url(#${id}c)"><rect width="400" height="320" fill="currentColor" mask="url(#${id}r)"/></g>
       <rect width="400" height="320" fill="currentColor" mask="url(#${id}k)"/>`;
-  } else body = `<g stroke="currentColor">${ringSvg}${groundLine}${tree}</g>`;
-  if (!opt.mini) { OAK.tips = tips.flatMap(([x, y]) => [[cx + (x - cx) * .8, ccy + (y - ccy) * .8], [cx - (x - cx) * .8, ccy + (y - ccy) * .8]]); OAK.season = se; OAK.ground = ring ? cy + RING - 20 : cy + 22; OAK.mono = true; }
+  } else body = `<defs>${cut}</defs><g stroke="currentColor"><g mask="url(#${id}c)">${ringSvg}</g>${groundLine}${tree}</g>${trunkFill}`;
+  if (!opt.mini) { OAK.tips = tips.flatMap(([x, y]) => [[cx + (x - cx) * .8, ccy + (y - ccy) * .8], [cx - (x - cx) * .8, ccy + (y - ccy) * .8]]); OAK.season = se; OAK.ground = bot; OAK.mono = true; }
   const dots = ring && !knot ? Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return `<circle cx="${P(cx + Math.cos(a) * (RING + 7))}" cy="${P(cy + Math.sin(a) * (RING + 7))}" r="1.8"/>`; }).join('') : '';
-  const snow = se === 'winter' && !opt.mini ? Array.from({ length: 14 }, () => `<circle class="flake" cx="${(cx - 120 + R() * 240).toFixed(0)}" cy="${(cy - 130).toFixed(0)}" r="${(1.2 + R() * 1.4).toFixed(1)}" style="--t:${(7 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 30).toFixed(0)}px;animation-delay:${(-R() * 9).toFixed(1)}s"/>`).join('') : '';
+  const snow = se === 'winter' && !opt.mini ? Array.from({ length: 14 }, () => `<circle class="flake" cx="${(cx - 130 + R() * 260).toFixed(0)}" cy="10" r="${(1.2 + R() * 1.4).toFixed(1)}" style="--t:${(7 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 30).toFixed(0)}px;animation-delay:${(-R() * 9).toFixed(1)}s"/>`).join('') : '';
   return `<svg class="oak schema${opt.mini ? ' mini' : ''}"${opt.mini ? '' : ' id="oak" role="button" aria-label="Дерево життя. Торкнись, щоб подув вітер"'} viewBox="0 0 400 320" preserveAspectRatio="xMidYMid meet">
-    ${opt.mini ? '' : `<circle class="aura" cx="${cx}" cy="${ccy - 20}" r="${(70 + 50 * grow).toFixed(0)}" opacity="${(.06 + .1 * grow).toFixed(2)}"/>`}
-    ${body}<g fill="currentColor" stroke="none">${mirror(lv)}${dots}</g><g fill="currentColor" stroke="currentColor">${mirror(bud)}</g>
+    ${opt.mini ? '' : `<ellipse class="aura" cx="${cx}" cy="${ccy}" rx="${(90 + 60 * grow).toFixed(0)}" ry="${(70 + 40 * grow).toFixed(0)}" opacity="${(.06 + .1 * grow).toFixed(2)}"/>`}
+    ${body}<g fill="currentColor" stroke="none"><g mask="url(#${id}c)">${dots}</g>${mirror(lv)}</g><g fill="currentColor" stroke="currentColor">${mirror(bud)}</g>
+    ${hollow.replace('<g class="owl"', '<g class="owl" fill="var(--gold)"')}
     <g fill="var(--gold)">${fr}</g>${snow ? `<g fill="currentColor" opacity=".5">${snow}</g>` : ''}${opt.mini ? '' : '<g id="falls"></g>'}</svg>`;
 }
 function oakPicker() {
