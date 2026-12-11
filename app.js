@@ -135,11 +135,11 @@ function eventRow(e, opts = {}) {
   if (!opts.noDate) meta.push(esc(fmtDate(e.date)));
   if (e.end) meta.push('до ' + esc(e.end));
   if (e.endDate) meta.push('до ' + esc(fmtDate(e.endDate)));
-  if (e.src) meta.push('Google: ' + esc(e.src));
+  if (e.src) meta.push((e.gTask ? 'Завдання Google: ' : 'Google: ') + esc(e.src) + (e.ro && !e.gTask ? ' · лише перегляд' : ''));
   if (e.place) meta.push(esc(e.place));
   if (e.section) meta.push(secPill(e.section));
   return `<button class="row" data-open-event="${esc(e.id)}"><span class="time">${esc(e.start || 'весь день').replace('весь день', '<small>весь<br>день</small>')}</span>
-    <span class="main"><span class="t">${esc(e.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</span><i class="dot" style="background:var(--q2)"></i></button>`;
+    <span class="main"><span class="t">${e.gTask ? '✓ ' : ''}${esc(e.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</span><i class="dot" style="background:${esc(e.gColor || 'var(--q2)')}"></i></button>`;
 }
 function noteRow(n) {
   const meta = [];
@@ -613,7 +613,7 @@ function vToday() {
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
     <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
     ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
-    ${tripsToday()}${moodToday()}${todayPlugins()}`;
+    ${tripsToday()}${moodToday()}${todayPlugins()}${backupNudge()}`;
 }
 function vCalendar() {
   if (!ui.calMonth) ui.calMonth = ui.calSel.slice(0, 7);
@@ -624,13 +624,13 @@ function vCalendar() {
   const mark = {};
   const add = (d, k) => { (mark[d] = mark[d] || new Set()).add(k); };
   S.tasks.forEach(x => x.date && !x.done && add(x.date, 't'));
-  S.events.forEach(x => { add(x.date, 'e'); if (x.endDate) for (let d = addDays(x.date, 1), i = 0; d <= x.endDate && i < 62; d = addDays(d, 1), i++) add(d, 'e'); });
+  S.events.forEach(x => { const k = 'e' + (x.gColor || ''); add(x.date, k); if (x.endDate) for (let d = addDays(x.date, 1), i = 0; d <= x.endDate && i < 62; d = addDays(d, 1), i++) add(d, k); });
   S.notes.forEach(x => x.date && add(x.date, 'n'));
   let cells = WD.map(w => `<div class="wd">${w}</div>`).join('');
   const weeks = Math.ceil((off + new Date(y, m, 0).getDate()) / 7);
   for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i); const s = ymd(d);
-    const mk = mark[s] ? [...mark[s]].sort().map(k => `<i class="${k}"></i>`).join('') : '';
+    const mk = mark[s] ? [...mark[s]].sort().slice(0, 5).map(k => k[0] === 'e' && k.length > 1 ? `<i class="e" style="background:${esc(k.slice(1))}"></i>` : `<i class="${k}"></i>`).join('') : '';
     cells += `<button class="day${d.getMonth() !== m - 1 ? ' out' : ''}${s === t ? ' today' : ''}${s === ui.calSel ? ' sel' : ''}" data-day="${s}" aria-label="${d.getDate()} ${MONTHS_G[d.getMonth()]}">${d.getDate()}<span class="ds">${mk}</span></button>`;
   }
   const sel = ui.calSel;
@@ -714,6 +714,7 @@ function editTask(id, preset = {}) {
     ${remSelect(t.remind)}
     <label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(t.section)}</select></label>
     <label class="fld"><span>Подробиці</span><textarea class="in" name="notes" rows="3">${esc(t.notes)}</textarea></label>
+    ${gConnected() ? `<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" name="toG" ${(id ? t.gOn : lsGet('gTaskPushDefault') === '1') ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Показати в Google Календарі</span><span class="s"><span>коли є дата; видно на всіх твоїх пристроях і тим, з ким ділишся календарем</span></span></span></label>` : ''}
   </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
   bindClose(sh);
   const qh = () => { const q = quadOf(t); sh.querySelector('#qh').innerHTML = `У матриці: <b style="color:${q.c}">${q.name}</b>`; };
@@ -726,14 +727,28 @@ function editTask(id, preset = {}) {
     Object.assign(t, { title, date: fd.get('date'), time: fd.get('time'), section: fd.get('section'), notes: fd.get('notes'), remind: fd.get('remind') });
     if (t.remind !== '' && !t.date) { toast('Для нагадування вибери дату'); return; }
     if (t.remind !== '' && 'Notification' in window && Notification.permission === 'default') askNotify();
+    if (gConnected()) { t.gOn = !!fd.get('toG'); if (!id) lsSet('gTaskPushDefault', t.gOn ? '1' : '0'); if (t.gOn && !t.date) toast('У Google справа піде, коли буде дата'); }
     await save('tasks', t); closeSheet(); render(); toast('Збережено');
+    if (t.gOn || t.gEvId) gPushTask(S.tasks.find(x => x.id === t.id) || t, true);
   };
   f.onsubmit = e => { e.preventDefault(); doSave(); };
   sh.querySelector('[data-save]').onclick = doSave;
   const del = sh.querySelector('[data-del]');
-  if (del) del.onclick = async () => { if (await confirmBox('Видалити справу «' + t.title + '»?', 'Видалити')) { await remove('tasks', t.id); closeSheet(); render(); } };
+  if (del) del.onclick = async () => { if (await confirmBox('Видалити справу «' + t.title + '»?', 'Видалити')) { await gTaskRemoved(t); await remove('tasks', t.id); closeSheet(); render(); } };
+}
+function viewEventRO(e) {
+  const when = [fmtDate(e.date), e.start ? e.start + (e.end ? '–' + e.end : '') : 'весь день', e.endDate ? 'до ' + fmtDate(e.endDate) : ''].filter(Boolean).join(' · ');
+  const sh = openSheet(`${sheetHead(e.gTask ? 'Завдання Google' : 'Подія')}<div class="sb">
+    <p style="margin:0;font-size:20px"><i class="dot" style="background:${esc(e.gColor || 'var(--q2)')};display:inline-block;margin-right:8px"></i>${esc(e.title)}</p>
+    <p style="margin:0">${esc(when)}</p>
+    ${e.place ? `<p style="margin:0"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place)}" target="_blank" rel="noopener" style="color:var(--ink)">${esc(e.place)}</a></p>` : ''}
+    ${e.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(e.notes)}</p>` : ''}
+    <p class="qhint" style="margin:0">${e.gTask ? `Зі списку завдань «${esc(e.src)}». Позначити виконаним можна в Google Календарі чи Google Tasks.` : `З календаря «${esc(e.src)}», у тебе до нього доступ лише для перегляду. Змінити подію може власник календаря.`}</p>
+  </div><div class="btns">${e.gLink ? `<a class="btn" href="${esc(e.gLink)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Відкрити в Google</a>` : ''}<button class="btn pri" data-close>Закрити</button></div>`);
+  bindClose(sh);
 }
 function editEvent(id, preset = {}) {
+  if (id) { const ro = S.events.find(x => x.id === id); if (ro && ro.ro) return viewEventRO(ro); }
   const e = id ? { ...S.events.find(x => x.id === id) } : { id: uid(), title: '', date: ui.view === 'calendar' ? ui.calSel : todayS(), start: '', end: '', place: '', section: '', notes: '', created: now(), ...preset };
   const sh = openSheet(`${sheetHead(id ? 'Подія' : 'Нова подія')}<form class="sb" id="f">
     <label class="fld"><span>Назва</span><input class="in" name="title" value="${esc(e.title)}" placeholder="Зустріч, візит, поїздка…" required autofocus enterkeyhint="done"></label>
@@ -891,18 +906,38 @@ function editSection(id) {
   };
 }
 
-/* ---------- export / import ---------- */
+/* ---------- backup: file + Google Drive ---------- */
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
 async function dataURLToBlob(u) { return await (await fetch(u)).blob(); }
-async function exportAll() {
+// settings worth carrying to a new phone; sign-in tokens and the Claude key stay behind on purpose
+const LS_SKIP = /^(gToken|gTokenExp|gScopes|gConnected|gLast|gCals|claudeKey|driveFileId|lastExport|lastDrive|bkSnooze)$/;
+async function buildBackup() {
   const audio = [];
   for (const a of await dbAll('audio')) audio.push({ id: a.id, type: a.type, duration: a.duration, created: a.created, data: await blobToDataURL(a.blob) });
   const photos = [];
   for (const ph of await dbAll('photos')) photos.push({ id: ph.id, type: ph.type, created: ph.created, data: await blobToDataURL(ph.blob) });
-  const data = { app: 'planner', version: 1, exported: now(), sections: S.sections, tasks: S.tasks, events: S.events, notes: S.notes, extra: Object.entries(S.extra).map(([id, data]) => ({ id, data })), audio, photos };
+  const settings = {};
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!LS_SKIP.test(k)) settings[k] = localStorage.getItem(k); } } catch (e) {}
+  return { app: 'planner', version: 2, exported: now(), sections: S.sections, tasks: S.tasks, events: S.events, notes: S.notes, extra: Object.entries(S.extra).map(([id, data]) => ({ id, data })), audio, photos, settings };
+}
+const bkSummary = d => `справ ${(d.tasks || []).length}, подій ${(d.events || []).length}, нотаток ${(d.notes || []).length}, голосових ${(d.audio || []).length}, фото ${(d.photos || []).length}`;
+async function restoreBackup(data) {
+  if (!data || data.app !== 'planner') { toast('Це не резервна копія планувальника'); return false; }
+  if (!await confirmBox(`Замінити всі поточні дані копією від ${String(data.exported || '').slice(0, 10)} (${bkSummary(data)})? Поточні дані буде видалено.`, 'Замінити')) return false;
+  for (const s of STORES) await dbClear(s);
+  for (const s of ['sections', 'tasks', 'events', 'notes', 'extra']) for (const x of (data[s] || [])) await dbPut(s, x);
+  for (const a of (data.audio || [])) await dbPut('audio', { id: a.id, type: a.type, duration: a.duration, created: a.created, blob: await dataURLToBlob(a.data) });
+  for (const a of (data.photos || [])) await dbPut('photos', { id: a.id, type: a.type, created: a.created, blob: await dataURLToBlob(a.data) });
+  for (const [k, v] of Object.entries(data.settings || {})) if (!LS_SKIP.test(k)) lsSet(k, v);
+  try { applyTheme(); } catch (e) {}
+  urls.clear(); await load(); while (sheetStack.length) closeSheet(); render(); toast('Дані відновлено');
+  return true;
+}
+async function exportAll() {
+  const data = await buildBackup();
   const name = 'planner-backup-' + todayS() + '.json';
   const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
-  try { localStorage.setItem('lastExport', todayS()); } catch (e) {}
+  lsSet('lastExport', todayS());
   if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
     try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -915,15 +950,111 @@ function importAll() {
   fi.onchange = async () => {
     const file = fi.files[0]; if (!file) return;
     let data; try { data = JSON.parse(await file.text()); } catch (e) { toast('Це не файл резервної копії'); return; }
-    if (!data || data.app !== 'planner') { toast('Це не файл резервної копії планувальника'); return; }
-    if (!await confirmBox(`Замінити всі поточні дані даними з файлу від ${String(data.exported || '').slice(0, 10)}? Поточні дані буде видалено.`, 'Замінити')) return;
-    for (const s of STORES) await dbClear(s);
-    for (const s of ['sections', 'tasks', 'events', 'notes', 'extra']) for (const x of (data[s] || [])) await dbPut(s, x);
-    for (const a of (data.audio || [])) await dbPut('audio', { id: a.id, type: a.type, duration: a.duration, created: a.created, blob: await dataURLToBlob(a.data) });
-    for (const a of (data.photos || [])) await dbPut('photos', { id: a.id, type: a.type, created: a.created, blob: await dataURLToBlob(a.data) });
-    urls.clear(); await load(); closeSheet(); render(); toast('Дані відновлено');
+    await restoreBackup(data);
   };
   fi.click();
+}
+/* Google Drive: one file «Планувальник — резервна копія.json» in the user's Drive (scope drive.file: the app sees only files it created).
+   Overwritten in place; Drive keeps earlier versions in the file's history. */
+const DRIVE_NAME = 'Планувальник — резервна копія.json';
+const DRIVE_API = 'https://www.googleapis.com/drive/v3/files', DRIVE_UP = 'https://www.googleapis.com/upload/drive/v3/files';
+async function driveReady(interactive) {
+  if (gToken() && gHas(G.drive)) return true;
+  if (!interactive) return false;
+  await gAuth(gHas(G.drive) ? '' : 'consent', G.drive);
+  return gHas(G.drive);
+}
+async function driveFind() {
+  const q = `appProperties has { key='planner' and value='backup' } and trashed=false`;
+  const r = await gFetch(DRIVE_API + '?' + new URLSearchParams({ q, spaces: 'drive', orderBy: 'modifiedTime desc', fields: 'files(id,name,modifiedTime,size)', pageSize: '10' }));
+  return (r.files || [])[0] || null;
+}
+async function driveUpload(body, id) {
+  const meta = id ? {} : { name: DRIVE_NAME, mimeType: 'application/json', appProperties: { planner: 'backup' } };
+  // resumable upload: no 5 MB limit, so photos and voice notes fit
+  const tok = gToken();
+  const r = await fetch(id ? `${DRIVE_UP}/${encodeURIComponent(id)}?uploadType=resumable` : `${DRIVE_UP}?uploadType=resumable`, {
+    method: id ? 'PATCH' : 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/json' }, body: JSON.stringify(meta) });
+  if (r.status === 404 && id) return null;
+  if (!r.ok) { if (r.status === 403) throw Object.assign(new Error('Google Drive недоступний: у Google Cloud треба увімкнути Drive API'), { disabled: true }); throw new Error('Google Drive: ' + r.status); }
+  const loc = r.headers.get('Location');
+  if (loc) {
+    const u = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+    if (!u.ok) throw new Error('Google Drive: ' + u.status);
+    return (await u.json()).id;
+  }
+  // fallback: multipart (if the browser can't read the upload link)
+  const b = 'plannerbk' + uid(), fd = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n`, body, `\r\n--${b}--`]);
+  const m = await fetch(id ? `${DRIVE_UP}/${encodeURIComponent(id)}?uploadType=multipart` : `${DRIVE_UP}?uploadType=multipart`, { method: id ? 'PATCH' : 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'multipart/related; boundary=' + b }, body: fd });
+  if (!m.ok) throw new Error('Google Drive: ' + m.status);
+  return (await m.json()).id;
+}
+async function driveBackup(interactive) {
+  if (G.driveBusy) return; G.driveBusy = true;
+  try {
+    if (!await driveReady(interactive)) return;
+    const body = JSON.stringify(await buildBackup());
+    let id = lsGet('driveFileId');
+    if (!id) { const f = await driveFind(); id = f ? f.id : ''; }
+    let nid = await driveUpload(body, id);
+    if (!nid && id) nid = await driveUpload(body, '');
+    lsSet('driveFileId', nid); lsSet('lastDrive', new Date().toISOString());
+    if (interactive) toast(`Копію збережено в Google Drive (${Math.max(1, Math.round(body.length / 1048576))} МБ)`);
+  } catch (e) { if (interactive) toast(e.auth ? 'Потрібно увійти в Google ще раз' : e.message); }
+  finally { G.driveBusy = false; }
+}
+async function driveRestore() {
+  try {
+    if (!await driveReady(true)) return;
+    toast('Шукаю копію в Google Drive…');
+    const f = await driveFind();
+    if (!f) { toast('У Google Drive копії ще немає'); return; }
+    const r = await gFetch(`${DRIVE_API}/${encodeURIComponent(f.id)}?alt=media`, { blob: true });
+    const data = await r.json();
+    lsSet('driveFileId', f.id);
+    await restoreBackup(data);
+  } catch (e) { toast(e.auth ? 'Потрібно увійти в Google ще раз' : e.message); }
+}
+// quietly refresh the Drive copy once a day whenever a Google sign-in is fresh
+function driveAuto() {
+  if (lsGet('driveAuto') !== '1' || !gToken() || !gHas(G.drive)) return;
+  if (Date.now() - tsOf('lastDrive') < 20 * 3600e3) return;
+  setTimeout(() => driveBackup(false), 3000);
+}
+const tsOf = k => { const v = lsGet(k); return v ? Date.parse(v) || 0 : 0; };
+const lastBackup = () => Math.max(tsOf('lastExport'), tsOf('lastDrive'));
+const daysSinceBackup = () => { const l = lastBackup(); return l ? Math.floor((Date.now() - l) / 864e5) : Infinity; };
+function backupNudge() {
+  const has = S.tasks.length + S.notes.length + S.events.filter(e => !e.src).length > 5;
+  if (!has) return '';
+  const d = daysSinceBackup(), every = +lsGet('bkEvery', '7');
+  if (!every || d < every || Date.now() < +lsGet('bkSnooze', '0')) return '';
+  return `<div class="warn" style="margin:14px 0;display:flex;flex-direction:column;gap:8px"><span>${d === Infinity ? 'Резервної копії ще не було.' : `Остання резервна копія ${d} дн. тому.`} Якщо телефон загубиться чи дані браузера очистяться, записи зникнуть.</span>
+    <div class="two"><button class="btn pri" data-bkn="drive">У Google Drive</button><button class="btn" data-bkn="later">Пізніше</button></div></div>`;
+}
+function backupSheet() {
+  const lf = lsGet('lastExport'), ld = lsGet('lastDrive'), every = lsGet('bkEvery', '7');
+  const sh = openSheet(`${sheetHead('Резервна копія')}<div class="sb">
+    <p style="margin:0">Усе зберігається на цьому телефоні, у браузері Chrome для сайту застосунку. Тому записи <b>не зникають</b>, якщо оновити застосунок чи прибрати й знову додати його ярлик. Зникають, якщо очистити дані Chrome, змінити телефон або перейти в інший браузер. Від цього рятує копія.</p>
+    <p class="qhint" style="margin:0">У копії: справи, події, нотатки й голосові, щоденник (з аудіо), настрій, закладки, фінанси з фото чеків, подорожі з фото, мої дані й контакти, розділи та налаштування. Без паролів і входу в Google.</p>
+    <div class="fld"><span>Google Drive${ld ? ' · остання: ' + esc(new Date(ld).toLocaleString('uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) : ''}</span>
+      <div class="two"><button class="btn pri" data-bkd="save">Зберегти зараз</button><button class="btn" data-bkd="restore">Відновити</button></div></div>
+    <label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" data-bkauto ${lsGet('driveAuto') === '1' ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Оновлювати копію в Drive самостійно</span><span class="s"><span>раз на день, коли застосунок увійшов у Google</span></span></span></label>
+    <div class="fld"><span>Файл на телефоні${lf ? ' · останній: ' + esc(fmtDate(lf)) : ''}</span>
+      <div class="two"><button class="btn" data-bkf="export">Зберегти у файл</button><button class="btn" data-bkf="import">Відновити з файлу</button></div></div>
+    <div class="fld"><span>Нагадувати про копію раз на</span><div class="chips">${[['3', '3 дні'], ['7', 'тиждень'], ['30', 'місяць'], ['0', 'ніколи']].map(([k, n]) => `<button class="chip${every === k ? ' on' : ''}" data-bkevery="${k}">${n}</button>`).join('')}</div></div>
+    <p class="qhint" style="margin:0">Новий телефон: відкрий застосунок → Меню → Резервна копія → «Відновити» (з Drive чи з файлу).</p>
+  </div>`);
+  bindClose(sh);
+  sh.querySelector('[data-bkd=save]').onclick = async () => { await driveBackup(true); if (lsGet('lastDrive')) { closeSheet(); backupSheet(); } };
+  sh.querySelector('[data-bkd=restore]').onclick = () => driveRestore();
+  sh.querySelector('[data-bkf=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
+  sh.querySelector('[data-bkf=import]').onclick = importAll;
+  sh.querySelector('[data-bkauto]').onchange = async ev => {
+    const on = ev.target.checked; lsSet('driveAuto', on ? '1' : null);
+    if (on) { try { if (await driveReady(true)) driveBackup(false); } catch (e) { ev.target.checked = false; lsSet('driveAuto', null); toast(e.message); } }
+  };
+  sh.querySelectorAll('[data-bkevery]').forEach(b => b.onclick = () => { lsSet('bkEvery', b.dataset.bkevery); sh.querySelectorAll('[data-bkevery]').forEach(x => x.classList.toggle('on', x === b)); });
 }
 
 /* ---------- Google Calendar import (.ics / .zip) ---------- */
@@ -1081,15 +1212,20 @@ function icsHelp() {
 /* ---------- Google Calendar sync (in-browser OAuth, no server) ---------- */
 const G = {
   scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  tasks: 'https://www.googleapis.com/auth/tasks.readonly',
+  drive: 'https://www.googleapis.com/auth/drive.file',
   api: 'https://www.googleapis.com/calendar/v3',
   client: null, busy: false
 };
 const DEFAULT_GCLIENT = '1090795936720-tpi9rrapj7p4ono5c0phojdvj45m8nae.apps.googleusercontent.com';
 const lsGet = (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
+const lsJ = (k, d) => { try { return JSON.parse(lsGet(k, '')) ?? d; } catch (e) { return d; } };
 const gClientId = () => lsGet('gClientId', DEFAULT_GCLIENT);
 const gConnected = () => lsGet('gConnected') === '1';
 const gToken = () => { const t = lsGet('gToken'), x = +lsGet('gTokenExp', '0'); return t && Date.now() < x - 60000 ? t : ''; };
+const gHas = s => lsGet('gScopes').split(' ').includes(s);
+const G_RW = ['owner', 'writer'];
 function loadGis() {
   return new Promise((res, rej) => {
     if (window.google && google.accounts && google.accounts.oauth2) return res();
@@ -1097,13 +1233,20 @@ function loadGis() {
     s.onload = () => res(); s.onerror = () => rej(new Error('Немає звʼязку з Google')); document.head.appendChild(s);
   });
 }
-async function gAuth(prompt) {
+// scope: what to ask for now; Google adds what was granted before (include_granted_scopes)
+async function gAuth(prompt, scope = G.scope) {
   if (!gClientId()) throw new Error('Не вказано Client ID');
   await loadGis();
   return new Promise((res, rej) => {
     const tc = google.accounts.oauth2.initTokenClient({
-      client_id: gClientId(), scope: G.scope,
-      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); lsSet('gToken', r.access_token); lsSet('gTokenExp', String(Date.now() + (r.expires_in || 3600) * 1000)); lsSet('gConnected', '1'); res(r.access_token); },
+      client_id: gClientId(), scope, include_granted_scopes: true,
+      callback: r => {
+        if (r.error) return rej(new Error(r.error_description || r.error));
+        lsSet('gToken', r.access_token); lsSet('gTokenExp', String(Date.now() + (r.expires_in || 3600) * 1000));
+        if (r.scope) lsSet('gScopes', r.scope);
+        if (scope.includes('/calendar')) lsSet('gConnected', '1');
+        res(r.access_token);
+      },
       error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Вікно входу закрито' : 'Не вдалося увійти в Google'))
     });
     tc.requestAccessToken({ prompt });
@@ -1111,10 +1254,19 @@ async function gAuth(prompt) {
 }
 async function gFetch(path, opts = {}) {
   let tok = gToken(); if (!tok) throw Object.assign(new Error('auth'), { auth: true });
-  const r = await fetch(G.api + path, { ...opts, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const url = /^https?:/.test(path) ? path : G.api + path;
+  const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + tok, ...(opts.raw ? {} : { 'Content-Type': 'application/json' }), ...(opts.headers || {}) } });
   if (r.status === 401) { lsSet('gToken', null); throw Object.assign(new Error('auth'), { auth: true }); }
   if (r.status === 204) return null;
-  if (!r.ok) throw new Error('Google: ' + r.status);
+  if (!r.ok) {
+    let j = null; try { j = await r.json(); } catch (e) {}
+    const reason = j && j.error && (j.error.errors && j.error.errors[0] && j.error.errors[0].reason || j.error.status) || '';
+    const msg = j && j.error && j.error.message || '';
+    if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED/i.test(reason + msg)) throw Object.assign(new Error('У проєкті Google Cloud не увімкнено потрібний API'), { disabled: true, status: 403 });
+    if (r.status === 403 && /insufficient/i.test(reason + msg)) throw Object.assign(new Error('Google не дав дозволу на цю дію'), { scope: true, status: 403 });
+    throw Object.assign(new Error('Google: ' + r.status), { status: r.status });
+  }
+  if (opts.blob) return r;
   return r.json();
 }
 const gLocalFromApi = (t) => {
@@ -1127,30 +1279,37 @@ async function gSync(interactive) {
   if (!navigator.onLine) { if (interactive) toast('Немає інтернету'); return; }
   G.busy = true; setSyncBadge('…');
   try {
-    if (!gToken()) { if (!interactive) { setSyncBadge('↻'); return; } await gAuth(gConnected() ? '' : 'consent'); }
+    if (!gToken()) { if (!interactive) { setSyncBadge('↻'); return; } await gAuth(gConnected() ? '' : 'consent', G.scope + (lsGet('gTasksOn') === '1' ? ' ' + G.tasks : '')); }
+    await gFlushTasks();
     const from = new Date(); from.setDate(from.getDate() - 60); const to = new Date(); to.setDate(to.getDate() + 400);
-    const cl = await gFetch('/users/me/calendarList?minAccessRole=reader&maxResults=250');
-    const hidden = JSON.parse(lsGet('gHidden', '[]'));
-    const cals = (cl.items || []).filter(c => !hidden.includes(c.id) && c.selected !== false);
-    lsSet('gCals', JSON.stringify((cl.items || []).map(c => ({ id: c.id, name: c.summaryOverride || c.summary, primary: !!c.primary, color: c.backgroundColor }))));
+    const cl = await gFetch('/users/me/calendarList?minAccessRole=reader&maxResults=250&showHidden=true');
+    const hidden = lsJ('gHidden', []);
+    // every calendar of the account counts (own, shared by a spouse, family, birthdays…); only the ones switched off here are skipped
+    const all = (cl.items || []).filter(c => !c.deleted);
+    const cals = all.filter(c => !hidden.includes(c.id));
+    lsSet('gCals', JSON.stringify(all.map(c => ({ id: c.id, name: c.summaryOverride || c.summary, primary: !!c.primary, color: c.backgroundColor, role: c.accessRole }))));
     let n = 0; const seen = new Set();
     for (const c of cals) {
+      const ro = !G_RW.includes(c.accessRole), name = c.summaryOverride || c.summary, color = c.backgroundColor || '';
       let pt = '';
       do {
         const q = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '2500', timeMin: from.toISOString(), timeMax: to.toISOString() });
         if (pt) q.set('pageToken', pt);
-        const r = await gFetch('/calendars/' + encodeURIComponent(c.id) + '/events?' + q);
+        let r;
+        try { r = await gFetch('/calendars/' + encodeURIComponent(c.id) + '/events?' + q); }
+        catch (e) { if (e.auth) throw e; r = {}; } // one unreadable calendar must not stop the rest
         for (const ge of r.items || []) {
           if (ge.status === 'cancelled' || !ge.start) continue;
+          if (ge.extendedProperties && ge.extendedProperties.private && ge.extendedProperties.private.plannerTask) continue; // our own task copy
           const s = gLocalFromApi(ge.start), e = gLocalFromApi(ge.end);
           const id = 'g-' + c.id + '-' + ge.id; seen.add(id);
           const old = S.events.find(x => x.id === id);
-          if (old && old.gEtag === ge.etag) continue;
+          if (old && old.gEtag === ge.etag && old.gColor === color && !!old.ro === ro && old.src === name) continue;
           let endDate = '';
           if (!s.time && e && e.date) { const last = addDays(e.date, -1); if (last > s.date) endDate = last; }
           await save('events', { id, title: ge.summary || '(без назви)', date: s.date, start: s.time, end: e && e.time && e.date === s.date ? e.time : '', endDate,
             place: ge.location || '', notes: (ge.description || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim(), section: old ? old.section : '',
-            src: c.summaryOverride || c.summary, gCal: c.id, gId: ge.id, gEtag: ge.etag, created: old ? old.created : now() });
+            src: name, gCal: c.id, gId: ge.id, gEtag: ge.etag, gColor: color, ro, gLink: ge.htmlLink || '', remind: old ? old.remind : undefined, created: old ? old.created : now() });
           n++;
         }
         pt = r.nextPageToken || '';
@@ -1158,17 +1317,51 @@ async function gSync(interactive) {
     }
     const calIds = new Set(cals.map(c => c.id));
     for (const x of S.events.filter(x => x.id.startsWith('g-') && (!calIds.has(x.gCal) || !seen.has(x.id)) && x.date >= ymd(from))) await remove('events', x.id);
+    n += await gSyncTasks(interactive);
     lsSet('gLast', new Date().toISOString()); setSyncBadge('');
     if (interactive) toast(n ? `Google Календар: оновлено подій ${n}` : 'Google Календар: усе актуально');
+    driveAuto();
     if (!sheetStack.length) render();
   } catch (e) {
     setSyncBadge(e.auth ? '↻' : '!');
     if (interactive) toast(e.auth ? 'Потрібно увійти в Google ще раз' : e.message);
   } finally { G.busy = false; }
 }
+/* Google Tasks (the ✓ items in Google Calendar): read-only, shown as all-day items on their due date */
+async function gSyncTasks(interactive) {
+  const on = lsGet('gTasksOn') === '1';
+  const drop = async () => { let k = 0; for (const x of S.events.filter(x => x.id.startsWith('gt-'))) { await remove('events', x.id); k++; } return 0; };
+  if (!on || !gHas(G.tasks)) return drop();
+  let lists;
+  try { lists = await gFetch('https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=100'); }
+  catch (e) { if (e.auth) throw e; if (interactive) toast(e.disabled ? 'Завдання Google: у Google Cloud треба увімкнути Tasks API' : 'Завдання Google: ' + e.message); return 0; }
+  const seen = new Set(); let n = 0;
+  const from = new Date(); from.setDate(from.getDate() - 60);
+  for (const L of lists.items || []) {
+    let pt = '';
+    do {
+      const q = new URLSearchParams({ showCompleted: 'false', showHidden: 'false', maxResults: '100', dueMin: from.toISOString() });
+      if (pt) q.set('pageToken', pt);
+      const r = await gFetch(`https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(L.id)}/tasks?` + q);
+      for (const t of r.items || []) {
+        if (!t.due || t.deleted || t.status === 'completed') continue;
+        const id = 'gt-' + L.id + '-' + t.id; seen.add(id);
+        const old = S.events.find(x => x.id === id);
+        if (old && old.gEtag === t.etag) continue;
+        await save('events', { id, title: t.title || '(без назви)', date: t.due.slice(0, 10), start: '', end: '', endDate: '', place: '', notes: t.notes || '', section: old ? old.section : '',
+          src: L.title || 'Завдання', gTask: true, ro: true, gColor: '#7986CB', gEtag: t.etag, gLink: t.webViewLink || '', created: old ? old.created : now() });
+        n++;
+      }
+      pt = r.nextPageToken || '';
+    } while (pt);
+  }
+  for (const x of S.events.filter(x => x.id.startsWith('gt-') && !seen.has(x.id))) await remove('events', x.id);
+  return n;
+}
 async function gPushEvent(ev, toGoogle) {
   if (!gConnected()) return ev;
   if (!ev.gId && !toGoogle) return ev;
+  if (ev.ro) return ev;
   if (!gToken()) { try { await gAuth(''); } catch (e) { toast('Подію збережено лише тут: ' + e.message); return ev; } }
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const body = { summary: ev.title, location: ev.place || '', description: ev.notes || '' };
@@ -1184,52 +1377,103 @@ async function gPushEvent(ev, toGoogle) {
     } else {
       const cal = 'primary';
       const r = await gFetch(`/calendars/${cal}/events`, { method: 'POST', body: JSON.stringify(body) });
-      const prim = JSON.parse(lsGet('gCals', '[]')).find(c => c.primary);
+      const prim = lsJ('gCals', []).find(c => c.primary);
       const calId = prim ? prim.id : r.organizer && r.organizer.email || 'primary';
       await remove('events', ev.id);
-      Object.assign(ev, { id: 'g-' + calId + '-' + r.id, gCal: calId, gId: r.id, gEtag: r.etag, src: prim ? prim.name : 'Google' });
+      Object.assign(ev, { id: 'g-' + calId + '-' + r.id, gCal: calId, gId: r.id, gEtag: r.etag, src: prim ? prim.name : 'Google', gColor: prim ? prim.color : '' });
     }
   } catch (e) { toast('У Google не збережено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
   return ev;
 }
 async function gDeleteEvent(ev) {
-  if (!ev.gId || !gConnected()) return;
+  if (!ev.gId || !gConnected() || ev.ro) return;
   try { if (!gToken()) await gAuth(''); await gFetch(`/calendars/${encodeURIComponent(ev.gCal)}/events/${encodeURIComponent(ev.gId)}`, { method: 'DELETE' }); }
   catch (e) { toast('У Google не видалено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
 }
+/* Справи → Google Calendar (only when the task's «Показати в Google Календарі» is on).
+   The copy is an event in the main calendar, tagged with extendedProperties.private.plannerTask so sync never pulls it back as a second item. */
+function gTaskBody(t) {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const b = { summary: (t.done ? '✓ ' : '') + t.title, description: (t.notes || '') + (t.notes ? '\n\n' : '') + 'Справа з планувальника', extendedProperties: { private: { plannerTask: t.id } }, transparency: 'transparent' };
+  if (t.time) { const st = parseD(t.date); const [h, m] = t.time.split(':'); st.setHours(+h, +m); const en = new Date(st.getTime() + 30 * 60000); b.start = { dateTime: st.toISOString(), timeZone: tz }; b.end = { dateTime: en.toISOString(), timeZone: tz }; }
+  else { b.start = { date: t.date }; b.end = { date: addDays(t.date, 1) }; }
+  return b;
+}
+async function gPushTask(t, interactive) {
+  if (!gConnected() || !t) return;
+  const want = !!(t.gOn && t.date);
+  if (!want && !t.gEvId) { if (t.gDirty) { delete t.gDirty; await save('tasks', t); } return; }
+  if (!gToken()) {
+    if (interactive) { try { await gAuth(''); } catch (e) { t.gDirty = 1; await save('tasks', t); toast('Справу збережено, у Google піде пізніше'); return; } }
+    else { t.gDirty = 1; await save('tasks', t); return; }
+  }
+  try {
+    if (!want) { await gFetch(`/calendars/primary/events/${encodeURIComponent(t.gEvId)}`, { method: 'DELETE' }).catch(e => { if (![404, 410].includes(e.status)) throw e; }); t.gEvId = ''; }
+    else {
+      if (t.gEvId) { try { await gFetch(`/calendars/primary/events/${encodeURIComponent(t.gEvId)}`, { method: 'PATCH', body: JSON.stringify(gTaskBody(t)) }); } catch (e) { if ([404, 410].includes(e.status)) t.gEvId = ''; else throw e; } }
+      if (!t.gEvId) { const r = await gFetch('/calendars/primary/events', { method: 'POST', body: JSON.stringify(gTaskBody(t)) }); t.gEvId = r.id; }
+    }
+    delete t.gDirty;
+  } catch (e) { t.gDirty = 1; if (interactive) toast('У Google не збережено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
+  await save('tasks', t);
+}
+async function gTaskRemoved(t) {
+  if (!t || !t.gEvId || !gConnected()) return;
+  const q = lsJ('gTaskDel', []); q.push(t.gEvId); lsSet('gTaskDel', JSON.stringify(q));
+  if (gToken()) await gFlushTasks();
+}
+async function gFlushTasks() {
+  if (!gToken()) return;
+  const q = lsJ('gTaskDel', []), left = [];
+  for (const id of q) { try { await gFetch(`/calendars/primary/events/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch (e) { if (![404, 410].includes(e.status)) left.push(id); } }
+  lsSet('gTaskDel', left.length ? JSON.stringify(left) : null);
+  for (const t of S.tasks.filter(x => x.gDirty)) await gPushTask(t, false);
+}
 function setSyncBadge(t) { G.badge = t; const b = document.getElementById('syncBtn'); if (b) b.dataset.st = t; }
+const roleName = r => G_RW.includes(r) ? 'можна змінювати' : 'лише перегляд';
 function gSettings() {
-  const cals = JSON.parse(lsGet('gCals', '[]')); const hidden = JSON.parse(lsGet('gHidden', '[]'));
+  const cals = lsJ('gCals', []); const hidden = lsJ('gHidden', []);
   const last = lsGet('gLast');
   const sh = openSheet(`${sheetHead('Google Календар')}<div class="sb">
     ${gConnected() ? `<p style="margin:0">Синхронізація увімкнена.${last ? ' Остання: ' + esc(new Date(last).toLocaleString('uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>` :
-    `<p style="margin:0">Увійди в Google, і події з твоїх календарів зʼявляться тут. Оновлення: під час відкриття, кожні 15 хвилин і кнопкою ↻ у календарі. Нові події з планувальника можна одразу відправляти в Google.</p>`}
-    ${cals.length ? `<div class="fld"><span>Які календарі показувати</span>${cals.map(c => `<label class="row" style="border:1px solid var(--line);border-radius:12px;margin-top:6px"><input type="checkbox" data-gcal="${esc(c.id)}" ${hidden.includes(c.id) ? '' : 'checked'} style="width:22px;height:22px"><i class="dot" style="background:${esc(c.color || '#888')}"></i><span class="main">${esc(c.name)}</span></label>`).join('')}</div>` : ''}
+    `<p style="margin:0">Увійди в Google, і події з усіх календарів твого акаунта зʼявляться тут: твої, спільні, календар дружини, якщо вона ним поділилася. Оновлення: під час відкриття, кожні 15 хвилин і кнопкою ↻ у календарі.</p>`}
+    ${cals.length ? `<div class="fld"><span>Які календарі показувати</span>${cals.map(c => `<label class="row" style="border:1px solid var(--line);border-radius:12px;margin-top:6px"><input type="checkbox" data-gcal="${esc(c.id)}" ${hidden.includes(c.id) ? '' : 'checked'} style="width:22px;height:22px"><i class="dot" style="background:${esc(c.color || '#888')}"></i><span class="main"><span class="t">${esc(c.name)}${c.primary ? ' (мій)' : ''}</span><span class="s"><span>${roleName(c.role)}</span></span></span></label>`).join('')}</div>` : ''}
+    ${gConnected() ? `<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" data-gtasks ${lsGet('gTasksOn') === '1' ? 'checked' : ''} style="width:22px;height:22px"><i class="dot" style="background:#7986CB"></i><span class="main"><span class="t">Завдання Google (✓ у Google Календарі)</span><span class="s"><span>лише перегляд, на день терміну</span></span></span></label>` : ''}
+    <details><summary class="qhint" style="cursor:pointer">Не бачиш календар дружини?</summary><p class="qhint" style="margin:8px 0 0">Тут видно все, що є у твоєму акаунті Google. Якщо її календар бачиш лише в додатку Google Календар на телефоні, бо там додано обидва акаунти, попроси її поділитися: calendar.google.com → її календар → ⋮ → Налаштування й спільний доступ → «Надати доступ певним людям» → твоя пошта. Після цього натисни «Оновити зараз», і календар зʼявиться в списку вище.</p></details>
+    <details><summary class="qhint" style="cursor:pointer">Що з планувальника потрапляє в Google?</summary><div class="qhint" style="margin:8px 0 0">${gWhatGoes()}</div></details>
     <details><summary class="qhint" style="cursor:pointer">Технічне: Client ID</summary><input class="in" id="gcid" value="${esc(gClientId())}" placeholder="…apps.googleusercontent.com" style="margin-top:8px"></details>
     <p class="qhint" style="margin:0">Дані йдуть напряму між цим пристроєм і Google, без проміжних серверів. Імпорт файлом .ics теж лишається.</p>
   </div><div class="btns">${gConnected() ? '<button class="btn del" data-gout>Відʼєднати</button>' : '<button class="btn" data-ics>Імпорт .ics</button>'}<button class="btn pri" data-gsync>${gConnected() ? 'Оновити зараз' : 'Увійти в Google'}</button></div>`);
   bindClose(sh);
   const saveCid = () => { const v = sh.querySelector('#gcid').value.trim(); if (v !== gClientId()) lsSet('gClientId', v || null); };
   sh.querySelectorAll('[data-gcal]').forEach(cb => cb.onchange = () => {
-    const h = new Set(JSON.parse(lsGet('gHidden', '[]'))); cb.checked ? h.delete(cb.dataset.gcal) : h.add(cb.dataset.gcal); lsSet('gHidden', JSON.stringify([...h]));
+    const h = new Set(lsJ('gHidden', [])); cb.checked ? h.delete(cb.dataset.gcal) : h.add(cb.dataset.gcal); lsSet('gHidden', JSON.stringify([...h]));
+    clearTimeout(gSettings.t); gSettings.t = setTimeout(() => gSync(false), 600);
   });
-  sh.querySelector('[data-gsync]').onclick = async () => { saveCid(); if (!gClientId()) { toast('Спершу встав Client ID (розділ «Технічне»)'); sh.querySelector('details').open = true; return; } closeSheet(); await gSync(true); };
+  const gt = sh.querySelector('[data-gtasks]');
+  if (gt) gt.onchange = async () => {
+    lsSet('gTasksOn', gt.checked ? '1' : null);
+    if (gt.checked && !gHas(G.tasks)) { try { await gAuth('', G.scope + ' ' + G.tasks); } catch (e) { gt.checked = false; lsSet('gTasksOn', null); toast(e.message); return; } }
+    gSync(true);
+  };
+  sh.querySelector('[data-gsync]').onclick = async () => { saveCid(); if (!gClientId()) { toast('Спершу встав Client ID (розділ «Технічне»)'); sh.querySelector('details:last-of-type').open = true; return; } closeSheet(); await gSync(true); };
   const ics = sh.querySelector('[data-ics]'); if (ics) ics.onclick = () => { closeSheet(); icsHelp(); };
   const out = sh.querySelector('[data-gout]');
   if (out) out.onclick = async () => {
     if (!await confirmBox('Відʼєднати Google Календар? Події з Google буде прибрано з планувальника (у самому Google нічого не зміниться).', 'Відʼєднати')) return;
     try { const t = lsGet('gToken'); if (t && window.google) google.accounts.oauth2.revoke(t, () => {}); } catch (e) {}
-    ['gToken', 'gTokenExp', 'gConnected', 'gCals', 'gLast'].forEach(k => lsSet(k, null));
-    for (const x of S.events.filter(x => x.id.startsWith('g-'))) await remove('events', x.id);
+    ['gToken', 'gTokenExp', 'gConnected', 'gCals', 'gLast', 'gScopes', 'gTasksOn'].forEach(k => lsSet(k, null));
+    for (const x of S.events.filter(x => x.id.startsWith('g-') || x.id.startsWith('gt-'))) await remove('events', x.id);
     closeSheet(); render(); toast('Google Календар відʼєднано');
   };
 }
+const gWhatGoes = () => `<b>Іде в Google:</b> події (вкладка «Календар» → + → Подія), якщо при створенні стоїть галочка «Додати також у Google Календар»; зміни й видалення подій, що прийшли з Google (крім календарів «лише перегляд»); справи, у яких увімкнено «Показати в Google Календарі» (у Google зʼявляться як подія в твоєму календарі, виконані з ✓).<br><b>Лишається тільки тут:</b> решта справ, нотатки, голосові, щоденник, настрій, закладки (звички, покупки, фінанси, авто, дні народження), подорожі, мої дані й контакти. Їх зберігає резервна копія.`;
 
 /* ---------- menu ---------- */
 function applyTheme() { const t = localStorage.getItem('theme') || ''; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
 function moreMenu() {
   const th = localStorage.getItem('theme') || '';
-  const last = localStorage.getItem('lastExport');
+  const last = lastBackup();
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
     <button data-m="guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.6 2.5c-.6.3-1 .8-1 1.5v.7"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>Як користуватися</button>
     <button data-m="notif">${ICON.bell}Нагадування і ранковий сувій</button>
@@ -1238,9 +1482,8 @@ function moreMenu() {
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
     <button data-m="photo">${ICON.cam}Справи з фото: розпізнавання${phMode() === 'claude' ? ' · Claude' : ''}</button>
     <button data-m="gcal">${ICON.event}Google Календар${gConnected() ? ' · увімкнено' : ''}</button>
-    <button data-m="export">${ICON.file}Експорт усіх даних у файл</button>
-    <button data-m="import">${ICON.file.replace('M7 10l5 5 5-5', 'M7 8l5-5 5 5')}Імпорт з файлу</button>
-    <p class="qhint" style="margin:4px 2px">${last ? 'Остання копія: ' + esc(fmtDate(last)) + '. ' : ''}Усі дані зберігаються лише на цьому пристрої. Роби копію хоча б раз на тиждень.</p>
+    <button data-m="backup">${ICON.file}Резервна копія: Google Drive і файл</button>
+    <p class="qhint" style="margin:4px 2px">${last ? 'Остання копія: ' + esc(new Date(last).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })) + '. ' : ''}Усі дані зберігаються лише на цьому пристрої. Копія в Google Drive переносить їх на новий телефон.</p>
   </div>`);
   bindClose(sh);
   sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { if (b.dataset.th) localStorage.setItem('theme', b.dataset.th); else localStorage.removeItem('theme'); applyTheme(); sh.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -1248,8 +1491,7 @@ function moreMenu() {
   sh.querySelector('[data-m=guide]').onclick = () => { closeSheet(); guideSheet(); };
   sh.querySelector('[data-m=bookmarks]').onclick = () => { closeSheet(); ui.plug = null; go('bookmarks'); };
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
-  sh.querySelector('[data-m=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
-  sh.querySelector('[data-m=import]').onclick = importAll;
+  sh.querySelector('[data-m=backup]').onclick = () => { closeSheet(); backupSheet(); };
   sh.querySelector('[data-m=photo]').onclick = () => { closeSheet(); photoSettings(); };
   sh.querySelector('[data-m=gcal]').onclick = () => { closeSheet(); gSettings(); };
 }
@@ -1309,7 +1551,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#oak')) { gust(); return; }
   if (d.oakmode !== undefined) { oakPicker(); return; }
   if (await plugClick(d, el)) return;
-  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); render(); } }
+  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); render(); if (t.gEvId) gPushTask(t, false); } }
   else if (d.openTask) editTask(d.openTask);
   else if (d.openEvent) editEvent(d.openEvent);
   else if (d.openNote) editNote(d.openNote);
@@ -1318,6 +1560,7 @@ document.addEventListener('click', async e => {
   else if (d.mon) { const [y, m] = ui.calMonth.split('-').map(Number); const n = new Date(y, m - 1 + Number(d.mon), 1); ui.calMonth = ymd(n).slice(0, 7); render(); turn($('.grid'), Number(d.mon)); }
   else if ('wx' in d) { if (lsGet('wxLoc')) fetchWeather(true).then(() => toast('Погоду оновлено')); else askWeather(); }
   else if ('gsyncbtn' in d) { if (!gConnected()) gSettings(); else gSync(true); }
+  else if (d.bkn) { if (d.bkn === 'drive') { await driveBackup(true); } else lsSet('bkSnooze', String(Date.now() + 3 * 864e5)); render(); }
   else if ('gotoday' in d) { ui.calSel = todayS(); ui.calMonth = ui.calSel.slice(0, 7); render(); }
   else if (d.tsec) { ui.taskSec = d.tsec; render(); }
   else if (d.nsec) { ui.noteSec = d.nsec; render(); }
@@ -1584,7 +1827,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     else { postponeTask(t); toast('Перенесено на ' + fmtDate(t.date)); }
     try { buzz(12); } catch (e) {}
     if (s.dx > 0 && t.done) { setTimeout(() => r.classList.remove('swr', 'swl'), 0); await penDone(r); }
-    await save('tasks', t); render();
+    await save('tasks', t); render(); if (t.gEvId) gPushTask(t, false);
   });
   document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); cancelDrag(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
   function startDrag(x, y) {
