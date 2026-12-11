@@ -126,7 +126,7 @@ function taskRow(t, opts = {}) {
   else if (t.time) meta.push(esc(t.time));
   if (!opts.noSec && t.section) meta.push(secPill(t.section));
   if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
-  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ' draggable="true"' : ''}>
+  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ` data-rid="${esc(t.id)}"` : ''}>${opts.drag ? '<span class="grip" aria-label="Перетягни, щоб змінити чергу" title="Перетягни вгору-вниз або в інший квадрат">⠿</span>' : ''}
     <button class="chk" data-toggle="${esc(t.id)}" aria-label="${t.done ? 'Повернути' : 'Виконано'}"><i></i></button>
     <div class="main" data-open-task="${esc(t.id)}" role="button" tabindex="0"><span class="t">${esc(t.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</div></div>`;
 }
@@ -153,6 +153,10 @@ function noteRow(n) {
 }
 const listOr = (items, empty) => `<div class="list">${items.length ? items.join('') : `<div class="empty">${esc(empty)}</div>`}</div>`;
 const byTaskOrder = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent);
+const rankOf = t => typeof t.rank === 'number' ? t.rank : 1e15;
+// own order (drag by the grip in the matrix or quick list) wins; tasks never moved keep date/time order after them
+const byRank = (a, b) => rankOf(a) - rankOf(b) || byTaskOrder(a, b);
+const byDateRank = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || byRank(a, b);
 const byEvent = (a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '');
 
 /* ---------- living oak ---------- */
@@ -598,7 +602,7 @@ function vToday() {
   const open = S.tasks.filter(x => !x.done);
   const overdue = open.filter(x => x.date && x.date < t).sort(byTaskOrder);
   const todays = S.tasks.filter(x => x.date === t).sort((a, b) => a.done - b.done || byTaskOrder(a, b));
-  const q1 = open.filter(x => x.important && x.urgent && x.date !== t && !(x.date && x.date < t)).sort(byTaskOrder);
+  const q1 = open.filter(x => x.important && x.urgent && x.date !== t && !(x.date && x.date < t)).sort(byRank);
   const evs = S.events.filter(e => e.date >= t && e.date <= addDays(t, 7)).sort(byEvent).slice(0, 8);
   const notes = S.notes.filter(n => n.date === t);
   const left = todays.filter(x => !x.done).length + overdue.length;
@@ -665,18 +669,18 @@ function vTasks() {
   const done = list.filter(x => x.done).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = secChips(ui.taskSec, 'data-tsec');
   if (!open.length) h += listOr([], 'Відкритих справ немає. Натисни +, щоб додати.');
-  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === 'Прострочені' ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr(a.sort(byTaskOrder).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
+  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === 'Прострочені' ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr(a.sort(byDateRank).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
   if (done.length) h += `<h2><button class="chip" data-showdone>${ui.showDone ? 'Сховати' : 'Показати'} виконані · ${done.length}</button></h2>` + (ui.showDone ? listOr(done.slice(0, 100).map(x => taskRow(x)), '') : '');
   return h;
 }
 function vMatrix() {
   const open = S.tasks.filter(x => !x.done);
   return `<div class="axis"><span>↑ важливо</span><span>терміново →</span></div><div class="mx">` + QUADS.map(q => {
-    const items = open.filter(x => quadOf(x) === q).sort(byTaskOrder);
+    const items = open.filter(x => quadOf(x) === q).sort(byRank);
     return `<section class="q" data-q="${q.k}" style="--c:${q.c}"><header><div><b>${q.name}</b><small>${q.hint} · ${items.length}</small></div>
       <button class="ib" data-addq="${q.k}" aria-label="Додати в «${q.name}»">${ICON.plus}</button></header>
       ${items.map(x => taskRow(x, { noFlags: true, noSec: true, drag: true })).join('') || '<div class="empty" style="padding:8px 12px 14px;font-size:14px">Порожньо</div>'}</section>`;
-  }).join('') + `</div><p class="qhint" style="margin-top:12px">Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Або затисни справу пальцем і перетягни в інший квадрат.</p>`;
+  }).join('') + `</div><p class="qhint" style="margin-top:12px">Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Тягни справу за ручку ⠿ зліва: вгору-вниз змінюєш чергу (що робити спершу), а в інший квадрат міняєш важливість. Ця ж черга у «Справах», на «Сьогодні» і в швидкому списку.</p>`;
 }
 function vNotes() {
   const list = secFilter(S.notes, ui.noteSec).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
@@ -1797,8 +1801,9 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
   document.addEventListener('touchstart', e => {
     const row = rowOf(e.target); if (!row || e.touches.length > 1 || sheetStack.length) return;
     const t = e.touches[0];
+    if (e.target.closest('.grip')) return; // the grip drags at once (reorder engine below)
     if (row.closest('.mx')) {
-      dg = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, on: false, timer: setTimeout(() => startDrag(t.clientX, t.clientY), 320) };
+      dg = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, on: false, timer: setTimeout(() => { if (!dg) return; dg.on = true; dg.rd = true; RD.start(row, t.clientX, t.clientY); }, 320) };
       return;
     }
     sw = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, dx: 0, lock: null };
@@ -1807,7 +1812,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     const t = e.touches[0];
     if (dg) {
       if (!dg.on) { if (Math.hypot(t.clientX - dg.x, t.clientY - dg.y) > 10) { clearTimeout(dg.timer); dg = null; } return; }
-      e.preventDefault(); moveDrag(t.clientX, t.clientY); return;
+      e.preventDefault(); RD.move(t.clientX, t.clientY); return;
     }
     if (!sw) return;
     const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
@@ -1820,7 +1825,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     r.classList.toggle('swr', dx > 0); r.classList.toggle('swl', dx < 0); r.classList.toggle('arm', Math.abs(dx) > 90);
   }, { passive: false });
   document.addEventListener('touchend', async () => {
-    if (dg) { clearTimeout(dg.timer); if (dg.on) await endDrag(); dg = null; return; }
+    if (dg) { clearTimeout(dg.timer); const was = dg.on; dg = null; if (was) await RD.end(); return; }
     if (!sw) return; const s = sw; sw = null;
     const r = s.row; r.classList.remove('swiping', 'arm'); r.style.setProperty('--sx', '0px');
     if (s.lock !== 'x' || Math.abs(s.dx) < 90) { setTimeout(() => r.classList.remove('swr', 'swl'), 200); return; }
@@ -1831,7 +1836,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     if (s.dx > 0 && t.done) { setTimeout(() => r.classList.remove('swr', 'swl'), 0); await penDone(r); }
     await save('tasks', t); render(); if (t.gEvId) gPushTask(t, false);
   });
-  document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); cancelDrag(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
+  document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); if (dg.on) RD.cancel(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
   function startDrag(x, y) {
     if (!dg) return; dg.on = true;
     const r = dg.row.getBoundingClientRect(); const g = dg.row.cloneNode(true);
@@ -3423,13 +3428,13 @@ async function qkAdd(kind, text) {
 }
 const qkWord = (n, kind) => kind === 'shop' ? (n === 1 ? 'покупку' : n < 5 ? 'покупки' : 'покупок') : (n === 1 ? 'пункт' : n < 5 ? 'пункти' : 'пунктів');
 const qkNowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-const qkTasks = () => S.tasks.filter(x => x.date === todayS()).sort((a, b) => a.done - b.done || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent) || String(a.created || '').localeCompare(String(b.created || '')));
+const qkTasks = () => S.tasks.filter(x => x.date === todayS()).sort((a, b) => a.done - b.done || rankOf(a) - rankOf(b) || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent) || String(a.created || '').localeCompare(String(b.created || '')));
 const qkShop = () => { const t = todayS(); return X('shopping').list.filter(x => shopWhen(x) === 'today' && (!x.done || x.doneAt === t)).sort((a, b) => a.done - b.done); };
 const qkOver = () => S.tasks.filter(x => !x.done && x.date && x.date < todayS()).sort(byTaskOrder);
 function qkTaskRow(t) {
   const late = !t.done && t.time && t.time < qkNowHM();
   const flags = (t.important ? '<span class="flag f-i">важливо</span>' : '') + (t.urgent ? '<span class="flag f-u">терміново</span>' : '');
-  return `<div class="row qkrow${t.done ? ' done' : ''}" data-qktap="t:${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.title)}: ${t.done ? 'виконано, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}">
+  return `<div class="row qkrow${t.done ? ' done' : ''}" data-qktap="t:${esc(t.id)}"${t.done ? '' : ` data-rid="${esc(t.id)}"`} role="button" tabindex="0" aria-label="${esc(t.title)}: ${t.done ? 'виконано, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}">${t.done ? '<span class="grip off"></span>' : '<span class="grip" aria-label="Перетягни, щоб змінити чергу">⠿</span>'}
     <span class="main"><span class="t">${esc(t.title)}</span>${flags || t.date < todayS() ? `<span class="s">${t.date < todayS() ? `<span class="over">${esc(fmtDate(t.date))}</span>` : ''}${flags}</span>` : ''}</span>
     <button class="qktime${t.time ? ' set' : ''}${late ? ' late' : ''}" data-qktime="${esc(t.id)}" aria-label="${t.time ? 'До ' + t.time + ', змінити' : 'Додати час «до»'}">${t.time ? 'до ' + esc(t.time) : '+ час'}</button>
     <button class="ib qkmore" data-qkedit="${esc(t.id)}" aria-label="Редагувати справу">⋯</button></div>`;
@@ -3579,6 +3584,70 @@ function qkAfter(v) {
   qkRestore();
   if (v === 'quick' && ui.qkFocus === 'shop') { ui.qkFocus = ''; const a = $('#qk-shop-anchor'); if (a) setTimeout(() => a.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80); }
 }
+
+/* ---------- own order: drag a task by its grip (matrix: up/down and into another square; quick list: up/down) ----------
+   One global number t.rank per task, so the matrix, «Справи», «Сьогодні» and the quick list all show the same queue. */
+const RD = (() => {
+  let st = null;
+  const scopeOf = row => row.closest('.mx') || row.parentElement;
+  function start(row, x, y) {
+    if (st) cancel();
+    const r = row.getBoundingClientRect(); const g = row.cloneNode(true);
+    g.className = 'row ghost rdghost'; g.style.cssText = `position:fixed;left:0;top:0;margin:0;width:${r.width}px`; document.body.appendChild(g);
+    st = { row, id: row.dataset.rid, g, ox: x - r.left, oy: y - r.top, scope: scopeOf(row), mx: !!row.closest('.mx'), moved: false };
+    row.classList.add('rdhole'); try { buzz(15); } catch (e) {}
+    move(x, y);
+  }
+  function move(x, y) {
+    if (!st) return;
+    st.g.style.transform = `translate(${x - st.ox}px,${y - st.oy}px)`;
+    if (y < 90) window.scrollBy(0, -14); else if (y > innerHeight - 120) window.scrollBy(0, 14);
+    const el = document.elementFromPoint(x, y); if (!el) return;
+    const tr = el.closest('[data-rid]');
+    if (tr && tr !== st.row && st.scope.contains(tr)) {
+      const b = tr.getBoundingClientRect(); const after = y > b.top + b.height / 2;
+      if (after ? tr.nextElementSibling !== st.row : tr.previousElementSibling !== st.row) { tr.parentElement.insertBefore(st.row, after ? tr.nextSibling : tr); st.moved = true; }
+    } else if (st.mx) {
+      const q = el.closest('.q');
+      if (q && q !== st.row.parentElement) { const em = q.querySelector('.empty'); q.insertBefore(st.row, em || null); st.moved = true; }
+    }
+    if (st.mx) document.querySelectorAll('.q').forEach(z => z.classList.toggle('over', z === st.row.parentElement));
+  }
+  function cancel() { if (!st) return; st.g.remove(); st.row.classList.remove('rdhole'); document.querySelectorAll('.q.over').forEach(z => z.classList.remove('over')); st = null; render(); }
+  async function end() {
+    if (!st) return; const s = st; st = null; RD.last = Date.now();
+    s.g.remove(); s.row.classList.remove('rdhole'); document.querySelectorAll('.q.over').forEach(z => z.classList.remove('over'));
+    const t = S.tasks.find(x => x.id === s.id); if (!t) return render();
+    const box = s.row.parentElement; const ids = [...box.querySelectorAll(':scope > [data-rid]')].map(r => r.dataset.rid);
+    const i = ids.indexOf(t.id);
+    // tasks never moved get numbers now, in the order they are shown, after everything already ordered
+    let max = Math.max(0, ...S.tasks.filter(x => typeof x.rank === 'number').map(x => x.rank));
+    const changed = new Set();
+    for (const id of ids) { if (id === t.id) continue; const x = S.tasks.find(y => y.id === id); if (x && typeof x.rank !== 'number') { max += 1000; x.rank = max; changed.add(x); } }
+    const rk = id => { const x = S.tasks.find(y => y.id === id); return x ? x.rank : undefined; };
+    const p = i > 0 ? rk(ids[i - 1]) : undefined, n = i < ids.length - 1 ? rk(ids[i + 1]) : undefined;
+    t.rank = p != null && n != null ? (p + n) / 2 : p != null ? p + 1000 : n != null ? n - 1000 : (typeof t.rank === 'number' ? t.rank : 0);
+    changed.add(t);
+    let msg = '';
+    if (s.mx) { const q = s.row.closest('.q'); const Q = q && QUADS.find(z => z.k === +q.dataset.q);
+      if (Q && (!!t.important !== Q.i || !!t.urgent !== Q.u)) { t.important = Q.i; t.urgent = Q.u; msg = 'Тепер: ' + Q.name; } }
+    for (const x of changed) await save('tasks', x);
+    render(); if (msg) toast(msg); else if (s.moved) toast(i === 0 ? 'Першою в черзі' : 'Черга змінена');
+  }
+  // grip: drag at once, by mouse, pen or finger (touch-action:none on the grip keeps the page from scrolling)
+  document.addEventListener('pointerdown', e => {
+    const gp = e.target.closest && e.target.closest('.grip:not(.off)'); if (!gp || e.button > 0 || sheetStack.length) return;
+    const row = gp.closest('[data-rid]'); if (!row) return;
+    e.preventDefault(); try { gp.setPointerCapture(e.pointerId); } catch (er) {}
+    start(row, e.clientX, e.clientY); st.pid = e.pointerId;
+  });
+  document.addEventListener('pointermove', e => { if (st && st.pid === e.pointerId) { e.preventDefault(); move(e.clientX, e.clientY); } });
+  document.addEventListener('pointerup', e => { if (st && st.pid === e.pointerId) end(); });
+  document.addEventListener('pointercancel', e => { if (st && st.pid === e.pointerId) cancel(); });
+  // a tap on the grip, or the click that ends a drag, must not tick the task
+  document.addEventListener('click', e => { if ((e.target.closest && e.target.closest('.grip')) || Date.now() - (RD.last || 0) < 400) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  return { start, move, end, cancel, last: 0 };
+})();
 
 boot();
 }

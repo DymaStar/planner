@@ -373,6 +373,10 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .row.done .qktime{opacity:.5}
 .qkmore{flex:none;font-size:20px;color:var(--mute)}
 .qkchips{display:flex;flex-wrap:wrap;gap:8px}
+/* черга: ручка для перетягування */
+.grip{flex:none;align-self:stretch;display:grid;place-items:center;width:26px;margin:-6px 0 -6px -6px;color:var(--mute);opacity:.55;font-size:18px;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.grip.off{cursor:default;opacity:0}.grip:hover{opacity:1}
+.rdhole{opacity:.3;outline:2px dashed var(--line);outline-offset:-2px}.rdghost{opacity:.95;transform-origin:left center}
 </style>
 </head>
 <body>
