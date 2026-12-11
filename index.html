@@ -93,6 +93,26 @@ h2:first-child{margin-top:6px}
 @keyframes pgust{30%{transform:scale(1.02) skewX(1.4deg)}60%{transform:scale(1.01) skewX(-.8deg)}}
 @keyframes rainP{from{transform:translateY(0)}to{transform:translateY(340px)}}
 @keyframes snowP{from{transform:translate(0,0)}to{transform:translate(var(--x,10px),335px)}}
+.oak.schema{height:min(86vw,350px);margin-top:2px;color:var(--sch);--sch:light-dark(#5b3a1d,#d9b062)}
+.oak.schema .aura{fill:currentColor;animation:aura 9s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+.oak.schema .lp{animation:lp 6s ease-in-out infinite alternate}
+.oak.schema .fr{transform-box:fill-box;transform-origin:center;animation:fr .9s cubic-bezier(.3,1.6,.5,1) both}
+.oak.schema .flake{animation-name:snowS}
+.oak.schema .owl{animation:blink 7s infinite}
+@keyframes blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.1)}}
+@keyframes aura{to{transform:scale(1.12);opacity:.04}}
+@keyframes lp{to{opacity:.55}}
+@keyframes fr{from{transform:scale(0)}}
+@keyframes snowS{0%{transform:translate(0,0);opacity:0}15%{opacity:1}100%{transform:translate(var(--x,10px),250px);opacity:0}}
+.guide details{border-bottom:1px solid var(--line);padding:4px 0}.guide summary{font:700 21px/1.3 var(--serif);padding:10px 2px;cursor:pointer;min-height:44px}.guide p{margin:0 2px 12px;line-height:1.55}.guide a{color:var(--q2)}
+.oakpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.opk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:left}
+.opk.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold) inset}
+.opk .pv{display:grid;place-items:center;width:100%;aspect-ratio:5/4;border-radius:10px;overflow:hidden;background:var(--bg);margin-bottom:4px}
+.opk .pv img{width:100%;height:100%;object-fit:cover}.opk .pv .oak.mini{width:100%;height:100%;margin:0;color:var(--sch);--sch:light-dark(#5b3a1d,#d9b062)}
+.opk .pvtxt{font-size:44px}
+.opk b{font:700 19px/1.1 var(--serif)}.opk b i{font:italic 600 13px/1 system-ui,sans-serif;color:var(--gold);margin-left:4px}.opk small{color:var(--mute);font-size:13px;line-height:1.3}
+@media (prefers-reduced-motion:reduce){.oak.schema *{animation:none!important}}
 .oak .sw{transform-box:view-box;animation:sway var(--d,6s) ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
 .oak.gust .sw{animation:gust 1.6s ease-in-out}
 .oak .fl{animation:fall var(--t,6s) linear forwards}
