@@ -120,10 +120,12 @@ const quadOf = t => QUADS.find(q => q.i === !!t.important && q.u === !!t.urgent)
 
 /* ---------- rows ---------- */
 function taskRow(t, opts = {}) {
+  if (t.proj && !opts.plain) return projRow(t, opts);
   const over = t.date && !t.done && t.date < todayS();
   const meta = [];
   if (t.date && !opts.noDate) meta.push(`<span class="${over ? 'over' : ''}">${esc(fmtDate(t.date))}${t.time ? ' ' + esc(t.time) : ''}</span>`);
   else if (t.time) meta.push(esc(t.time));
+  if (t.parent && !opts.noProj) meta.push(projPill(t.parent));
   if (!opts.noSec && t.section) meta.push(secPill(t.section));
   if (t.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === t.goal); if (g) meta.push(`<span class="glpill">ціль: ${esc(g.title)}</span>`); }
   if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
@@ -603,7 +605,7 @@ function vToday() {
   const open = S.tasks.filter(x => !x.done);
   const overdue = open.filter(x => x.date && x.date < t).sort(byTaskOrder);
   const todays = S.tasks.filter(x => x.date === t).sort((a, b) => a.done - b.done || byTaskOrder(a, b));
-  const q1 = open.filter(x => x.important && x.urgent && x.date !== t && !(x.date && x.date < t)).sort(byRank);
+  const q1 = open.filter(x => !x.proj && x.important && x.urgent && x.date !== t && !(x.date && x.date < t)).sort(byRank);
   const evs = S.events.filter(e => e.date >= t && e.date <= addDays(t, 7)).sort(byEvent).slice(0, 8);
   const notes = S.notes.filter(n => n.date === t);
   const left = todays.filter(x => !x.done).length + overdue.length;
@@ -658,10 +660,13 @@ function secChips(cur, attr) {
 }
 const secFilter = (arr, cur) => cur === 'all' ? arr : cur === 'none' ? arr.filter(x => !x.section) : arr.filter(x => x.section === cur);
 function vTasks() {
+  if (ui.proj) return vProject();
   const t = todayS();
   const list = secFilter(S.tasks, ui.taskSec);
-  const open = list.filter(x => !x.done);
+  const projs = list.filter(x => x.proj && !x.done).sort(byProj);
+  const open = list.filter(x => !x.done && !x.proj && !(x.parent && !x.date && projById(x.parent)));
   const groups = [
+    ['Проєкти', projs],
     ['Прострочені', open.filter(x => x.date && x.date < t)],
     ['Сьогодні', open.filter(x => x.date === t)],
     ['Заплановані', open.filter(x => x.date && x.date > t)],
@@ -669,19 +674,19 @@ function vTasks() {
   ];
   const done = list.filter(x => x.done).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = secChips(ui.taskSec, 'data-tsec');
-  if (!open.length) h += listOr([], 'Відкритих справ немає. Натисни +, щоб додати.');
-  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === 'Прострочені' ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr(a.sort(byDateRank).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
+  if (!open.length && !projs.length) h += listOr([], 'Відкритих справ немає. Натисни +, щоб додати.');
+  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === 'Прострочені' ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr((n === 'Проєкти' ? a : a.sort(byDateRank)).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
   if (done.length) h += `<h2><button class="chip" data-showdone>${ui.showDone ? 'Сховати' : 'Показати'} виконані · ${done.length}</button></h2>` + (ui.showDone ? listOr(done.slice(0, 100).map(x => taskRow(x)), '') : '');
   return h;
 }
 function vMatrix() {
-  const open = S.tasks.filter(x => !x.done);
+  const open = S.tasks.filter(x => !x.done && !x.proj && !(x.parent && !x.important && !x.urgent && projById(x.parent)));
   return `<div class="axis"><span>↑ важливо</span><span>терміново →</span></div><div class="mx">` + QUADS.map(q => {
     const items = open.filter(x => quadOf(x) === q).sort(byRank);
     return `<section class="q" data-q="${q.k}" style="--c:${q.c}"><header><div><b>${q.name}</b><small>${q.hint} · ${items.length}</small></div>
       <button class="ib" data-addq="${q.k}" aria-label="Додати в «${q.name}»">${ICON.plus}</button></header>
       ${items.map(x => taskRow(x, { noFlags: true, noSec: true, drag: true })).join('') || '<div class="empty" style="padding:8px 12px 14px;font-size:14px">Порожньо</div>'}</section>`;
-  }).join('') + `</div><p class="qhint" style="margin-top:12px">Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Тягни справу за ручку ⠿ зліва: вгору-вниз змінюєш чергу (що робити спершу), а в інший квадрат міняєш важливість. Ця ж черга у «Справах», на «Сьогодні» і в швидкому списку.</p>`;
+  }).join('') + `</div><p class="qhint" style="margin-top:12px">Підсправи проєктів потрапляють сюди, лише коли позначені «важливо» чи «терміново». Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Тягни справу за ручку ⠿ зліва: вгору-вниз змінюєш чергу (що робити спершу), а в інший квадрат міняєш важливість. Ця ж черга у «Справах», на «Сьогодні» і в швидкому списку.</p>`;
 }
 function vNotes() {
   const list = secFilter(S.notes, ui.noteSec).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
@@ -710,7 +715,8 @@ function vSections() {
 function bindClose(sh) { sh.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheet); }
 function editTask(id, preset = {}) {
   const t = id ? { ...S.tasks.find(x => x.id === id) } : { id: uid(), title: '', notes: '', section: '', date: '', time: '', important: false, urgent: false, done: false, created: now(), ...preset };
-  const sh = openSheet(`${sheetHead(id ? 'Справа' : 'Нова справа')}<form class="sb" id="f">
+  const kids = id ? projKids(id) : [];
+  const sh = openSheet(`${sheetHead(t.proj ? (id ? 'Проєкт' : 'Новий проєкт') : id ? 'Справа' : 'Нова справа')}<form class="sb" id="f">
     <label class="fld"><span>Назва</span><input class="in" name="title" value="${esc(t.title)}" placeholder="Що треба зробити?" required autofocus enterkeyhint="done"></label>
     <div class="tog"><button type="button" class="tg i${t.important ? ' on' : ''}" data-flag="important">★ Важливо</button><button type="button" class="tg u${t.urgent ? ' on' : ''}" data-flag="urgent">⏱ Терміново</button></div>
     <div class="qhint" id="qh"></div>
@@ -718,28 +724,30 @@ function editTask(id, preset = {}) {
     <label class="fld"><span>Час</span><input class="in" type="time" name="time" value="${esc(t.time)}"></label></div>
     ${remSelect(t.remind)}
     <label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(t.section)}</select></label>
+    ${projFields(t, kids)}
     <label class="fld"><span>Подробиці</span><textarea class="in" name="notes" rows="3">${esc(t.notes)}</textarea></label>
     ${gConnected() ? `<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" name="toG" ${(id ? t.gOn : lsGet('gTaskPushDefault') === '1') ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Показати в Google Календарі</span><span class="s"><span>коли є дата; видно на всіх твоїх пристроях і тим, з ким ділишся календарем</span></span></span></label>` : ''}
   </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
   bindClose(sh);
   const qh = () => { const q = quadOf(t); sh.querySelector('#qh').innerHTML = `У матриці: <b style="color:${q.c}">${q.name}</b>`; };
-  qh();
+  qh(); projFieldsBind(sh, t);
   sh.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => { const k = b.dataset.flag; t[k] = !t[k]; b.classList.toggle('on', t[k]); qh(); });
   const f = sh.querySelector('#f');
   const doSave = async () => {
     const fd = new FormData(f); const title = String(fd.get('title')).trim();
     if (!title) { f.title.focus(); toast('Додай назву'); return; }
     Object.assign(t, { title, date: fd.get('date'), time: fd.get('time'), section: fd.get('section'), notes: fd.get('notes'), remind: fd.get('remind') });
+    if (!await projFieldsSave(t, fd, kids)) return;
     if (t.remind !== '' && !t.date) { toast('Для нагадування вибери дату'); return; }
     if (t.remind !== '' && 'Notification' in window && Notification.permission === 'default') askNotify();
     if (gConnected()) { t.gOn = !!fd.get('toG'); if (!id) lsSet('gTaskPushDefault', t.gOn ? '1' : '0'); if (t.gOn && !t.date) toast('У Google справа піде, коли буде дата'); }
-    await save('tasks', t); closeSheet(); render(); toast('Збережено');
+    await save('tasks', t); await projAfter(t); closeSheet(); if (t.proj && !id) { ui.proj = t.id; go('tasks'); } render(); toast('Збережено');
     if (t.gOn || t.gEvId) gPushTask(S.tasks.find(x => x.id === t.id) || t, true);
   };
   f.onsubmit = e => { e.preventDefault(); doSave(); };
   sh.querySelector('[data-save]').onclick = doSave;
   const del = sh.querySelector('[data-del]');
-  if (del) del.onclick = async () => { if (await confirmBox('Видалити справу «' + t.title + '»?', 'Видалити')) { await gTaskRemoved(t); await remove('tasks', t.id); closeSheet(); render(); } };
+  if (del) del.onclick = async () => { if (t.proj && projKids(t.id).length) { await projDelete(t); return; } if (await confirmBox('Видалити справу «' + t.title + '»?', 'Видалити')) { await gTaskRemoved(t); await remove('tasks', t.id); const pr = t.parent && projById(t.parent); if (pr) await projAfter({ parent: pr.id }); closeSheet(); render(); } };
 }
 function viewEventRO(e) {
   const when = [fmtDate(e.date), e.start ? e.start + (e.end ? '–' + e.end : '') : 'весь день', e.endDate ? 'до ' + fmtDate(e.endDate) : ''].filter(Boolean).join(' · ');
@@ -1504,7 +1512,7 @@ function moreMenu() {
 const GUIDE = [
   ['Встановити', `<p>На телефоні відкрий <b>dymastar.github.io/planner</b> у Chrome → ⋮ → <b>Додати на головний екран</b>. Або встанови APK (Android): <a href="https://github.com/DymaStar/planner/releases/latest/download/planner.apk">завантажити</a>. Працює й без інтернету.</p>`],
   ['Сьогодні', `<p>Дата, що залишилось, погода (торкнись «погода?» і дозволь місце). Під ними живий дуб: торкнись, і подує вітер. Кнопка в куті дуба відкриває <b>вигляд</b>: фото, малюнок або «дерево життя» (коло, вузол, просте). Дуб росте від виконаних справ, міняється з порою року, а кожна справа, виконана сьогодні, додає золоте зерно на крону.</p><p>Нижче: прострочені, справи на сьогодні, найважливіше, події на тиждень, нотатки, настрій і закладки.</p>`],
-  ['Справи', `<p><b>+</b> → Справа, або <b>Справа голосом</b>: скажи «завтра о 9 зателефонувати мамі». Свайп рядка вправо = виконано (перо викреслює), вліво = на завтра. Важлива/термінова справа потрапляє в <b>матрицю</b> (перемикач у «Справах»), там справи можна перетягувати між квадратами.</p><p><b>Справи з фото</b>: сфотографуй список на папері, текст розпізнається прямо на телефоні.</p>`],
+  ['Справи', `<p><b>+</b> → Справа, або <b>Справа голосом</b>: скажи «завтра о 9 зателефонувати мамі». Свайп рядка вправо = виконано (перо викреслює), вліво = на завтра. Важлива/термінова справа потрапляє в <b>матрицю</b> (перемикач у «Справах»), там справи можна перетягувати між квадратами.</p><p><b>Проєкти</b> (+ → Проєкт): справа з підсправами, наприклад «Ремонт авто» → олива, EGR. У списку проєкт займає один рядок з прогресом 3/5, стрілка розгортає підсправи. На екрані проєкту підсправи додаються списком чи голосом (пауза = нова підсправа). Підсправа з датою чи позначками видна в «Сьогодні», календарі й матриці з кольоровою міткою проєкту. Викреслиш усі, і проєкт закриється. У картці будь-якої справи можна зробити її проєктом або вкласти в проєкт.</p><p><b>Справи з фото</b>: сфотографуй список на папері, текст розпізнається прямо на телефоні.</p>`],
   ['Календар', `<p>Місяць, свайп для гортання, торкнись день, щоб побачити справи й події. Імпорт файлу .ics з Google. <b>Google Календар</b> (Меню → Google Календар → Увійти): синхронізація в обидва боки. Поки застосунок у тестовому режимі Google, увійти можуть лише додані тестові користувачі.</p>`],
   ['Книга', `<p>Стрічки-закладки: нотатки (текст і голос), мої дані й контакти, мрії, ідеї, сни, подорожі зі скретч-мапою, настрій. Закладки: звички, покупки, фінанси (фото чеків), авто, дні народження, щоденник. Зайві закладки можна сховати.</p><p><b>Обмін</b>: список чи контакт можна надіслати посиланням або файлом, друг відкриває його в «Отримати від друга».</p>`],
   ['Нагадування', `<p>Меню → Нагадування і ранковий сувій. Нагадування приходять, коли браузер може їх показати; з вимкненим екраном Android інколи затримує їх. Для важливого краще ще й системний будильник.</p>`],
@@ -1522,7 +1530,7 @@ function addMenu() {
     <button data-a="quick">${ICON.mic}Справа голосом</button>
     <button data-a="photo">${ICON.cam}Справи з фото записів</button>
     <button data-a="receipt">${ICON.cam}Фото чека</button><button data-a="expense">${ICON.coin}Витрата</button>
-    <button data-a="task">${ICON.task}Справа</button><button data-a="event">${ICON.event}Подія</button>
+    <button data-a="task">${ICON.task}Справа</button><button data-a="project">${ICON.task}Проєкт (справа з підсправами)</button><button data-a="event">${ICON.event}Подія</button>
     <button data-a="note">${ICON.note}Текстова нотатка</button><button data-a="voice">${ICON.mic}Голосова нотатка</button></div>`);
   bindClose(sh);
   sh.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { closeSheet(); newItem(b.dataset.a); });
@@ -1533,6 +1541,8 @@ function newItem(kind) {
   else if (ui.view === 'today' && kind === 'task') p.date = todayS();
   const sec = ui.view === 'sections' && ui.secOpen ? ui.secOpen : ui.view === 'tasks' && !['all', 'none'].includes(ui.taskSec) ? ui.taskSec : ui.view === 'notes' && !['all', 'none'].includes(ui.noteSec) ? ui.noteSec : '';
   if (sec) p.section = sec;
+  if (kind === 'project') { editTask(null, { ...p, proj: true, pcolor: projNextColor() }); return; }
+  if (ui.view === 'tasks' && ui.proj && projById(ui.proj)) { const pr = projById(ui.proj); p.parent = pr.id; if (pr.section) p.section = pr.section; }
   if (kind === 'qlist' || kind === 'qshop') { ui.qkFocus = kind === 'qshop' ? 'shop' : ''; go('quick'); }
   else if (kind === 'quick') quickTask(true);
   else if (kind === 'photo') photoTasks(p);
@@ -1547,7 +1557,7 @@ function newItem(kind) {
 /* ---------- events ---------- */
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else { ui.view = v; render(); } }
 function route() {
-  let h = location.hash.slice(1); if (h === 'shop') { h = 'quick'; ui.qkFocus = 'shop'; } const prev = ui.view; ui.view = TITLES[h] ? h : 'today';
+  let h = location.hash.slice(1); if (h === 'shop') { h = 'quick'; ui.qkFocus = 'shop'; } const prev = ui.view; ui.view = TITLES[h] ? h : 'today'; if (ui.view !== 'tasks') ui.proj = null;
   render(); window.scrollTo(0, 0);
   if (prev !== ui.view && booted) turn($('#view'), ORDER.indexOf(ui.view) - ORDER.indexOf(prev));
 }
@@ -1558,7 +1568,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#oak')) { gust(); return; }
   if (d.oakmode !== undefined) { oakPicker(); return; }
   if (await plugClick(d, el)) return;
-  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false); } }
+  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); await projAfter(t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false); } }
   else if (d.openTask) editTask(d.openTask);
   else if (d.openEvent) editEvent(d.openEvent);
   else if (d.openNote) editNote(d.openNote);
@@ -1719,7 +1729,7 @@ function banner(title, sub, onOpen) {
   try { buzz([30, 60, 30]); } catch (e) {}
 }
 function topThree() {
-  const t = todayS(); const open = S.tasks.filter(x => !x.done);
+  const t = todayS(); const open = S.tasks.filter(x => !x.done && !x.proj);
   const score = x => (x.important && x.urgent ? 100 : 0) + (x.date && x.date < t ? 60 : 0) + (x.date === t ? 40 : 0) + (x.important ? 25 : 0) + (x.urgent ? 15 : 0) - (x.date && x.date > t ? 50 : 0);
   return open.filter(x => !x.date || x.date <= t || (x.important && x.urgent)).sort((a, b) => score(b) - score(a) || byTaskOrder(a, b)).slice(0, 3);
 }
@@ -1835,7 +1845,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     else { postponeTask(t); toast('Перенесено на ' + fmtDate(t.date)); }
     try { buzz(12); } catch (e) {}
     if (s.dx > 0 && t.done) { setTimeout(() => r.classList.remove('swr', 'swl'), 0); await penDone(r); }
-    await save('tasks', t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false);
+    await save('tasks', t); await projAfter(t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false);
   });
   document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); if (dg.on) RD.cancel(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
   function startDrag(x, y) {
@@ -2273,7 +2283,7 @@ function afterRender(v) {
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (TAB_OF[v] || v)));
   const vEl = $('#view');
   if (v === 'book' && ui.book) $('#ttl').textContent = BK[ui.book].name;
-  if (v === 'tasks' || v === 'matrix') vEl.insertAdjacentHTML('afterbegin', `<div class="seg"><button class="${v === 'tasks' ? 'on' : ''}" data-tview="tasks">Список</button><button class="${v === 'matrix' ? 'on' : ''}" data-tview="matrix">Матриця</button><button class="segshare" data-tshare aria-label="Поділитися справами">${IC.share}</button></div>`);
+  if ((v === 'tasks' && !ui.proj) || v === 'matrix') vEl.insertAdjacentHTML('afterbegin', `<div class="seg"><button class="${v === 'tasks' ? 'on' : ''}" data-tview="tasks">Список</button><button class="${v === 'matrix' ? 'on' : ''}" data-tview="matrix">Матриця</button><button class="segshare" data-tshare aria-label="Поділитися справами">${IC.share}</button></div>`);
   if (v === 'notes') vEl.insertAdjacentHTML('afterbegin', bkStrip('notes'));
   if (v === 'bookmarks' && ui.plug) vEl.insertAdjacentHTML('afterbegin', bkStrip('p:' + ui.plug));
   if (v === 'bookmarks' && ui.plug === 'shopping' && Array.isArray(X('shopping').list) && X('shopping').list.some(x => !x.done)) vEl.insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><button class="btn" data-shopshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися списком покупок</button></div>`);
@@ -2300,7 +2310,7 @@ document.addEventListener('click', async e => {
   else if ('jtag' in d) { ui.jtag = d.jtag; render(); }
   else if (d.jdone) { const x = XD('journal').list.find(j => j.id === d.jdone); if (x) { x.done = !x.done; x.updated = now(); if (x.done) spark(el); await saveXD('journal'); render(); } }
   else if (d.jshareall) { const L = XD('journal').list.filter(x => x.kind === d.jshareall && (!ui.jtag || (x.tags || []).includes(ui.jtag))).sort((a, b) => b.date.localeCompare(a.date)); shareList({ kind: 'entries', title: BK[d.jshareall].name + (ui.jtag ? ' #' + ui.jtag : ''), items: L.map(entryItem) }); }
-  else if (d.tview) go(d.tview);
+  else if (d.tview) { ui.proj = null; go(d.tview); }
   else if ('tshare' in d) shareTasks();
   else if ('shopshare' in d) shareShopping();
 });
@@ -3923,6 +3933,150 @@ const RD = (() => {
   document.addEventListener('click', e => { if ((e.target.closest && e.target.closest('.grip')) || Date.now() - (RD.last || 0) < 400) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   return { start, move, end, cancel, last: 0 };
 })();
+
+/* ---------- projects: a task that holds subtasks (t.proj, t.pcolor; subtask t.parent) ---------- */
+const ICON_PROJ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg>';
+const projById = id => id ? S.tasks.find(x => x.id === id && x.proj) : null;
+const projKids = id => S.tasks.filter(x => x.parent === id);
+const projProg = id => { const k = projKids(id); return { n: k.length, d: k.filter(x => x.done).length }; };
+const byProj = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (b.important - a.important) || (b.urgent - a.urgent) || (a.created || '').localeCompare(b.created || '');
+const projColor = p => p && p.pcolor || 'var(--q2)';
+function projNextColor() { const used = new Set(S.tasks.filter(x => x.proj && !x.done).map(x => x.pcolor)); return SEC_COLORS.find(c => !used.has(c)) || SEC_COLORS[S.tasks.filter(x => x.proj).length % SEC_COLORS.length]; }
+const projPill = id => { const p = projById(id); return p ? `<span class="projpill" style="--pc:${esc(projColor(p))}">${ICON_PROJ}${esc(p.title)}</span>` : ''; };
+const projBar = (pg, c) => `<span class="pbar" style="--pc:${esc(c)}"><i style="width:${pg.n ? Math.round(pg.d / pg.n * 100) : 0}%"></i></span>`;
+function projRow(t, opts = {}) {
+  const pg = projProg(t.id); const c = projColor(t); const over = t.date && !t.done && t.date < todayS();
+  const meta = [`<span class="pcount">${pg.d}/${pg.n}</span>`];
+  if (t.date && !opts.noDate) meta.push(`<span class="${over ? 'over' : ''}">${esc(fmtDate(t.date))}${t.time ? ' ' + esc(t.time) : ''}</span>`);
+  if (!opts.noSec && t.section) meta.push(secPill(t.section));
+  if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
+  const next = projKids(t.id).filter(x => !x.done).sort(byTaskOrder);
+  const exp = ui.pexp && ui.pexp.has(t.id);
+  return `<div class="row prow${t.done ? ' done' : ''}" data-prow="${esc(t.id)}" style="--pc:${esc(c)}">
+    <button class="chk" data-ptoggle="${esc(t.id)}" aria-label="${t.done ? 'Відкрити проєкт знову' : 'Закрити проєкт'}"><i></i></button>
+    <div class="main" data-open-proj="${esc(t.id)}" role="button" tabindex="0"><span class="t">${ICON_PROJ}${esc(t.title)}</span>
+    <span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>${projBar(pg, c)}${!exp && next[0] && !t.done ? `<span class="pnext">далі: ${esc(next[0].title)}</span>` : ''}</div>
+    ${pg.n && !t.done ? `<button class="ib pexp${exp ? ' on' : ''}" data-pexp="${esc(t.id)}" aria-label="${exp ? 'Згорнути' : 'Розгорнути'} підсправи">${ICON.r}</button>` : ''}</div>` +
+    (exp && !t.done ? `<div class="psub" style="--pc:${esc(c)}">${next.map(x => taskRow(x, { noProj: true, noSec: true })).join('') || '<div class="empty" style="padding:8px 12px">Усі підсправи виконано</div>'}</div>` : '');
+}
+function vProject() {
+  const p = projById(ui.proj); if (!p) { ui.proj = null; return vTasks(); }
+  const kids = projKids(p.id); const open = kids.filter(x => !x.done).sort(byTaskOrder); const done = kids.filter(x => x.done).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+  const pg = { n: kids.length, d: done.length }; const c = projColor(p);
+  const meta = [p.date ? esc(fmtDate(p.date)) + (p.time ? ' ' + esc(p.time) : '') : '', p.section ? secPill(p.section) : '', p.important ? '<span class="flag f-i">важливо</span>' : '', p.urgent ? '<span class="flag f-u">терміново</span>' : ''].filter(Boolean);
+  const comma = lsGet('qkComma', '0') === '1';
+  return `<div class="chips"><button class="chip" data-pback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі справи</button><button class="chip" data-pedit="${esc(p.id)}">Змінити</button><button class="chip" data-pshare="${esc(p.id)}">${IC.share.replace('<svg', '<svg width="16" height="16"')}Поділитися</button></div>
+    <div class="phead${p.done ? ' done' : ''}" style="--pc:${esc(c)}"><button class="chk" data-ptoggle="${esc(p.id)}" aria-label="${p.done ? 'Відкрити проєкт знову' : 'Закрити проєкт'}"><i></i></button>
+      <div class="main" data-pedit="${esc(p.id)}" role="button" tabindex="0"><b>${esc(p.title)}</b>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}
+      <span class="pline">${projBar(pg, c)}<span class="pcount">${pg.n ? `${pg.d} з ${pg.n}` : 'ще без підсправ'}</span></span>${p.notes ? `<span class="pv">${esc(p.notes)}</span>` : ''}</div></div>
+    <div class="padd"><textarea class="in" id="pq" rows="2" placeholder="Додай підсправи: кожна з нового рядка, або через ; чи слова «далі», «потім»"></textarea>
+      <div class="padd-b"><button class="recbtn" id="pqmic" aria-label="Диктувати підсправи">${ICON.mic}</button><button class="btn pri" data-padd="${esc(p.id)}" style="flex:1">Додати</button></div>
+      <div id="pqst" class="qhint" style="margin-top:6px">${SR_OK() ? 'Мікрофон: диктуй, пауза = нова підсправа' : 'Пиши або диктуй з клавіатури'}</div>
+      <label class="pcomma"><input type="checkbox" id="pqcomma" ${comma ? 'checked' : ''}> кома теж розділяє</label><div id="pqpv"></div></div>
+    <h2>Зробити · ${open.length}</h2>${listOr(open.map(x => taskRow(x, { noProj: true, noSec: true })), kids.length ? 'Усе зроблено. Проєкт закрито.' : 'Підсправ поки немає. Додай їх списком вище або кнопкою +.')}
+    ${done.length ? `<h2>Виконано · ${done.length}</h2>${listOr(done.map(x => taskRow(x, { noProj: true, noSec: true })), '')}` : ''}
+    <p class="qhint">Кожна підсправа сама собі справа: дай їй дату, «важливо» чи «терміново», і вона з'явиться в «Сьогодні», календарі та матриці з міткою проєкту. Коли викреслиш усі, проєкт закриється сам.</p>`;
+}
+const SR_OK = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+function projSplit(text, comma) {
+  const sep = new RegExp(`\\n|;${comma ? '|,' : ''}|\\s+(?:далі|потім|наступна|наступне|наступний)\\s+`, 'i');
+  return String(text || '').split(sep).map(x => x.replace(/^[\s\-–—•*·\d.)]+/, '').replace(/[\s.]+$/, '').trim()).filter(x => x.length > 1).map(x => x[0].toUpperCase() + x.slice(1)).slice(0, 60);
+}
+function projPreview() {
+  const ta = $('#pq'), pv = $('#pqpv'); if (!ta || !pv) return;
+  const L = projSplit(ta.value, $('#pqcomma')?.checked);
+  pv.innerHTML = L.length > 1 ? `<div class="qhint" style="margin-top:6px">Буде ${L.length}: ${L.map(x => '«' + esc(x) + '»').join(', ')}</div>` : '';
+}
+async function projAddMany(pid) {
+  const p = projById(pid); const ta = $('#pq'); if (!p || !ta) return;
+  await inkQueue; const L = projSplit(ta.value, $('#pqcomma')?.checked);
+  if (!L.length) { ta.focus(); toast('Напиши хоча б одну підсправу'); return; }
+  for (const title of L) await save('tasks', { id: uid(), title: title.slice(0, 300), notes: '', section: p.section || '', date: '', time: '', important: false, urgent: false, done: false, created: now(), parent: p.id });
+  if (p.done) { p.done = false; await save('tasks', p); }
+  PQ.stop(); render(); toast(L.length === 1 ? 'Додано підсправу' : `Додано підсправ: ${L.length}`);
+}
+const PQ = { rec: null, stop() { try { PQ.rec && PQ.rec.stop(); } catch (e) {} PQ.rec = null; } };
+function projDictate(btn) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const ta = $('#pq'), st = $('#pqst');
+  if (!SR) { ta.focus(); return; }
+  if (PQ.rec) { PQ.stop(); return; }
+  const r = new SR(); PQ.rec = r; r.lang = 'uk-UA'; r.interimResults = true; r.continuous = true;
+  r.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) { const tx = x[0].transcript.trim(); if (tx) { if (ta.value.trim() && !/\n$/.test(ta.value)) ta.value += '\n'; inkType(ta, tx).then(projPreview); } } else interim += x[0].transcript; } st.textContent = interim ? '…' + interim : 'Слухаю… пауза = нова підсправа'; };
+  r.onerror = e => { st.textContent = e.error === 'not-allowed' ? 'Немає доступу до мікрофона' : 'Не почув, натисни ще раз'; };
+  r.onend = () => { btn.classList.remove('live'); if (PQ.rec === r) PQ.rec = null; if (/Слухаю|…/.test(st.textContent)) st.textContent = 'Натисни мікрофон, щоб продовжити, або «Додати»'; };
+  try { r.start(); btn.classList.add('live'); st.textContent = 'Слухаю… пауза = нова підсправа'; } catch (e) { PQ.rec = null; }
+}
+// after a task changed: a project closes itself when every subtask is done, and reopens when one is reopened
+async function projAfter(t) {
+  const p = t && projById(t.parent); if (!p) return;
+  const pg = projProg(p.id);
+  if (pg.n && pg.d === pg.n && !p.done) { p.done = true; await save('tasks', p); toast(`Проєкт «${p.title}» виконано`); }
+  else if (pg.d < pg.n && p.done) { p.done = false; await save('tasks', p); }
+}
+async function projToggle(id, el) {
+  const p = projById(id); if (!p) return;
+  const open = projKids(id).filter(x => !x.done);
+  if (!p.done && open.length && !await confirmBox(`Закрити проєкт і позначити виконаними ще ${open.length} ${open.length === 1 ? 'підсправу' : open.length < 5 ? 'підсправи' : 'підсправ'}?`, 'Закрити', false)) return;
+  p.done = !p.done;
+  if (p.done) { spark(el); await penDone(el.closest('.row,.phead')); for (const k of open) { k.done = true; await save('tasks', k); if (k.gEvId) gPushTask(k, false); } }
+  await save('tasks', p); render(); if (p.gEvId) gPushTask(p, false);
+}
+function projFields(t, kids) {
+  const projs = S.tasks.filter(x => x.proj && x.id !== t.id && (!x.done || x.id === t.parent)).sort(byProj);
+  return `<input type="hidden" name="pkind" value="${t.proj ? 'proj' : 'task'}"><input type="hidden" name="pcolor" value="${esc(t.pcolor || projNextColor())}">
+    <div class="seg pkind"><button type="button" data-pk="task" class="${t.proj ? '' : 'on'}">Звичайна справа</button><button type="button" data-pk="proj" class="${t.proj ? 'on' : ''}">${ICON_PROJ.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px;margin-right:4px"')}Проєкт з підсправами</button></div>
+    <div class="pk-proj"><div class="pcols">${SEC_COLORS.map(c => `<button type="button" class="pcol" data-pc="${c}" style="background:${c}" aria-label="Колір мітки"></button>`).join('')}</div>
+      <div class="qhint">${kids.length ? `Підсправ: ${kids.length}. Якщо зробити звичайною справою, вони стануть окремими справами.` : 'Підсправи додаси списком на екрані проєкту.'}</div></div>
+    <label class="fld pk-task"><span>Входить у проєкт</span><select class="in" name="parent"><option value="">Ні, окрема справа</option>${projs.map(x => `<option value="${esc(x.id)}"${x.id === t.parent ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>`;
+}
+function projFieldsBind(sh, t) {
+  const kind = sh.querySelector('[name=pkind]'), col = sh.querySelector('[name=pcolor]');
+  const upd = () => { const pr = kind.value === 'proj'; sh.querySelector('.pk-proj').style.display = pr ? '' : 'none'; sh.querySelector('.pk-task').style.display = pr ? 'none' : ''; const qh = sh.querySelector('#qh'); if (qh) qh.style.display = pr ? 'none' : ''; sh.querySelectorAll('[data-pk]').forEach(b => b.classList.toggle('on', b.dataset.pk === kind.value)); sh.querySelectorAll('[data-pc]').forEach(b => b.classList.toggle('on', b.dataset.pc === col.value)); const h = sh.querySelector('.sh b'); if (h && !t.title) h.textContent = pr ? 'Новий проєкт' : 'Нова справа'; };
+  sh.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { kind.value = b.dataset.pk; upd(); });
+  sh.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { col.value = b.dataset.pc; upd(); });
+  upd();
+}
+async function projFieldsSave(t, fd, kids) {
+  if (fd.get('pkind') === 'proj') { t.proj = true; t.pcolor = fd.get('pcolor') || projNextColor(); delete t.parent; return true; }
+  if (t.proj && kids.length) {
+    if (!await confirmBox(`Зробити «${t.title}» звичайною справою? ${kids.length} ${kids.length === 1 ? 'підсправа стане окремою справою' : 'підсправ стануть окремими справами'}.`, 'Так', false)) return false;
+    for (const k of kids) { delete k.parent; await save('tasks', k); }
+  }
+  delete t.proj; delete t.pcolor;
+  const par = String(fd.get('parent') || ''); if (par && par !== t.id) t.parent = par; else delete t.parent;
+  return true;
+}
+function projDelete(p) {
+  const kids = projKids(p.id);
+  const sh = openSheet(`${sheetHead('Видалити проєкт')}<div class="sb"><p style="margin:0">У проєкті «${esc(p.title)}» ${kids.length} ${kids.length === 1 ? 'підсправа' : kids.length < 5 ? 'підсправи' : 'підсправ'}. Що з ними зробити?</p></div>
+    <div class="menu"><button data-pd="keep">${ICON.task}Залишити як окремі справи</button><button data-pd="all" style="color:var(--acc)">${ICON.x}Видалити разом з підсправами</button></div>`);
+  bindClose(sh);
+  sh.querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => {
+    for (const k of kids) { if (b.dataset.pd === 'all') { await gTaskRemoved(k); await remove('tasks', k.id); } else { delete k.parent; await save('tasks', k); } }
+    await gTaskRemoved(p); await remove('tasks', p.id); if (ui.proj === p.id) ui.proj = null;
+    while (sheetStack.length) closeSheet(); render(); toast('Проєкт видалено');
+  });
+}
+function projShare(id) {
+  const p = projById(id); if (!p) return;
+  const L = projKids(id).sort((a, b) => a.done - b.done || byTaskOrder(a, b));
+  shareList({ kind: 'tasks', title: p.title, items: L.map(taskItem) });
+}
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button,[role=button]'); if (!el) return; const d = el.dataset;
+  if (d.ptoggle) { e.stopPropagation(); await projToggle(d.ptoggle, el); }
+  else if (d.openProj) { ui.proj = d.openProj; if (ui.view !== 'tasks') go('tasks'); else { render(); window.scrollTo(0, 0); } }
+  else if (d.pexp) { ui.pexp = ui.pexp || new Set(); ui.pexp.has(d.pexp) ? ui.pexp.delete(d.pexp) : ui.pexp.add(d.pexp); render(); }
+  else if ('pback' in d) { PQ.stop(); ui.proj = null; render(); window.scrollTo(0, 0); }
+  else if (d.pedit) editTask(d.pedit);
+  else if (d.pshare) projShare(d.pshare);
+  else if (d.padd) projAddMany(d.padd);
+  else if (el.id === 'pqmic') projDictate(el);
+});
+document.addEventListener('input', e => { if (e.target.id === 'pq') projPreview(); });
+document.addEventListener('change', e => { if (e.target.id === 'pqcomma') { lsSet('qkComma', e.target.checked ? '1' : '0'); projPreview(); } });
+document.addEventListener('keydown', e => { if (e.target.id === 'pq' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); projAddMany(ui.proj); } });
+
 
 boot();
 }
