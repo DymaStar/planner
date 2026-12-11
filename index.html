@@ -354,6 +354,20 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .wis-c button,.wis-more{border:0;background:none;color:var(--mute);border-radius:99px;padding:6px 10px;min-height:34px;font-size:14px}
 .wis-c button.on{background:var(--leather);color:#f3d68a}
 .wis-more{margin-left:auto;color:var(--acc);font:italic 600 16px/1 var(--serif)}
+/* projects (task with subtasks) */
+.projpill{display:inline-flex;align-items:center;gap:4px;color:var(--pc);font-weight:600}.projpill svg{width:14px;height:14px;flex:none}
+.prow{border-left:4px solid var(--pc);align-items:flex-start}.prow .chk{margin-top:-2px}.prow .t{display:flex;align-items:center;gap:6px;font-weight:600}.prow .t svg{width:18px;height:18px;color:var(--pc);flex:none}
+.pbar{display:block;height:5px;border-radius:9px;background:color-mix(in srgb,var(--pc) 16%,transparent);margin-top:6px;overflow:hidden;max-width:260px}.pbar i{display:block;height:100%;background:var(--pc);border-radius:9px;transition:width .4s}
+.pcount{font-weight:700;color:var(--pc)}.pnext{display:block;font-size:13px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pexp{flex:none;align-self:center;transition:transform .2s}.pexp.on{transform:rotate(90deg)}
+.psub{border-left:4px solid color-mix(in srgb,var(--pc) 40%,transparent);margin-left:14px}.psub .row{min-height:48px}
+.phead{display:flex;gap:10px;align-items:flex-start;padding:14px 12px;border:1px solid var(--line);border-left:6px solid var(--pc);border-radius:14px;background:var(--card);margin:6px 0 12px}
+.phead b{font-size:20px;display:block}.phead .s{font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}.phead .pline{display:flex;align-items:center;gap:10px;margin-top:8px}.phead .pbar{flex:1;margin:0;height:7px;max-width:none}.phead .pv{display:block;margin-top:8px;font-size:14px;white-space:pre-wrap}
+.phead.done b{text-decoration:line-through;color:var(--mute)}
+.padd{border:1px dashed var(--line);border-radius:14px;padding:10px;margin-bottom:6px}.padd textarea{width:100%;resize:vertical;min-height:56px}
+.padd-b{display:flex;align-items:center;gap:10px;margin-top:8px}.padd .recbtn{width:48px;height:48px;flex:none}.padd .recbtn svg{width:22px;height:22px}
+.pcomma{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-top:6px}.pcomma input{width:18px;height:18px}
+.pkind{margin:4px 0 8px}.pcols{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}.pcol{width:32px;height:32px;border-radius:50%;border:3px solid transparent;box-shadow:inset 0 0 0 2px var(--card)}.pcol.on{border-color:var(--ink)}
 </style>
 </head>
 <body>
