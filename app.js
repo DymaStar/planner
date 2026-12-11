@@ -127,7 +127,7 @@ function taskRow(t, opts = {}) {
   if (!opts.noSec && t.section) meta.push(secPill(t.section));
   if (t.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === t.goal); if (g) meta.push(`<span class="glpill">ціль: ${esc(g.title)}</span>`); }
   if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
-  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ' draggable="true"' : ''}>
+  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ` data-rid="${esc(t.id)}"` : ''}>${opts.drag ? '<span class="grip" aria-label="Перетягни, щоб змінити чергу" title="Перетягни вгору-вниз або в інший квадрат">⠿</span>' : ''}
     <button class="chk" data-toggle="${esc(t.id)}" aria-label="${t.done ? 'Повернути' : 'Виконано'}"><i></i></button>
     <div class="main" data-open-task="${esc(t.id)}" role="button" tabindex="0"><span class="t">${esc(t.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</div></div>`;
 }
@@ -154,6 +154,10 @@ function noteRow(n) {
 }
 const listOr = (items, empty) => `<div class="list">${items.length ? items.join('') : `<div class="empty">${esc(empty)}</div>`}</div>`;
 const byTaskOrder = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent);
+const rankOf = t => typeof t.rank === 'number' ? t.rank : 1e15;
+// own order (drag by the grip in the matrix or quick list) wins; tasks never moved keep date/time order after them
+const byRank = (a, b) => rankOf(a) - rankOf(b) || byTaskOrder(a, b);
+const byDateRank = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || byRank(a, b);
 const byEvent = (a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || '');
 
 /* ---------- living oak ---------- */
@@ -494,11 +498,11 @@ function todayPlugins() {
   }
   if (on.includes('habits') && X('habits').list.length) {
     const t = todayS();
-    h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}"><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
+    h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
   }
   if (on.includes('shopping')) {
     const L = X('shopping').list.filter(x => !x.done && (x.when || 'today') === 'today');
-    if (L.length) h += `<h2>Купити сьогодні</h2>${listOr(L.map(shopRow), '')}`;
+    // shown in the quick list block above (quickToday)
   }
   if (on.includes('diary')) {
     const dd = X('diary').days; const t = todayS();
@@ -525,7 +529,7 @@ function vBookmarks() {
   if (p.k === 'habits') {
     const t = todayS(); const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
     return back + form(`<input class="in" name="name" placeholder="Нова звичка: зарядка, вода, читання…" required>`) + `<h2>Мої звички</h2>` +
-      listOr(X('habits').list.map(x => `<div class="row"><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)} · всього: ${x.days.length}</span></span>
+      listOr(X('habits').list.map(x => `<div class="row" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)} · всього: ${x.days.length}</span></span>
       <span style="display:flex;gap:4px;margin-top:6px">${days.map(d => `<button class="hd${x.days.includes(d) ? ' on' : ''}" data-habit="${esc(x.id)}" data-hday="${d}" aria-label="${esc(fmtDate(d))}">${WD[(parseD(d).getDay() + 6) % 7]}</button>`).join('')}</span></span>
       <button class="ib" data-xdel="habits:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай першу звичку.');
   }
@@ -582,13 +586,13 @@ function turn(el, dir) {
   el.classList.remove('turnF', 'turnB'); void el.offsetWidth; el.classList.add(dir > 0 ? 'turnF' : 'turnB');
   el.addEventListener('animationend', () => el.classList.remove('turnF', 'turnB'), { once: true });
 }
-const TITLES = { today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи', bookmarks: 'Закладки' };
+const TITLES = { quick: 'На сьогодні', today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи', bookmarks: 'Закладки' };
 function render() {
   const v = ui.view;
   $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || 'Розділ') : v === 'bookmarks' && ui.plug ? PLUGINS.find(p => p.k === ui.plug).name : TITLES[v];
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks, book: vBook })[v]();
-  const vEl = $('#view');
+  const html = ({ quick: vQuick, today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks, book: vBook })[v]();
+  const vEl = $('#view'); qkKeep();
   vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
   if (v === 'today') { startOak(); fetchWeather(false); }
   afterRender(v);
@@ -599,7 +603,7 @@ function vToday() {
   const open = S.tasks.filter(x => !x.done);
   const overdue = open.filter(x => x.date && x.date < t).sort(byTaskOrder);
   const todays = S.tasks.filter(x => x.date === t).sort((a, b) => a.done - b.done || byTaskOrder(a, b));
-  const q1 = open.filter(x => x.important && x.urgent && x.date !== t && !(x.date && x.date < t)).sort(byTaskOrder);
+  const q1 = open.filter(x => x.important && x.urgent && x.date !== t && !(x.date && x.date < t)).sort(byRank);
   const evs = S.events.filter(e => e.date >= t && e.date <= addDays(t, 7)).sort(byEvent).slice(0, 8);
   const notes = S.notes.filter(n => n.date === t);
   const left = todays.filter(x => !x.done).length + overdue.length;
@@ -608,9 +612,9 @@ function vToday() {
     <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
     <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
     ${oakSvg()}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${(OAK_MODES.find(x => x[0] === oakMode()) || [])[1]} ▾</button></div>
+    ${quickToday()}
     ${typeof wisdomToday === 'function' ? wisdomToday() : ''}
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
-    <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
     <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
     ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
@@ -666,18 +670,18 @@ function vTasks() {
   const done = list.filter(x => x.done).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = secChips(ui.taskSec, 'data-tsec');
   if (!open.length) h += listOr([], 'Відкритих справ немає. Натисни +, щоб додати.');
-  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === 'Прострочені' ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr(a.sort(byTaskOrder).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
+  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === 'Прострочені' ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr(a.sort(byDateRank).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
   if (done.length) h += `<h2><button class="chip" data-showdone>${ui.showDone ? 'Сховати' : 'Показати'} виконані · ${done.length}</button></h2>` + (ui.showDone ? listOr(done.slice(0, 100).map(x => taskRow(x)), '') : '');
   return h;
 }
 function vMatrix() {
   const open = S.tasks.filter(x => !x.done);
   return `<div class="axis"><span>↑ важливо</span><span>терміново →</span></div><div class="mx">` + QUADS.map(q => {
-    const items = open.filter(x => quadOf(x) === q).sort(byTaskOrder);
+    const items = open.filter(x => quadOf(x) === q).sort(byRank);
     return `<section class="q" data-q="${q.k}" style="--c:${q.c}"><header><div><b>${q.name}</b><small>${q.hint} · ${items.length}</small></div>
       <button class="ib" data-addq="${q.k}" aria-label="Додати в «${q.name}»">${ICON.plus}</button></header>
       ${items.map(x => taskRow(x, { noFlags: true, noSec: true, drag: true })).join('') || '<div class="empty" style="padding:8px 12px 14px;font-size:14px">Порожньо</div>'}</section>`;
-  }).join('') + `</div><p class="qhint" style="margin-top:12px">Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Або затисни справу пальцем і перетягни в інший квадрат.</p>`;
+  }).join('') + `</div><p class="qhint" style="margin-top:12px">Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Тягни справу за ручку ⠿ зліва: вгору-вниз змінюєш чергу (що робити спершу), а в інший квадрат міняєш важливість. Ця ж черга у «Справах», на «Сьогодні» і в швидкому списку.</p>`;
 }
 function vNotes() {
   const list = secFilter(S.notes, ui.noteSec).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
@@ -1514,6 +1518,7 @@ function guideSheet() {
 }
 function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
+    <button data-a="qlist">${ICON.task}Список на сьогодні</button><button data-a="qshop">${ICON.coin}Покупки на сьогодні</button>
     <button data-a="quick">${ICON.mic}Справа голосом</button>
     <button data-a="photo">${ICON.cam}Справи з фото записів</button>
     <button data-a="receipt">${ICON.cam}Фото чека</button><button data-a="expense">${ICON.coin}Витрата</button>
@@ -1528,7 +1533,8 @@ function newItem(kind) {
   else if (ui.view === 'today' && kind === 'task') p.date = todayS();
   const sec = ui.view === 'sections' && ui.secOpen ? ui.secOpen : ui.view === 'tasks' && !['all', 'none'].includes(ui.taskSec) ? ui.taskSec : ui.view === 'notes' && !['all', 'none'].includes(ui.noteSec) ? ui.noteSec : '';
   if (sec) p.section = sec;
-  if (kind === 'quick') quickTask(true);
+  if (kind === 'qlist' || kind === 'qshop') { ui.qkFocus = kind === 'qshop' ? 'shop' : ''; go('quick'); }
+  else if (kind === 'quick') quickTask(true);
   else if (kind === 'photo') photoTasks(p);
   else if (kind === 'receipt') receiptPick();
   else if (kind === 'expense') editExpense(null, {});
@@ -1541,7 +1547,7 @@ function newItem(kind) {
 /* ---------- events ---------- */
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else { ui.view = v; render(); } }
 function route() {
-  const h = location.hash.slice(1); const prev = ui.view; ui.view = TITLES[h] ? h : 'today';
+  let h = location.hash.slice(1); if (h === 'shop') { h = 'quick'; ui.qkFocus = 'shop'; } const prev = ui.view; ui.view = TITLES[h] ? h : 'today';
   render(); window.scrollTo(0, 0);
   if (prev !== ui.view && booted) turn($('#view'), ORDER.indexOf(ui.view) - ORDER.indexOf(prev));
 }
@@ -1796,8 +1802,9 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
   document.addEventListener('touchstart', e => {
     const row = rowOf(e.target); if (!row || e.touches.length > 1 || sheetStack.length) return;
     const t = e.touches[0];
+    if (e.target.closest('.grip')) return; // the grip drags at once (reorder engine below)
     if (row.closest('.mx')) {
-      dg = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, on: false, timer: setTimeout(() => startDrag(t.clientX, t.clientY), 320) };
+      dg = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, on: false, timer: setTimeout(() => { if (!dg) return; dg.on = true; dg.rd = true; RD.start(row, t.clientX, t.clientY); }, 320) };
       return;
     }
     sw = { row, id: row.dataset.task, x: t.clientX, y: t.clientY, dx: 0, lock: null };
@@ -1806,7 +1813,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     const t = e.touches[0];
     if (dg) {
       if (!dg.on) { if (Math.hypot(t.clientX - dg.x, t.clientY - dg.y) > 10) { clearTimeout(dg.timer); dg = null; } return; }
-      e.preventDefault(); moveDrag(t.clientX, t.clientY); return;
+      e.preventDefault(); RD.move(t.clientX, t.clientY); return;
     }
     if (!sw) return;
     const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
@@ -1819,7 +1826,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     r.classList.toggle('swr', dx > 0); r.classList.toggle('swl', dx < 0); r.classList.toggle('arm', Math.abs(dx) > 90);
   }, { passive: false });
   document.addEventListener('touchend', async () => {
-    if (dg) { clearTimeout(dg.timer); if (dg.on) await endDrag(); dg = null; return; }
+    if (dg) { clearTimeout(dg.timer); const was = dg.on; dg = null; if (was) await RD.end(); return; }
     if (!sw) return; const s = sw; sw = null;
     const r = s.row; r.classList.remove('swiping', 'arm'); r.style.setProperty('--sx', '0px');
     if (s.lock !== 'x' || Math.abs(s.dx) < 90) { setTimeout(() => r.classList.remove('swr', 'swl'), 200); return; }
@@ -1830,7 +1837,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     if (s.dx > 0 && t.done) { setTimeout(() => r.classList.remove('swr', 'swl'), 0); await penDone(r); }
     await save('tasks', t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false);
   });
-  document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); cancelDrag(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
+  document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); if (dg.on) RD.cancel(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
   function startDrag(x, y) {
     if (!dg) return; dg.on = true;
     const r = dg.row.getBoundingClientRect(); const g = dg.row.cloneNode(true);
@@ -2261,7 +2268,7 @@ window.addEventListener('hashchange', () => { const m = location.hash.match(/^#s
 (function waitBoot() { if (!booted) { setTimeout(waitBoot, 200); return; } if (pendingShare) { const c = pendingShare; pendingShare = ''; setTimeout(() => receiveCode(c), 400); } })();
 
 /* ---------- wave 1: wiring ---------- */
-const TAB_OF = { matrix: 'tasks', notes: 'book', sections: 'book', bookmarks: 'book' };
+const TAB_OF = { quick: 'today', matrix: 'tasks', notes: 'book', sections: 'book', bookmarks: 'book' };
 function afterRender(v) {
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (TAB_OF[v] || v)));
   const vEl = $('#view');
@@ -2273,6 +2280,7 @@ function afterRender(v) {
   const st = vEl.querySelector('.bkstrip .on'); if (st) st.scrollIntoView({ block: 'nearest', inline: 'center' });
   inkAfter();
   wave2After(v);
+  qkAfter(v);
 }
 document.addEventListener('click', async e => {
   const el = e.target.closest('button,[role=button]'); if (!el) return;
@@ -2595,7 +2603,7 @@ function photoSettings() {
 ICON.coin = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>';
 ICON.move = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>';
 const shopWhen = x => x.when === 'later' ? 'later' : 'today';
-const shopRow = x => `<div class="row${x.done ? ' done' : ''}"><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
+const shopRow = x => `<div class="row${x.done ? ' done' : ''}" data-rx="shopping:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
 function shopView() {
   const tab = ui.shopTab || 'today';
   const L = X('shopping').list;
@@ -3644,6 +3652,277 @@ document.addEventListener('click', async e => {
   else if (d.glstep && g) { const [m, s] = d.glstep.split(':'); toggleStep(g, m, s, el); }
 });
 { const prevFab = $('#fab').onclick; $('#fab').onclick = () => { if (ui.view === 'book' && ui.book === 'goals') { const g = ui.goal && goalById(ui.goal); return g ? msSheet(g, null) : newGoalSheet(); } prevFab(); }; }
+/* ---------- Швидкий список на сьогодні: справи + покупки ----------
+   Справи «на сьогодні» це звичайні справи з датою сьогодні (ті самі, що у «Справах» і матриці, без копій);
+   «до якої години» = поле time справи. Покупки = закладка «Покупки», when 'today'.
+   Додавання: кілька пунктів за раз, поділ за новим рядком, «;», словами-роздільниками і паузою в диктуванні. */
+const QK_SEPS_DEF = 'далі, наступне, наступний, потім, новий пункт';
+const qkSeps = () => lsGet('qkSeps', QK_SEPS_DEF).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const qkPause = () => lsGet('qkPause', '1') === '1';
+const qkComma = () => lsGet('qkComma', '0') === '1';
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function qkSplit(text, kind) {
+  let parts = String(text || '').replace(/\r/g, '').split(/\n|;|•/);
+  const seps = qkSeps();
+  if (seps.length) { const re = new RegExp('(?<![\\p{L}\\p{N}ʼ\'])(?:' + seps.map(reEsc).join('|') + ')(?![\\p{L}\\p{N}ʼ\'])', 'giu'); parts = parts.flatMap(p => p.split(re)); }
+  if (kind === 'shop' || qkComma()) parts = parts.flatMap(p => p.split(','));
+  return parts.map(p => p.replace(/^[\s,.:\-–—*]+|[\s,.:\-–—]+$/g, '').replace(/^\d+[.)]\s+/, '').trim()).filter(Boolean)
+    .map(p => p[0].toUpperCase() + p.slice(1));
+}
+function qkParseTask(s) {
+  let time = ''; let m;
+  // «до 15», «до 15:30», «до 15 години», «до 3 дня»
+  if (m = s.match(/(?:^|\s)до\s(\d{1,2})(?:[:.\s](\d{2}))?(?:\s?(?:год\S*))?(?:\s(ранку|вечора|дня|ночі))?(?=[\s,.!?]|$)/i)) {
+    let h = +m[1]; const mm = m[2] || '00'; if (/вечора|дня/i.test(m[3] || '') && h < 12) h += 12;
+    if (h < 24 && +mm < 60) { time = pad(h) + ':' + mm; s = s.replace(m[0], ' '); }
+  }
+  const r = parseQuick(s); if (!r.time && time) r.time = time;
+  if (!r.date) r.date = todayS();
+  if (!r.title) r.title = s.trim();
+  return r;
+}
+async function qkAdd(kind, text) {
+  const items = qkSplit(text, kind); if (!items.length) return 0;
+  if (kind === 'shop') { items.forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: 'today', created: now() })); await saveX('shopping'); }
+  else {
+    let later = 0;
+    for (const it of items) { const r = qkParseTask(it); if (r.date !== todayS()) later++;
+      await save('tasks', { id: uid(), title: r.title, notes: '', section: r.section || '', date: r.date, time: r.time, important: r.important, urgent: r.urgent, done: false, created: now(), quick: true }); }
+    if (later) setTimeout(() => toast(later === 1 ? '1 справа пішла на інший день' : later + ' справ пішли на інші дні'), 2700);
+  }
+  return items.length;
+}
+const qkWord = (n, kind) => kind === 'shop' ? (n === 1 ? 'покупку' : n < 5 ? 'покупки' : 'покупок') : (n === 1 ? 'пункт' : n < 5 ? 'пункти' : 'пунктів');
+const qkNowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const qkTasks = () => S.tasks.filter(x => x.date === todayS()).sort((a, b) => a.done - b.done || rankOf(a) - rankOf(b) || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent) || String(a.created || '').localeCompare(String(b.created || '')));
+const qkShop = () => { const t = todayS(); return X('shopping').list.filter(x => shopWhen(x) === 'today' && (!x.done || x.doneAt === t)).sort((a, b) => a.done - b.done); };
+const qkOver = () => S.tasks.filter(x => !x.done && x.date && x.date < todayS()).sort(byTaskOrder);
+function qkTaskRow(t) {
+  const late = !t.done && t.time && t.time < qkNowHM();
+  const flags = (t.important ? '<span class="flag f-i">важливо</span>' : '') + (t.urgent ? '<span class="flag f-u">терміново</span>' : '');
+  return `<div class="row qkrow${t.done ? ' done' : ''}" data-qktap="t:${esc(t.id)}"${t.done ? '' : ` data-rid="${esc(t.id)}"`} role="button" tabindex="0" aria-label="${esc(t.title)}: ${t.done ? 'виконано, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}">${t.done ? '<span class="grip off"></span>' : '<span class="grip" aria-label="Перетягни, щоб змінити чергу">⠿</span>'}
+    <span class="main"><span class="t">${esc(t.title)}</span>${flags || t.date < todayS() ? `<span class="s">${t.date < todayS() ? `<span class="over">${esc(fmtDate(t.date))}</span>` : ''}${flags}</span>` : ''}</span>
+    <button class="qktime${t.time ? ' set' : ''}${late ? ' late' : ''}" data-qktime="${esc(t.id)}" aria-label="${t.time ? 'До ' + t.time + ', змінити' : 'Додати час «до»'}">${t.time ? 'до ' + esc(t.time) : '+ час'}</button>
+    <button class="ib qkmore" data-qkedit="${esc(t.id)}" aria-label="Редагувати справу">⋯</button></div>`;
+}
+const qkShopRow = x => `<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" data-rx="shopping:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? 'куплено, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span>
+    <span class="main"><span class="t">${esc(x.name)}</span></span><button class="ib qkmore" data-qkshopedit="${esc(x.id)}" aria-label="Змінити покупку">⋯</button></div>`;
+const qkBar = (kind, ph) => `<div class="qkadd" data-qkbar="${kind}"><textarea class="in" id="qk-${kind}" rows="1" placeholder="${esc(ph)}" enterkeyhint="enter"></textarea>
+    <button class="ib qkmic" data-qkmic="${kind}" aria-label="Надиктувати">${ICON.mic}</button><button class="btn pri qkgo" data-qkadd="${kind}">Додати</button>
+    <div class="qkpv" id="qkpv-${kind}"></div></div>`;
+function qkSection(kind, full) {
+  if (kind === 'task') {
+    const L = qkTasks(), left = L.filter(x => !x.done).length;
+    const ov = full ? qkOver() : [];
+    return `<section class="qksec"><h2>${full ? 'Справи на сьогодні' : '<button class="qklink" data-qkopen="task">Справи на сьогодні ›</button>'}<small>${L.length ? (left ? `залишилось ${left} з ${L.length}` : 'усе зроблено') : ''}</small></h2>
+      ${qkBar('task', 'Що зробити сьогодні?')}
+      ${listOr(L.map(qkTaskRow), 'Порожньо. Надиктуй кілька справ одразу: між ними скажи «далі» або зроби паузу.')}
+      ${ov.length ? `<h2 style="color:var(--acc)">Не встиг раніше<small>${ov.length}</small></h2>${listOr(ov.map(qkTaskRow), '')}<button class="btn" data-qkmoveall style="width:100%;margin-top:8px">Перенести всі на сьогодні</button>` : ''}</section>`;
+  }
+  const L = qkShop(), left = L.filter(x => !x.done).length;
+  return `<section class="qksec"><h2>${full ? 'Покупки на сьогодні' : '<button class="qklink" data-qkopen="shop">Купити сьогодні ›</button>'}<small>${L.length ? (left ? `ще ${left} з ${L.length}` : 'усе куплено') : ''}</small></h2>
+    ${qkBar('shop', 'Що купити? Хліб, молоко…')}
+    ${listOr(L.map(qkShopRow), 'Список покупок порожній.')}
+    ${full && L.some(x => x.done) ? `<div class="two" style="margin-top:8px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-qkshopclear>Прибрати куплене</button></div>` : ''}</section>`;
+}
+function vQuick() {
+  return `<div class="qkhead"><p class="qhint" style="margin:0">Торкнись пункту, і перо його закреслить; ще раз, і він повернеться. Ці справи ті самі, що у «Справах» і матриці.</p>
+    <button class="ib" data-qkset aria-label="Налаштування швидкого списку">⚙</button></div>
+    ${qkSection('task', true)}<div id="qk-shop-anchor"></div>${qkSection('shop', true)}`;
+}
+const quickToday = () => qkSection('task', false) + (plugOn('shopping') ? qkSection('shop', false) : '');
+function qkTimeSheet(id) {
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  const h = new Date().getHours(); const rel = [1, 2, 3].map(n => [pad(Math.min(23, h + n)) + ':' + pad(new Date().getMinutes()), `+${n} год`]);
+  const fixed = ['10:00', '12:00', '13:00', '15:00', '17:00', '18:00', '19:00', '21:00'].map(x => [x, x]);
+  const sh = openSheet(`${sheetHead('До якої години?')}<div class="sb"><p class="qhint" style="margin:0">${esc(t.title)}</p>
+    <div class="qkchips">${[...rel, ...fixed].map(([v, n]) => `<button class="chip${t.time === v ? ' on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>
+    <label class="fld"><span>Свій час</span><input class="in" type="time" id="qkt" value="${esc(t.time || '')}"></label></div>
+    <div class="btns"><button class="btn" data-v="">Без часу</button><button class="btn pri" data-ok>Готово</button></div>`);
+  bindClose(sh);
+  const set = async v => { t.time = v; await save('tasks', t); closeSheet(); render(); if (t.gEvId) gPushTask(t, false); toast(v ? 'До ' + v : 'Без часу'); };
+  sh.querySelectorAll('[data-v]').forEach(b => b.onclick = () => set(b.dataset.v));
+  sh.querySelector('[data-ok]').onclick = () => set(sh.querySelector('#qkt').value);
+}
+function qkShopSheet(id) {
+  const x = X('shopping').list.find(x => x.id === id); if (!x) return;
+  const sh = openSheet(`${sheetHead('Покупка')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="qkn" value="${esc(x.name)}" enterkeyhint="done"></label></div>
+    <div class="btns"><button class="btn del" data-del>Видалити</button><button class="btn" data-later>У довгострокові</button><button class="btn pri" data-ok>Зберегти</button></div>`);
+  bindClose(sh);
+  const fin = async msg => { await saveX('shopping'); closeSheet(); render(); if (msg) toast(msg); };
+  sh.querySelector('[data-ok]').onclick = () => { const v = sh.querySelector('#qkn').value.trim(); if (v) x.name = v; fin(); };
+  sh.querySelector('#qkn').onkeydown = e => { if (e.key === 'Enter') sh.querySelector('[data-ok]').click(); };
+  sh.querySelector('[data-later]').onclick = () => { x.when = 'later'; fin('Перенесено в довгострокові'); };
+  sh.querySelector('[data-del]').onclick = () => { X('shopping').list = X('shopping').list.filter(y => y.id !== id); fin('Видалено'); };
+}
+function qkSettings() {
+  const sh = openSheet(`${sheetHead('Швидкий список')}<div class="sb">
+    <label class="fld"><span>Слова, після яких починається новий пункт (через кому)</span><textarea class="in" id="qks" rows="2">${esc(qkSeps().join(', '))}</textarea></label>
+    <p class="qhint" style="margin:-4px 0 0">Наприклад, кажеш: «купити ялинку <b>далі</b> побілити стелю <b>далі</b> зварити їсти до 18», і буде три справи. Новий рядок і «;» теж розділяють.</p>
+    <label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" id="qkp" ${qkPause() ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Пауза в диктуванні = новий пункт</span><span class="s"><span>мікрофон слухає далі, доки не натиснеш його ще раз</span></span></span></label>
+    <label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" id="qkc" ${qkComma() ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Кома теж розділяє справи</span><span class="s"><span>у покупках кома розділяє завжди</span></span></span></label>
+    <p class="qhint" style="margin:0">Час «до»: скажи «до 15» чи «до 15:30», або торкнись ⏱ біля справи. Слова «завтра», «важливо», «терміново» теж розуміє.</p></div>
+    <div class="btns"><button class="btn" data-def>Як було</button><button class="btn pri" data-ok>Зберегти</button></div>`);
+  bindClose(sh);
+  sh.querySelector('[data-def]').onclick = () => { sh.querySelector('#qks').value = QK_SEPS_DEF; };
+  sh.querySelector('[data-ok]').onclick = () => { lsSet('qkSeps', sh.querySelector('#qks').value.split(',').map(s => s.trim()).filter(Boolean).join(', ')); lsSet('qkPause', sh.querySelector('#qkp').checked ? '1' : '0'); lsSet('qkComma', sh.querySelector('#qkc').checked ? '1' : '0'); closeSheet(); render(); toast('Збережено'); };
+}
+// live preview of how the text will be split
+function qkPreview(kind) {
+  const ta = $('#qk-' + kind), pv = $('#qkpv-' + kind); if (!ta || !pv) return;
+  const items = qkSplit(ta.value, kind);
+  ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight + 2) + 'px';
+  pv.innerHTML = items.length > 1 || (items.length && kind === 'task') ? items.map(s => { if (kind !== 'task') return `<span>${esc(s)}</span>`; const r = qkParseTask(s); return `<span>${esc(r.title)}${r.time ? ` <b>до ${esc(r.time)}</b>` : ''}${r.date !== todayS() ? ` <b>${esc(fmtDate(r.date))}</b>` : ''}</span>`; }).join('') : '';
+  const go = document.querySelector(`[data-qkadd="${kind}"]`); if (go) go.textContent = items.length > 1 ? `Додати ${items.length}` : 'Додати';
+}
+async function qkSubmit(kind) {
+  const ta = $('#qk-' + kind); if (!ta) return;
+  const n = await qkAdd(kind, ta.value); if (!n) { ta.focus(); toast(kind === 'shop' ? 'Напиши, що купити' : 'Напиши або надиктуй справу'); return; }
+  ta.value = ''; QK.keep = null; render(); toast(`Додано ${n} ${qkWord(n, kind)}`);
+}
+// dictation: each pause ends a recognition session → one line → one item; listens again until the mic is tapped
+const QK = { rec: null, kind: null, stop: false, empty: 0, keep: null };
+function qkMic(kind, btn) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ta = $('#qk-' + kind);
+  if (QK.rec) { QK.stop = true; try { QK.rec.stop(); } catch (e) {} return; }
+  if (!SR) { ta && ta.focus(); toast('Натисни мікрофон на клавіатурі й диктуй'); return; }
+  QK.kind = kind; QK.stop = false; QK.empty = 0;
+  const startOne = () => {
+    const r = new SR(); QK.rec = r; r.lang = 'uk-UA'; r.interimResults = true; r.continuous = false;
+    let got = '';
+    r.onresult = ev => { const res = [...ev.results]; got = res.map(x => x[0].transcript).join(' ').trim(); const pv = $('#qkpv-' + kind); if (pv && !res[res.length - 1].isFinal) pv.innerHTML = `<span class="qklive">${esc(got)}…</span>`; };
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { QK.stop = true; toast('Немає доступу до мікрофона'); } };
+    r.onend = async () => {
+      const t = $('#qk-' + kind);
+      if (got && t) { const pre = t.value.trim() ? '\n' : ''; t.value = t.value.replace(/\s+$/, '') + pre + got; inkFlash(t); qkPreview(kind); QK.empty = 0; } else QK.empty++;
+      const b = document.querySelector(`[data-qkmic="${kind}"]`);
+      if (!QK.stop && qkPause() && QK.empty < 2 && t) { try { startOne(); return; } catch (e) {} }
+      QK.rec = null; if (b) b.classList.remove('live');
+      if (t && t.value.trim()) qkSubmit(kind); else qkPreview(kind);
+    };
+    try { r.start(); } catch (e) { QK.rec = null; }
+    const b = document.querySelector(`[data-qkmic="${kind}"]`); if (b) b.classList.add('live');
+  };
+  startOne(); toast(qkPause() ? 'Слухаю. Пауза = новий пункт, ще раз мікрофон = готово' : 'Слухаю');
+}
+async function qkToggle(code, row) {
+  const [k, id] = [code.slice(0, 1), code.slice(2)];
+  if (k === 't') {
+    const t = S.tasks.find(x => x.id === id); if (!t) return;
+    t.done = !t.done;
+    if (t.done) { spark(row); await penDone(row); }
+    await save('tasks', t); render(); if (t.gEvId) gPushTask(t, false);
+    if (typeof goalSyncTask === 'function') try { goalSyncTask(t); } catch (e) {}
+  } else {
+    const x = X('shopping').list.find(x => x.id === id); if (!x) return;
+    x.done = !x.done; x.doneAt = x.done ? todayS() : '';
+    if (x.done) await penDone(row);
+    await saveX('shopping'); render();
+  }
+}
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button,[role=button]'); if (!el) return;
+  const d = el.dataset;
+  if (d.qktap) { await qkToggle(d.qktap, el); }
+  else if (d.qktime) qkTimeSheet(d.qktime);
+  else if (d.qkedit) editTask(d.qkedit);
+  else if (d.qkshopedit) qkShopSheet(d.qkshopedit);
+  else if (d.qkadd) qkSubmit(d.qkadd);
+  else if (d.qkmic) qkMic(d.qkmic, el);
+  else if ('qkset' in d) qkSettings();
+  else if (d.qkopen) { ui.qkFocus = d.qkopen === 'shop' ? 'shop' : ''; go('quick'); }
+  else if ('qkmoveall' in d) { for (const t of qkOver()) { t.date = todayS(); await save('tasks', t); } render(); toast('Перенесено на сьогодні'); }
+  else if ('qkshopclear' in d) { X('shopping').list = X('shopping').list.filter(x => !(x.done && shopWhen(x) === 'today')); await saveX('shopping'); render(); }
+});
+document.addEventListener('keydown', e => {
+  const r = e.target.closest && e.target.closest('[data-qktap]');
+  if (r && e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); return; }
+  const m = e.target.id && e.target.id.match(/^qk-(task|shop)$/);
+  // Enter on a phone keyboard adds; Shift+Enter (or several lines pasted) keeps a new line
+  if (m && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); qkSubmit(m[1]); }
+});
+document.addEventListener('input', e => { const m = e.target.id && e.target.id.match(/^qk-(task|shop)$/); if (m) qkPreview(m[1]); });
+// keep half-typed text when the page re-renders (weather, sync, minute tick)
+function qkKeep() { const a = document.activeElement; QK.keep = ['task', 'shop'].map(k => { const t = $('#qk-' + k); return t && t.value ? [k, t.value, a === t ? [t.selectionStart, t.selectionEnd] : null] : null; }).filter(Boolean); }
+function qkRestore() { if (!QK.keep) return; for (const [k, v, sel] of QK.keep) { const t = $('#qk-' + k); if (!t) continue; t.value = v; qkPreview(k); if (sel) { t.focus(); try { t.setSelectionRange(sel[0], sel[1]); } catch (e) {} } } QK.keep = null; }
+function qkAfter(v) {
+  qkRestore();
+  if (v === 'quick' && ui.qkFocus === 'shop') { ui.qkFocus = ''; const a = $('#qk-shop-anchor'); if (a) setTimeout(() => a.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80); }
+}
+
+/* ---------- own order: drag a task by its grip (matrix: up/down and into another square; quick list: up/down) ----------
+   One global number t.rank per task, so the matrix, «Справи», «Сьогодні» and the quick list all show the same queue. */
+const RD = (() => {
+  let st = null;
+  const scopeOf = row => row.closest('.mx') || row.parentElement;
+  function start(row, x, y) {
+    if (st) cancel();
+    const r = row.getBoundingClientRect(); const g = row.cloneNode(true);
+    g.className = 'row ghost rdghost'; g.style.cssText = `position:fixed;left:0;top:0;margin:0;width:${r.width}px`; document.body.appendChild(g);
+    st = { row, id: row.dataset.rid, rx: row.dataset.rx, g, ox: x - r.left, oy: y - r.top, scope: scopeOf(row), mx: !!row.closest('.mx'), moved: false };
+    row.classList.add('rdhole'); try { buzz(15); } catch (e) {}
+    move(x, y);
+  }
+  function move(x, y) {
+    if (!st) return;
+    st.g.style.transform = `translate(${x - st.ox}px,${y - st.oy}px)`;
+    if (y < 90) window.scrollBy(0, -14); else if (y > innerHeight - 120) window.scrollBy(0, 14);
+    const el = document.elementFromPoint(x, y); if (!el) return;
+    const tr = el.closest(st.rx ? '[data-rx]' : '[data-rid]');
+    if (tr && tr !== st.row && st.scope.contains(tr) && (!st.rx || tr.parentElement === st.row.parentElement)) {
+      const b = tr.getBoundingClientRect(); const after = y > b.top + b.height / 2;
+      if (after ? tr.nextElementSibling !== st.row : tr.previousElementSibling !== st.row) { tr.parentElement.insertBefore(st.row, after ? tr.nextSibling : tr); st.moved = true; }
+    } else if (st.mx) {
+      const q = el.closest('.q');
+      if (q && q !== st.row.parentElement) { const em = q.querySelector('.empty'); q.insertBefore(st.row, em || null); st.moved = true; }
+    }
+    if (st.mx) document.querySelectorAll('.q').forEach(z => z.classList.toggle('over', z === st.row.parentElement));
+  }
+  function cancel() { if (!st) return; st.g.remove(); st.row.classList.remove('rdhole'); document.querySelectorAll('.q.over').forEach(z => z.classList.remove('over')); st = null; render(); }
+  async function end() {
+    if (!st) return; const s = st; st = null; RD.last = Date.now();
+    s.g.remove(); s.row.classList.remove('rdhole'); document.querySelectorAll('.q.over').forEach(z => z.classList.remove('over'));
+    if (s.rx) { // bookmark lists (shopping, habits): the order is the array order
+      const [k, id] = s.rx.split(':'); const L = X(k).list; const it = L.find(x => x.id === id); if (!it) return render();
+      const nb = (el, dir) => { while ((el = el && el[dir]) && !el.dataset.rx); return el && el.dataset.rx.split(':')[1]; };
+      const nx = nb(s.row, 'nextElementSibling'), pv = nb(s.row, 'previousElementSibling');
+      L.splice(L.indexOf(it), 1);
+      const at = nx ? L.findIndex(x => x.id === nx) : pv ? L.findIndex(x => x.id === pv) + 1 : -1;
+      if (at >= 0) L.splice(at, 0, it); else L.push(it);
+      await saveX(k); render(); if (s.moved) toast('Порядок змінено'); return;
+    }
+    const t = S.tasks.find(x => x.id === s.id); if (!t) return render();
+    const box = s.row.parentElement; const ids = [...box.querySelectorAll(':scope > [data-rid]')].map(r => r.dataset.rid);
+    const i = ids.indexOf(t.id);
+    // tasks never moved get numbers now, in the order they are shown, after everything already ordered
+    let max = Math.max(0, ...S.tasks.filter(x => typeof x.rank === 'number').map(x => x.rank));
+    const changed = new Set();
+    for (const id of ids) { if (id === t.id) continue; const x = S.tasks.find(y => y.id === id); if (x && typeof x.rank !== 'number') { max += 1000; x.rank = max; changed.add(x); } }
+    const rk = id => { const x = S.tasks.find(y => y.id === id); return x ? x.rank : undefined; };
+    const p = i > 0 ? rk(ids[i - 1]) : undefined, n = i < ids.length - 1 ? rk(ids[i + 1]) : undefined;
+    t.rank = p != null && n != null ? (p + n) / 2 : p != null ? p + 1000 : n != null ? n - 1000 : (typeof t.rank === 'number' ? t.rank : 0);
+    changed.add(t);
+    let msg = '';
+    if (s.mx) { const q = s.row.closest('.q'); const Q = q && QUADS.find(z => z.k === +q.dataset.q);
+      if (Q && (!!t.important !== Q.i || !!t.urgent !== Q.u)) { t.important = Q.i; t.urgent = Q.u; msg = 'Тепер: ' + Q.name; } }
+    for (const x of changed) await save('tasks', x);
+    render(); if (msg) toast(msg); else if (s.moved) toast(i === 0 ? 'Першою в черзі' : 'Черга змінена');
+  }
+  // grip: drag at once, by mouse, pen or finger (touch-action:none on the grip keeps the page from scrolling)
+  document.addEventListener('pointerdown', e => {
+    const gp = e.target.closest && e.target.closest('.grip:not(.off)'); if (!gp || e.button > 0 || sheetStack.length) return;
+    const row = gp.closest('[data-rid],[data-rx]'); if (!row) return;
+    e.preventDefault(); try { gp.setPointerCapture(e.pointerId); } catch (er) {}
+    start(row, e.clientX, e.clientY); st.pid = e.pointerId;
+  });
+  document.addEventListener('pointermove', e => { if (st && st.pid === e.pointerId) { e.preventDefault(); move(e.clientX, e.clientY); } });
+  document.addEventListener('pointerup', e => { if (st && st.pid === e.pointerId) end(); });
+  document.addEventListener('pointercancel', e => { if (st && st.pid === e.pointerId) cancel(); });
+  // a tap on the grip, or the click that ends a drag, must not tick the task
+  document.addEventListener('click', e => { if ((e.target.closest && e.target.closest('.grip')) || Date.now() - (RD.last || 0) < 400) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  return { start, move, end, cancel, last: 0 };
+})();
 
 boot();
 }

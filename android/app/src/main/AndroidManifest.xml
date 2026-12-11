@@ -48,6 +48,21 @@
                 <data android:scheme="planner" android:host="wallpaper" />
             </intent-filter>
         </activity>
+        <!-- planner://quick, planner://shop: швидкий список на сьогодні -->
+        <activity android:name=".QuickLinkActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="planner" android:host="quick" />
+                <data android:scheme="planner" android:host="shop" />
+            </intent-filter>
+        </activity>
+        <!-- Home-screen widget «На сьогодні» -->
+        <receiver android:name=".QuickWidgetProvider" android:label="@string/quick_widget_name" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_widget_info" />
+        </receiver>
         <!-- Home-screen clock widget -->
         <receiver android:name=".ClockWidgetProvider" android:label="@string/widget_name" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
