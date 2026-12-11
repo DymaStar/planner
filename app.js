@@ -125,6 +125,7 @@ function taskRow(t, opts = {}) {
   if (t.date && !opts.noDate) meta.push(`<span class="${over ? 'over' : ''}">${esc(fmtDate(t.date))}${t.time ? ' ' + esc(t.time) : ''}</span>`);
   else if (t.time) meta.push(esc(t.time));
   if (!opts.noSec && t.section) meta.push(secPill(t.section));
+  if (t.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === t.goal); if (g) meta.push(`<span class="glpill">ціль: ${esc(g.title)}</span>`); }
   if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
   return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ' draggable="true"' : ''}>
     <button class="chk" data-toggle="${esc(t.id)}" aria-label="${t.done ? 'Повернути' : 'Виконано'}"><i></i></button>
@@ -613,7 +614,7 @@ function vToday() {
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
     <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
     ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
-    ${tripsToday()}${moodToday()}${todayPlugins()}${backupNudge()}`;
+    ${tripsToday()}${typeof goalsToday === 'function' ? goalsToday() : ''}${moodToday()}${todayPlugins()}${backupNudge()}`;
 }
 function vCalendar() {
   if (!ui.calMonth) ui.calMonth = ui.calSel.slice(0, 7);
@@ -1551,7 +1552,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#oak')) { gust(); return; }
   if (d.oakmode !== undefined) { oakPicker(); return; }
   if (await plugClick(d, el)) return;
-  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); render(); if (t.gEvId) gPushTask(t, false); } }
+  if (d.toggle) { const t = S.tasks.find(x => x.id === d.toggle); if (t) { t.done = !t.done; if (t.done) { spark(el); await penDone(el.closest('.row')); } await save('tasks', t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false); } }
   else if (d.openTask) editTask(d.openTask);
   else if (d.openEvent) editEvent(d.openEvent);
   else if (d.openNote) editNote(d.openNote);
@@ -1827,7 +1828,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     else { postponeTask(t); toast('Перенесено на ' + fmtDate(t.date)); }
     try { buzz(12); } catch (e) {}
     if (s.dx > 0 && t.done) { setTimeout(() => r.classList.remove('swr', 'swl'), 0); await penDone(r); }
-    await save('tasks', t); render(); if (t.gEvId) gPushTask(t, false);
+    await save('tasks', t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false);
   });
   document.addEventListener('touchcancel', () => { if (dg) { clearTimeout(dg.timer); cancelDrag(); dg = null; } if (sw) { sw.row.classList.remove('swiping', 'arm', 'swr', 'swl'); sw.row.style.setProperty('--sx', '0px'); sw = null; } });
   function startDrag(x, y) {
@@ -1959,8 +1960,9 @@ function vBook() {
   if (JKINDS.includes(k)) return vJournal(k);
   if (k === 'trips') return vTrips();
   if (k === 'mood') return vMood();
+  if (k === 'goals') return vGoals();
   const J = XD('journal').list;
-  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length }; J.forEach(x => cnt[x.kind]++);
+  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length, goals: (S.extra.goals?.list || []).filter(g => !g.done).length }; J.forEach(x => cnt[x.kind]++);
   const line = (attr, c, n, h, num) => `<button class="row toc" ${attr}><i class="tocrib" style="--c:${c}"></i><span class="main"><span class="t">${esc(n)}</span><span class="s"><span>${esc(h)}</span></span></span>${num ? `<span class="tocn">${num}</span>` : ''}</button>`;
   return `<p class="qhint" style="margin:0 0 10px">Зміст книги. Кожна стрічка-закладка відкриває свою сторінку.</p><div class="list">` +
     line('data-bk="notes"', '#5c6b3a', 'Нотатки', 'текстові й голосові', S.notes.length) +
@@ -2306,7 +2308,7 @@ function bookSearch(hit) {
   const cs = XD('contacts').list.filter(c => hit(c.name, c.phone, c.phone2, c.email, c.desc, c.address)).slice(0, 30);
   const js = XD('journal').list.filter(x => hit(x.title, x.text, (x.tags || []).join(' '), BK[x.kind].name)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
   const dl = (S.extra.diary?.list || []).filter(x => hit(x.text)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);
-  return (dl.length ? `<h2>Щоденник · ${dl.length}</h2>${listOr(dl.map(diaryRow), '')}` : '') + (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '') + moodSearch(hit);
+  return (dl.length ? `<h2>Щоденник · ${dl.length}</h2>${listOr(dl.map(diaryRow), '')}` : '') + (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '') + moodSearch(hit) + goalSearch(hit);
 }
 
 /* ---------- boot ---------- */
@@ -3377,6 +3379,271 @@ document.addEventListener('click', e => {
   const box = el.closest('.wis'); const h = wisdomToday();
   if (box && h) { const tmp = document.createElement('div'); tmp.innerHTML = h; const nb = tmp.firstElementChild; box.replaceWith(nb); nb.querySelector('.wis-t').classList.add('fresh'); } else render();
 });
+
+/* ---------- wave 7: goal tree (ribbon «Цілі») ----------
+   extra.goals = { list: [ { id, title, measure, have, why, deadline, tpl, done, created, updated,
+     ms: [ { id, title, date, steps: [ { id, title, done, taskId } ] } ] } ] }
+   A step can become a task in «Справи» (task.goal, task.gstep); then the task's done state is the step's. */
+BK.goals = { name: 'Цілі', hint: 'дерево цілі: віхи й кроки з прогресом', c: '#4f7a3a' };
+ui.goal = null;
+const XG = () => { const G = S.extra.goals = S.extra.goals || {}; G.list = G.list || []; return G; };
+const goalById = id => XG().list.find(g => g.id === id);
+const stTask = s => s.taskId ? S.tasks.find(t => t.id === s.taskId) : null;
+const stDone = s => { const t = stTask(s); if (t) s.done = !!t.done; return !!s.done; };
+function goalProg(g) {
+  let done = 0, total = 0;
+  (g.ms || []).forEach(m => (m.steps || []).forEach(s => { total++; if (stDone(s)) done++; }));
+  return { done, total, pct: total ? Math.round(done / total * 100) : 0 };
+}
+const msProg = m => { const L = m.steps || []; const d = L.filter(stDone).length; return { done: d, total: L.length, full: L.length > 0 && d === L.length }; };
+const nextStep = g => { for (const m of g.ms || []) for (const s of m.steps || []) if (!stDone(s)) return { m, s }; return null; };
+const fmtDl = d => d ? 'до ' + fmtDate(d) : '';
+
+const GTPL = [
+  { k: 'youtube', name: 'Свій YouTube-канал', hint: '7 віх: від ніші до аналітики', measure: '12 відео за 3 місяці й перші 100 підписників', ms: [
+    ['Ніша й аудиторія', ['Про що канал: 3 теми, які я люблю і знаю', 'Для кого: описати свого глядача', 'Знайти 3 канали-приклади', 'Чим я відрізняюсь від них']],
+    ['Назва й оформлення', ['Придумати 5 назв і вибрати одну', 'Аватар', 'Шапка каналу', 'Опис каналу', 'Створити канал']],
+    ['Обладнання', ['Телефон: перевірити камеру й памʼять', 'Мікрофон-петличка', 'Світло (вікно або лампа)', 'Штатив', 'Програма монтажу']],
+    ['Контент-план', ['10 ідей відео', 'Сценарії перших 3 відео', 'Вибрати формат: довгі чи Shorts']],
+    ['Перше відео', ['Сценарій', 'Зйомка', 'Монтаж', 'Обкладинка', 'Назва й опис', 'Публікація']],
+    ['Графік', ['1 відео на тиждень: вибрати день публікації', 'День зйомки в календарі', 'День монтажу в календарі']],
+    ['Аналітика', ['Через місяць: перегляди, утримання, підписники', 'Що спрацювало, що змінити', 'Оновити контент-план']]
+  ] },
+  { k: 'repair', name: 'Ремонт кімнати', hint: 'план, матеріали, роботи, фініш', measure: 'кімната готова, бюджет не перевищено', ms: [
+    ['План і бюджет', ['Заміри кімнати', 'Стиль: зібрати фото-приклади', 'Кошторис', 'Відкласти 10% на непередбачене']],
+    ['Матеріали', ['Список матеріалів', 'Порівняти ціни в 3 магазинах', 'Купити й домовитись про доставку']],
+    ['Підготовка', ['Винести меблі', 'Демонтаж старого', 'Вирівняти стіни']],
+    ['Чорнові роботи', ['Електрика й розетки', 'Сантехніка (якщо треба)', 'Стяжка підлоги']],
+    ['Оздоблення', ['Стеля', 'Стіни', 'Підлога', 'Двері й плінтуси']],
+    ['Фініш', ['Меблі', 'Світло', 'Текстиль і декор', 'Генеральне прибирання']]
+  ] },
+  { k: 'lang', name: 'Вивчити мову', hint: 'щоденна практика, слухання, розмова', measure: 'рівень B1 за рік, розмова 10 хвилин без пауз', ms: [
+    ['Мета й рівень', ['Пройти тест рівня', 'Навіщо мені мова (подорож, робота)', 'Якого рівня хочу за рік']],
+    ['Інструменти', ['Вибрати застосунок', 'Підручник або курс', 'Словник-картки']],
+    ['Щоденна практика', ['15 хвилин щодня (зробити звичкою)', '10 нових слів на день', 'Повторення карток']],
+    ['Слухання', ['Подкаст для мого рівня', 'Серіал із субтитрами']],
+    ['Розмова', ['Розмовний клуб або репетитор', 'Перша розмова 10 хвилин']],
+    ['Перевірка', ['Тест рівня через 3 місяці', 'Підправити план']]
+  ] },
+  { k: 'weight', name: 'Схуднути', hint: 'харчування, рух, сон, контроль', measure: 'мінус 6 кг за 3 місяці (0,5 кг на тиждень)', ms: [
+    ['Старт', ['Зважитись і зробити заміри', 'Здорова ціль: 0,5–1 кг на тиждень', 'Порадитись з лікарем']],
+    ['Харчування', ['Тиждень записувати, що їм', 'Прибрати солодкі напої', 'Половина тарілки овочі', 'Вода 1,5–2 л на день']],
+    ['Рух', ['10 000 кроків на день', '3 тренування на тиждень', 'План тренувань на місяць']],
+    ['Сон і спокій', ['Сон 7–8 годин', 'Без екрана за годину до сну']],
+    ['Контроль', ['Зважування раз на тиждень', 'Фото-прогрес раз на місяць', 'Нагорода за кожні 3 кг']]
+  ] },
+  { k: 'trip', name: 'Подорож', hint: 'куди, документи, бронювання, збори', measure: 'поїздка відбулась у межах бюджету', ms: [
+    ['Куди й коли', ['Вибрати напрямок', 'Дати', 'Бюджет']],
+    ['Документи', ['Паспорт дійсний ще 6 місяців', 'Страховка', 'Чи потрібна віза']],
+    ['Бронювання', ['Квитки', 'Житло', 'Трансфер']],
+    ['Маршрут', ['Що побачити', 'План по днях', 'Офлайн-мапи']],
+    ['Збори', ['Список речей', 'Картка й готівка', 'Аптечка']],
+    ['Після', ['Фото й враження в «Подорожі»', 'Що візьму наступного разу']]
+  ] }
+];
+const tplMs = tpl => (tpl ? tpl.ms : []).map(([title, steps]) => ({ id: uid(), title, date: '', steps: steps.map(t => ({ id: uid(), title: t, done: false })) }));
+
+/* the drawing: goal = trunk, milestone = branch, step = leaf (green when done), full branch gets an acorn */
+function goalTreeSvg(g) {
+  const ms = g.ms || []; const n = Math.max(1, ms.length); const gap = 46, W = 340, cx = W / 2, top = 48, H = top + 30 + n * gap;
+  const p = goalProg(g);
+  let br = '', lv = '', bd = '';
+  ms.forEach((m, i) => {
+    const y = H - 34 - i * gap, dir = i % 2 ? 1 : -1;
+    const S0 = [cx + dir * 3, y], C = [cx + dir * 62, y - 2], E = [cx + dir * 134, y - 30];
+    const w = Math.max(2.5, 7 - i * .5);
+    br += `<path d="M${S0} Q${C} ${E}" class="gtb" stroke-width="${w}"/>`;
+    const L = m.steps || []; const k = L.length;
+    L.forEach((s, j) => {
+      const t = .22 + (j + .5) / Math.max(k, 1) * .74;
+      const bx = (1 - t) ** 2 * S0[0] + 2 * (1 - t) * t * C[0] + t * t * E[0], by = (1 - t) ** 2 * S0[1] + 2 * (1 - t) * t * C[1] + t * t * E[1];
+      const tx = 2 * (1 - t) * (C[0] - S0[0]) + 2 * t * (E[0] - C[0]), ty = 2 * (1 - t) * (C[1] - S0[1]) + 2 * t * (E[1] - C[1]);
+      const ang = Math.atan2(ty, tx) * 180 / Math.PI, side = j % 2 ? 1 : -1, len = Math.hypot(tx, ty) || 1;
+      const ox = bx + (-ty / len) * 7 * side, oy = by + (tx / len) * 7 * side;
+      const d = stDone(s), sz = k > 6 ? .8 : 1;
+      lv += `<ellipse cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" rx="${(8 * sz).toFixed(1)}" ry="${(3.8 * sz).toFixed(1)}" transform="rotate(${(ang + side * 38).toFixed(0)} ${ox.toFixed(1)} ${oy.toFixed(1)})" class="${d ? 'gld' : 'glu'}"/>`;
+    });
+    const full = msProg(m).full;
+    bd += full ? `<g transform="translate(${E[0] + dir * 4} ${E[1] - 2})"><ellipse cy="3" rx="6" ry="7.5" class="gac"/><path d="M-7 -2 Q0 -9 7 -2 Z" class="gacc"/><text y="22" text-anchor="middle" class="gtn">${i + 1}</text></g>`
+      : `<g transform="translate(${E[0] + dir * 6} ${E[1]})"><circle r="10" class="gnb"/><text y="4" text-anchor="middle" class="gtn">${i + 1}</text></g>`;
+  });
+  const trunk = `<path d="M${cx - 9} ${H - 6} C${cx - 7} ${H - 60} ${cx - 3} ${top + 40} ${cx - 2} ${top + 12} L${cx + 2} ${top + 12} C${cx + 3} ${top + 40} ${cx + 7} ${H - 60} ${cx + 9} ${H - 6} Z" class="gtt"/>
+    <path d="M${cx - 9} ${H - 6} q-14 2 -26 6 M${cx + 9} ${H - 6} q14 2 26 6 M${cx - 3} ${H - 6} q-4 5 -10 8 M${cx + 3} ${H - 6} q4 5 10 8" class="gtr"/>`;
+  const R = 22, circ = 2 * Math.PI * R;
+  const crown = `<g transform="translate(${cx} ${top - 14})"><circle r="${R}" class="gcr"/><circle r="${R}" class="gcp" stroke-dasharray="${(circ * p.pct / 100).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90)"/><text y="5" text-anchor="middle" class="gpc">${p.pct}%</text></g>`;
+  return `<svg class="gtree" viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Дерево цілі: виконано ${p.done} з ${p.total} кроків">${trunk}${br}${lv}${bd}${crown}</svg>`;
+}
+const gRing = (pct, sz = 40) => { const r = sz / 2 - 4, c = 2 * Math.PI * r; return `<svg class="gring" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}"><circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" class="gcr"/><circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" class="gcp" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${sz / 2} ${sz / 2})"/><text x="${sz / 2}" y="${sz / 2 + 4}" text-anchor="middle">${pct}</text></svg>`; };
+function goalRow(g) {
+  const p = goalProg(g), nx = nextStep(g);
+  const sub = [g.done ? 'досягнуто' : fmtDl(g.deadline), `кроків ${p.done} з ${p.total}`].filter(Boolean);
+  return `<button class="row grow" data-glopen="${esc(g.id)}">${gRing(g.done ? 100 : p.pct)}<span class="main"><span class="t">${esc(g.title)}</span><span class="s">${sub.map(s => `<span>${esc(s)}</span>`).join('')}</span>${nx && !g.done ? `<span class="gnx">Наступний крок: ${esc(nx.s.title)}</span>` : ''}</span></button>`;
+}
+function vGoals() {
+  if (ui.goal && goalById(ui.goal)) return vGoal(goalById(ui.goal));
+  ui.goal = null;
+  const L = XG().list; const act = L.filter(g => !g.done), fin = L.filter(g => g.done);
+  let h = bkStrip('goals');
+  h += `<p class="qhint" style="margin:0 0 10px">Велика ціль ділиться на віхи (гілки), віхи на маленькі кроки (листки). Виконаний крок зеленіє, а крок можна поставити у «Справи» з датою.</p>`;
+  h += act.length ? `<div class="list">${act.map(goalRow).join('')}</div>` : `<div class="list" style="padding:16px"><div class="empty" style="padding:0 0 12px">Ще немає цілей. Почни з шаблону, наприклад «Свій YouTube-канал», або з чистого аркуша.</div></div>`;
+  h += `<div style="margin-top:12px"><button class="btn pri" data-glnew style="width:100%">+ Нова ціль</button></div>`;
+  if (fin.length) h += `<h2>Досягнуті</h2><div class="list">${fin.map(goalRow).join('')}</div>`;
+  return h;
+}
+function vGoal(g) {
+  const p = goalProg(g);
+  let h = bkStrip('goals');
+  h += `<div class="ghead"><button class="btn" data-glback>‹ Усі цілі</button><button class="btn" data-gledit="${esc(g.id)}">Редагувати</button></div>`;
+  h += `<div class="list gcard"><div class="gtitle">${esc(g.title)}</div>
+    <div class="gmeta">${[g.deadline ? fmtDl(g.deadline) : '', `виконано ${p.done} з ${p.total}`].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+    ${goalTreeSvg(g)}
+    ${g.measure ? `<div class="gsm"><b>Як зрозумію, що досягнув</b>${esc(g.measure)}</div>` : ''}${g.why ? `<div class="gsm"><b>Навіщо</b>${esc(g.why)}</div>` : ''}${g.have ? `<div class="gsm"><b>Що вже маю</b>${esc(g.have)}</div>` : ''}
+    ${p.total && p.done === p.total && !g.done ? `<button class="btn pri" data-gldone="${esc(g.id)}" style="width:100%;margin-top:10px">Усі кроки зроблено: позначити ціль досягнутою</button>` : ''}
+    ${g.done ? `<div class="gwin">Ціль досягнуто ${g.doneAt ? esc(fmtDate(g.doneAt.slice(0, 10))) : ''}. Так тримати!</div>` : ''}</div>`;
+  (g.ms || []).forEach((m, i) => {
+    const mp = msProg(m);
+    h += `<div class="gms"><button class="gmh" data-glms="${esc(m.id)}"><i class="gnum${mp.full ? ' full' : ''}">${i + 1}</i><span class="main"><span class="t">${esc(m.title)}</span><span class="s"><span>${mp.done} з ${mp.total}</span>${m.date ? `<span>${esc(fmtDl(m.date))}</span>` : ''}</span></span><span class="gedit">✎</span></button>
+      <div class="list">${(m.steps || []).map(s => { const t = stTask(s), d = stDone(s);
+        return `<div class="row${d ? ' done' : ''}"><button class="chk" data-glstep="${esc(m.id)}:${esc(s.id)}" aria-label="${d ? 'Повернути' : 'Виконано'}"><i></i></button><span class="main" data-glst="${esc(m.id)}:${esc(s.id)}" role="button" tabindex="0"><span class="t">${esc(s.title)}</span>${t ? `<span class="s"><span class="gintask">у справах${t.date ? ': ' + esc(fmtDate(t.date)) + (t.time ? ' ' + esc(t.time) : '') : ''}</span></span>` : ''}</span>${t ? '' : `<button class="gtotask" data-gltask="${esc(m.id)}:${esc(s.id)}" aria-label="Поставити у Справи">${ICON_CAL}</button>`}</div>`; }).join('')}
+      <button class="row" data-gladds="${esc(m.id)}"><span class="main"><span class="t" style="color:var(--mute)">+ Крок</span></span></button></div></div>`;
+  });
+  h += `<div style="margin-top:14px"><button class="btn" data-gladdm style="width:100%">+ Віха (нова гілка)</button></div>`;
+  return h;
+}
+const ICON_CAL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>';
+
+/* new goal: template, then the SMART wizard */
+function newGoalSheet() {
+  const sh = openSheet(`${sheetHead('Нова ціль')}<div class="sb"><p class="qhint" style="margin:0">Вибери готовий шаблон, його кроки можна змінити під себе, або почни з чистого аркуша.</p>
+    <div class="list">${GTPL.map(t => `<button class="row" data-gtpl="${t.k}"><span class="main"><span class="t">${esc(t.name)}</span><span class="s"><span>${esc(t.hint)}</span><span>віх ${t.ms.length}, кроків ${t.ms.reduce((s, m) => s + m[1].length, 0)}</span></span></span></button>`).join('')}
+    <button class="row" data-gtpl=""><span class="main"><span class="t">Чистий аркуш</span><span class="s"><span>своя ціль, віхи додаси самостійно</span></span></span></button></div></div>`, { full: true });
+  bindClose(sh);
+  sh.addEventListener('click', e => { const b = e.target.closest('[data-gtpl]'); if (!b) return; closeSheet(); smartSheet(null, GTPL.find(t => t.k === b.dataset.gtpl) || null); });
+}
+const SMART = [
+  ['s', 'title', 'S', 'Конкретна: що саме я хочу?', 'Запустити свій YouTube-канал про…'],
+  ['m', 'measure', 'M', 'Вимірна: як зрозумію, що досягнув?', 'Число, кількість, результат'],
+  ['a', 'have', 'A', 'Досяжна: що вже маю і що допоможе?', 'Час, гроші, вміння, люди поруч'],
+  ['r', 'why', 'R', 'Важлива: навіщо мені це?', 'Що зміниться в житті'],
+  ['t', 'deadline', 'T', 'З терміном: до якої дати?', '']
+];
+function smartSheet(id, tpl) {
+  const g = id ? goalById(id) : { id: uid(), title: tpl ? tpl.name : '', measure: tpl ? tpl.measure : '', have: '', why: '', deadline: tpl ? addDays(todayS(), 90) : '', tpl: tpl ? tpl.k : '', done: false, created: now(), ms: tplMs(tpl) };
+  const fld = ([k, f, L, q, ph]) => `<label class="fld gsf"><span><i class="gsl" data-sl="${k}">${L}</i>${esc(q)}</span>${f === 'deadline' ? `<input class="in" type="date" name="${f}" value="${esc(g[f] || '')}">` : f === 'title' ? `<input class="in" name="${f}" value="${esc(g[f] || '')}" placeholder="${esc(ph)}" ${id ? '' : 'autofocus'}>` : `<textarea class="in" name="${f}" rows="2" placeholder="${esc(ph)}">${esc(g[f] || '')}</textarea>`}</label>`;
+  const sh = openSheet(`${sheetHead(id ? 'Ціль' : 'SMART-майстер')}<form class="sb" id="gsf">
+    <p class="qhint" style="margin:0">П'ять коротких питань роблять ціль ясною. Заповнити все не обовʼязково, головне назва.</p>
+    <div class="gsmart">${SMART.map(x => `<i class="gsl" data-sl="${x[0]}">${x[2]}</i>`).join('')}</div>
+    ${SMART.map(fld).join('')}
+    ${!id && tpl ? `<p class="qhint" style="margin:0">Шаблон «${esc(tpl.name)}» додасть ${tpl.ms.length} віх. Терміни віх розставиш потім.</p>` : ''}
+  </form><div class="btns">${id ? '<button class="btn del" data-gdel>Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-gsave>${id ? 'Зберегти' : 'Посадити дерево'}</button></div>`, { full: true, noFocus: !!id });
+  bindClose(sh);
+  const f = sh.querySelector('#gsf');
+  const mark = () => { const fd = new FormData(f); SMART.forEach(([k, n]) => sh.querySelectorAll(`[data-sl="${k}"]`).forEach(x => x.classList.toggle('on', !!String(fd.get(n) || '').trim()))); };
+  f.addEventListener('input', mark); mark();
+  f.onsubmit = e => { e.preventDefault(); sh.querySelector('[data-gsave]').click(); };
+  sh.querySelector('[data-gsave]').onclick = async () => {
+    const fd = new FormData(f); const title = String(fd.get('title') || '').trim();
+    if (!title) { toast('Назви ціль'); f.title.focus(); return; }
+    SMART.forEach(([, n]) => g[n] = String(fd.get(n) || '').trim()); g.title = title; g.updated = now();
+    if (!id) XG().list.push(g);
+    await saveE('goals'); closeSheet(); ui.goal = g.id; if (ui.view === 'book' && ui.book === 'goals') render(); else { ui.book = 'goals'; go('book'); }
+    if (!id) toast('Дерево посаджено');
+  };
+  const del = sh.querySelector('[data-gdel]');
+  if (del) del.onclick = async () => {
+    if (!await confirmBox(`Видалити ціль «${g.title}» з усіма віхами? Справи, створені з кроків, лишаться у «Справах».`, 'Видалити')) return;
+    S.tasks.filter(t => t.goal === g.id).forEach(t => { delete t.goal; delete t.gstep; save('tasks', t); });
+    XG().list = XG().list.filter(x => x !== g); await saveE('goals'); closeSheet(); ui.goal = null; render();
+  };
+}
+function msSheet(g, mid) {
+  const m = (g.ms || []).find(x => x.id === mid) || { id: uid(), title: '', date: '', steps: [] };
+  const i = g.ms.indexOf(m);
+  const sh = openSheet(`${sheetHead(mid ? 'Віха' : 'Нова віха')}<div class="sb"><label class="fld"><span>Назва віхи</span><input class="in" id="gmt" value="${esc(m.title)}" placeholder="Наприклад: Перше відео" ${mid ? '' : 'autofocus'}></label>
+    <label class="fld"><span>Дата, до якої хочу дійти (необовʼязково)</span><input class="in" type="date" id="gmd" value="${esc(m.date || '')}"></label>
+    ${!mid ? `<label class="fld"><span>Кроки, кожен з нового рядка</span><textarea class="in" id="gms" rows="4" placeholder="Сценарій\nЗйомка\nМонтаж"></textarea></label>` : ''}
+    ${mid && g.ms.length > 1 ? `<div class="two"><button type="button" class="btn" data-gmv="-1"${i === 0 ? ' disabled' : ''}>↓ Нижче</button><button type="button" class="btn" data-gmv="1"${i === g.ms.length - 1 ? ' disabled' : ''}>↑ Вище</button></div>` : ''}
+  </div><div class="btns">${mid ? '<button class="btn del" data-gmdel>Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-gmok>Зберегти</button></div>`, { noFocus: !!mid });
+  bindClose(sh);
+  const q = s => sh.querySelector(s);
+  q('[data-gmok]').onclick = async () => {
+    const t = q('#gmt').value.trim(); if (!t) { toast('Назви віху'); return; }
+    m.title = t; m.date = q('#gmd').value;
+    if (!mid) { m.steps = q('#gms').value.split('\n').map(x => x.trim()).filter(Boolean).map(x => ({ id: uid(), title: x, done: false })); g.ms.push(m); }
+    await saveE('goals'); closeSheet(); render();
+  };
+  sh.querySelectorAll('[data-gmv]').forEach(b => b.onclick = async () => { const j = i + +b.dataset.gmv; if (j < 0 || j >= g.ms.length) return; g.ms.splice(i, 1); g.ms.splice(j, 0, m); await saveE('goals'); closeSheet(); render(); });
+  const del = q('[data-gmdel]'); if (del) del.onclick = async () => { if (!await confirmBox(`Видалити віху «${m.title}» і її кроки?`, 'Видалити')) return; g.ms = g.ms.filter(x => x !== m); await saveE('goals'); closeSheet(); render(); };
+}
+function stepSheet(g, mid, sid, toTask) {
+  const m = g.ms.find(x => x.id === mid); if (!m) return;
+  const s = m.steps.find(x => x.id === sid) || { id: uid(), title: '', done: false };
+  const t = sid ? stTask(s) : null;
+  const sh = openSheet(`${sheetHead(sid ? 'Крок' : 'Новий крок')}<div class="sb"><label class="fld"><span>Крок у віхі «${esc(m.title)}»</span><input class="in" id="gst" value="${esc(s.title)}" placeholder="Маленька дія на 5–30 хвилин" ${toTask ? '' : 'autofocus'}></label>
+    <div class="gtaskbox"><b>${t ? 'Уже у «Справах»' : 'Поставити у «Справи»'}</b><span class="qhint">${t ? 'Зміни дату тут або відкрий справу.' : 'Вибери дату, і крок зʼявиться у «Справах», календарі й на «Сьогодні». Виконана справа зеленить листок.'}</span>
+    <div class="two"><label class="fld"><span>Дата</span><input class="in" type="date" id="gsd" value="${esc(t ? t.date || '' : toTask ? todayS() : '')}"></label><label class="fld"><span>Час</span><input class="in" type="time" id="gsh" value="${esc(t ? t.time || '' : '')}"></label></div>
+    ${t ? '<button type="button" class="btn" data-gstopen style="width:100%">Відкрити справу</button>' : ''}</div>
+    ${sid && s.title.split(' ').length > 6 ? '<p class="qhint" style="margin:0">Крок здається великим? Розбий його на два-три менших, так легше почати.</p>' : ''}
+  </div><div class="btns">${sid ? '<button class="btn del" data-gsdel>Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-gsok>${toTask && !t ? 'У справи' : 'Зберегти'}</button></div>`, { noFocus: !!sid && !toTask });
+  bindClose(sh);
+  const q = x => sh.querySelector(x);
+  if (toTask) setTimeout(() => q('#gsd').focus(), 80);
+  q('[data-gsok]').onclick = async () => {
+    const title = q('#gst').value.trim(); if (!title) { toast('Опиши крок'); return; }
+    s.title = title; if (!sid) m.steps.push(s);
+    const date = q('#gsd').value, time = q('#gsh').value;
+    let task = stTask(s);
+    if (task) { Object.assign(task, { title, date, time }); await save('tasks', task); if (task.gEvId || task.gOn) gPushTask(task, true); }
+    else if (date) {
+      task = { id: uid(), title, notes: `Крок цілі «${g.title}» · ${m.title}`, section: '', date, time, important: false, urgent: false, done: !!s.done, created: now(), goal: g.id, gstep: s.id };
+      await save('tasks', task); s.taskId = task.id;
+    }
+    await saveE('goals'); closeSheet(); render(); toast(task && !t ? 'Крок у «Справах» на ' + fmtDate(date) : 'Збережено');
+  };
+  const op = q('[data-gstopen]'); if (op) op.onclick = () => { closeSheet(); editTask(t.id); };
+  const del = q('[data-gsdel]'); if (del) del.onclick = async () => { m.steps = m.steps.filter(x => x !== s); if (t) { delete t.goal; delete t.gstep; await save('tasks', t); } await saveE('goals'); closeSheet(); render(); };
+}
+async function toggleStep(g, mid, sid, el) {
+  const m = g.ms.find(x => x.id === mid), s = m && m.steps.find(x => x.id === sid); if (!s) return;
+  const before = goalProg(g).pct;
+  const nd = !stDone(s); s.done = nd;
+  if (nd) { spark(el); buzz(10); await penDone(el.closest('.row')); }
+  const t = stTask(s); if (t) { t.done = nd; await save('tasks', t); if (t.gEvId) gPushTask(t, false); }
+  await saveE('goals'); render();
+  const p = goalProg(g);
+  if (nd && msProg(m).full) toast(p.pct === 100 && before < 100 ? 'Усі кроки зроблено! Дерево цілі зелене 🌳' : `Віху «${m.title}» пройдено, на гілці жолудь`);
+}
+async function goalSyncTask(t) { // a step's task was ticked in «Справи»: keep the stored step in step
+  const g = goalById(t.goal); const s = g && (g.ms || []).flatMap(m => m.steps || []).find(x => x.id === t.gstep);
+  if (s && s.done !== !!t.done) { s.done = !!t.done; await saveE('goals'); }
+}
+function goalsToday() {
+  const L = XG().list.filter(g => !g.done && (g.ms || []).length).slice(0, 3); if (!L.length) return '';
+  return `<h2>Цілі</h2><div class="list">${L.map(g => { const p = goalProg(g), nx = nextStep(g);
+    return `<button class="row grow" data-glopen="${esc(g.id)}">${gRing(p.pct, 36)}<span class="main"><span class="t">${esc(g.title)}</span>${nx ? `<span class="gnx">Наступний маленький крок: ${esc(nx.s.title)}</span>` : '<span class="gnx">Усі кроки зроблено</span>'}</span></button>`; }).join('')}</div>`;
+}
+function goalSearch(hit) {
+  const R = [];
+  XG().list.forEach(g => { if (hit(g.title, g.measure, g.why, g.have)) R.push(goalRow(g)); else if ((g.ms || []).some(m => hit(m.title, (m.steps || []).map(s => s.title).join(' ')))) R.push(goalRow(g)); });
+  return R.length ? `<h2>Цілі · ${R.length}</h2><div class="list">${R.slice(0, 20).join('')}</div>` : '';
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bk]'); if (b) ui.goal = null; }, true);
+document.addEventListener('click', async e => {
+  const el = e.target.closest && e.target.closest('button,[role=button]'); if (!el || el.disabled) return;
+  const d = el.dataset; const g = ui.goal && goalById(ui.goal);
+  if (d.glopen) { ui.goal = d.glopen; if (el.closest('#sr')) { const s = sheetStack[0]; if (s) { s.el.remove(); sheetStack.shift(); } } if (ui.view === 'book' && ui.book === 'goals') { render(); window.scrollTo(0, 0); } else { ui.book = 'goals'; go('book'); } }
+  else if ('glnew' in d) newGoalSheet();
+  else if ('glback' in d) { ui.goal = null; render(); window.scrollTo(0, 0); }
+  else if (d.gledit) smartSheet(d.gledit);
+  else if (d.gldone && g) { g.done = true; g.doneAt = now(); spark(el); await saveE('goals'); render(); toast('Вітаю! Ціль досягнуто 🌳'); }
+  else if ('gladdm' in d && g) msSheet(g, null);
+  else if (d.glms && g) msSheet(g, d.glms);
+  else if (d.gladds && g) stepSheet(g, d.gladds, null);
+  else if (d.glst && g) { const [m, s] = d.glst.split(':'); stepSheet(g, m, s); }
+  else if (d.gltask && g) { const [m, s] = d.gltask.split(':'); stepSheet(g, m, s, true); }
+  else if (d.glstep && g) { const [m, s] = d.glstep.split(':'); toggleStep(g, m, s, el); }
+});
+{ const prevFab = $('#fab').onclick; $('#fab').onclick = () => { if (ui.view === 'book' && ui.book === 'goals') { const g = ui.goal && goalById(ui.goal); return g ? msSheet(g, null) : newGoalSheet(); } prevFab(); }; }
 
 boot();
 }
