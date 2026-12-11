@@ -497,7 +497,7 @@ function todayPlugins() {
   }
   if (on.includes('shopping')) {
     const L = X('shopping').list.filter(x => !x.done && (x.when || 'today') === 'today');
-    if (L.length) h += `<h2>Купити сьогодні</h2>${listOr(L.map(shopRow), '')}`;
+    // shown in the quick list block above (quickToday)
   }
   if (on.includes('diary')) {
     const dd = X('diary').days; const t = todayS();
@@ -581,13 +581,13 @@ function turn(el, dir) {
   el.classList.remove('turnF', 'turnB'); void el.offsetWidth; el.classList.add(dir > 0 ? 'turnF' : 'turnB');
   el.addEventListener('animationend', () => el.classList.remove('turnF', 'turnB'), { once: true });
 }
-const TITLES = { today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи', bookmarks: 'Закладки' };
+const TITLES = { quick: 'На сьогодні', today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи', bookmarks: 'Закладки' };
 function render() {
   const v = ui.view;
   $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || 'Розділ') : v === 'bookmarks' && ui.plug ? PLUGINS.find(p => p.k === ui.plug).name : TITLES[v];
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
-  const html = ({ today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks, book: vBook })[v]();
-  const vEl = $('#view');
+  const html = ({ quick: vQuick, today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks, book: vBook })[v]();
+  const vEl = $('#view'); qkKeep();
   vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
   if (v === 'today') { startOak(); fetchWeather(false); }
   afterRender(v);
@@ -607,9 +607,9 @@ function vToday() {
     <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
     <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
     ${oakSvg()}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${(OAK_MODES.find(x => x[0] === oakMode()) || [])[1]} ▾</button></div>
+    ${quickToday()}
     ${typeof wisdomToday === 'function' ? wisdomToday() : ''}
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
-    <h2>Справи на сьогодні</h2>${listOr(todays.map(x => taskRow(x, { noDate: true })), 'Немає справ на сьогодні. Натисни +, щоб додати.')}
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
     <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
     ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
@@ -1513,6 +1513,7 @@ function guideSheet() {
 }
 function addMenu() {
   const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
+    <button data-a="qlist">${ICON.task}Список на сьогодні</button><button data-a="qshop">${ICON.coin}Покупки на сьогодні</button>
     <button data-a="quick">${ICON.mic}Справа голосом</button>
     <button data-a="photo">${ICON.cam}Справи з фото записів</button>
     <button data-a="receipt">${ICON.cam}Фото чека</button><button data-a="expense">${ICON.coin}Витрата</button>
@@ -1527,7 +1528,8 @@ function newItem(kind) {
   else if (ui.view === 'today' && kind === 'task') p.date = todayS();
   const sec = ui.view === 'sections' && ui.secOpen ? ui.secOpen : ui.view === 'tasks' && !['all', 'none'].includes(ui.taskSec) ? ui.taskSec : ui.view === 'notes' && !['all', 'none'].includes(ui.noteSec) ? ui.noteSec : '';
   if (sec) p.section = sec;
-  if (kind === 'quick') quickTask(true);
+  if (kind === 'qlist' || kind === 'qshop') { ui.qkFocus = kind === 'qshop' ? 'shop' : ''; go('quick'); }
+  else if (kind === 'quick') quickTask(true);
   else if (kind === 'photo') photoTasks(p);
   else if (kind === 'receipt') receiptPick();
   else if (kind === 'expense') editExpense(null, {});
@@ -1540,7 +1542,7 @@ function newItem(kind) {
 /* ---------- events ---------- */
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else { ui.view = v; render(); } }
 function route() {
-  const h = location.hash.slice(1); const prev = ui.view; ui.view = TITLES[h] ? h : 'today';
+  let h = location.hash.slice(1); if (h === 'shop') { h = 'quick'; ui.qkFocus = 'shop'; } const prev = ui.view; ui.view = TITLES[h] ? h : 'today';
   render(); window.scrollTo(0, 0);
   if (prev !== ui.view && booted) turn($('#view'), ORDER.indexOf(ui.view) - ORDER.indexOf(prev));
 }
@@ -2259,7 +2261,7 @@ window.addEventListener('hashchange', () => { const m = location.hash.match(/^#s
 (function waitBoot() { if (!booted) { setTimeout(waitBoot, 200); return; } if (pendingShare) { const c = pendingShare; pendingShare = ''; setTimeout(() => receiveCode(c), 400); } })();
 
 /* ---------- wave 1: wiring ---------- */
-const TAB_OF = { matrix: 'tasks', notes: 'book', sections: 'book', bookmarks: 'book' };
+const TAB_OF = { quick: 'today', matrix: 'tasks', notes: 'book', sections: 'book', bookmarks: 'book' };
 function afterRender(v) {
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (TAB_OF[v] || v)));
   const vEl = $('#view');
@@ -2271,6 +2273,7 @@ function afterRender(v) {
   const st = vEl.querySelector('.bkstrip .on'); if (st) st.scrollIntoView({ block: 'nearest', inline: 'center' });
   inkAfter();
   wave2After(v);
+  qkAfter(v);
 }
 document.addEventListener('click', async e => {
   const el = e.target.closest('button,[role=button]'); if (!el) return;
@@ -3377,6 +3380,205 @@ document.addEventListener('click', e => {
   const box = el.closest('.wis'); const h = wisdomToday();
   if (box && h) { const tmp = document.createElement('div'); tmp.innerHTML = h; const nb = tmp.firstElementChild; box.replaceWith(nb); nb.querySelector('.wis-t').classList.add('fresh'); } else render();
 });
+
+/* ---------- Швидкий список на сьогодні: справи + покупки ----------
+   Справи «на сьогодні» це звичайні справи з датою сьогодні (ті самі, що у «Справах» і матриці, без копій);
+   «до якої години» = поле time справи. Покупки = закладка «Покупки», when 'today'.
+   Додавання: кілька пунктів за раз, поділ за новим рядком, «;», словами-роздільниками і паузою в диктуванні. */
+const QK_SEPS_DEF = 'далі, наступне, наступний, потім, новий пункт';
+const qkSeps = () => lsGet('qkSeps', QK_SEPS_DEF).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const qkPause = () => lsGet('qkPause', '1') === '1';
+const qkComma = () => lsGet('qkComma', '0') === '1';
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function qkSplit(text, kind) {
+  let parts = String(text || '').replace(/\r/g, '').split(/\n|;|•/);
+  const seps = qkSeps();
+  if (seps.length) { const re = new RegExp('(?<![\\p{L}\\p{N}ʼ\'])(?:' + seps.map(reEsc).join('|') + ')(?![\\p{L}\\p{N}ʼ\'])', 'giu'); parts = parts.flatMap(p => p.split(re)); }
+  if (kind === 'shop' || qkComma()) parts = parts.flatMap(p => p.split(','));
+  return parts.map(p => p.replace(/^[\s,.:\-–—*]+|[\s,.:\-–—]+$/g, '').replace(/^\d+[.)]\s+/, '').trim()).filter(Boolean)
+    .map(p => p[0].toUpperCase() + p.slice(1));
+}
+function qkParseTask(s) {
+  let time = ''; let m;
+  // «до 15», «до 15:30», «до 15 години», «до 3 дня»
+  if (m = s.match(/(?:^|\s)до\s(\d{1,2})(?:[:.\s](\d{2}))?(?:\s?(?:год\S*))?(?:\s(ранку|вечора|дня|ночі))?(?=[\s,.!?]|$)/i)) {
+    let h = +m[1]; const mm = m[2] || '00'; if (/вечора|дня/i.test(m[3] || '') && h < 12) h += 12;
+    if (h < 24 && +mm < 60) { time = pad(h) + ':' + mm; s = s.replace(m[0], ' '); }
+  }
+  const r = parseQuick(s); if (!r.time && time) r.time = time;
+  if (!r.date) r.date = todayS();
+  if (!r.title) r.title = s.trim();
+  return r;
+}
+async function qkAdd(kind, text) {
+  const items = qkSplit(text, kind); if (!items.length) return 0;
+  if (kind === 'shop') { items.forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: 'today', created: now() })); await saveX('shopping'); }
+  else {
+    let later = 0;
+    for (const it of items) { const r = qkParseTask(it); if (r.date !== todayS()) later++;
+      await save('tasks', { id: uid(), title: r.title, notes: '', section: r.section || '', date: r.date, time: r.time, important: r.important, urgent: r.urgent, done: false, created: now(), quick: true }); }
+    if (later) setTimeout(() => toast(later === 1 ? '1 справа пішла на інший день' : later + ' справ пішли на інші дні'), 2700);
+  }
+  return items.length;
+}
+const qkWord = (n, kind) => kind === 'shop' ? (n === 1 ? 'покупку' : n < 5 ? 'покупки' : 'покупок') : (n === 1 ? 'пункт' : n < 5 ? 'пункти' : 'пунктів');
+const qkNowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const qkTasks = () => S.tasks.filter(x => x.date === todayS()).sort((a, b) => a.done - b.done || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent) || String(a.created || '').localeCompare(String(b.created || '')));
+const qkShop = () => { const t = todayS(); return X('shopping').list.filter(x => shopWhen(x) === 'today' && (!x.done || x.doneAt === t)).sort((a, b) => a.done - b.done); };
+const qkOver = () => S.tasks.filter(x => !x.done && x.date && x.date < todayS()).sort(byTaskOrder);
+function qkTaskRow(t) {
+  const late = !t.done && t.time && t.time < qkNowHM();
+  const flags = (t.important ? '<span class="flag f-i">важливо</span>' : '') + (t.urgent ? '<span class="flag f-u">терміново</span>' : '');
+  return `<div class="row qkrow${t.done ? ' done' : ''}" data-qktap="t:${esc(t.id)}" role="button" tabindex="0" aria-label="${esc(t.title)}: ${t.done ? 'виконано, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}">
+    <span class="main"><span class="t">${esc(t.title)}</span>${flags || t.date < todayS() ? `<span class="s">${t.date < todayS() ? `<span class="over">${esc(fmtDate(t.date))}</span>` : ''}${flags}</span>` : ''}</span>
+    <button class="qktime${t.time ? ' set' : ''}${late ? ' late' : ''}" data-qktime="${esc(t.id)}" aria-label="${t.time ? 'До ' + t.time + ', змінити' : 'Додати час «до»'}">${t.time ? 'до ' + esc(t.time) : '+ час'}</button>
+    <button class="ib qkmore" data-qkedit="${esc(t.id)}" aria-label="Редагувати справу">⋯</button></div>`;
+}
+const qkShopRow = x => `<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? 'куплено, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}">
+    <span class="main"><span class="t">${esc(x.name)}</span></span><button class="ib qkmore" data-qkshopedit="${esc(x.id)}" aria-label="Змінити покупку">⋯</button></div>`;
+const qkBar = (kind, ph) => `<div class="qkadd" data-qkbar="${kind}"><textarea class="in" id="qk-${kind}" rows="1" placeholder="${esc(ph)}" enterkeyhint="enter"></textarea>
+    <button class="ib qkmic" data-qkmic="${kind}" aria-label="Надиктувати">${ICON.mic}</button><button class="btn pri qkgo" data-qkadd="${kind}">Додати</button>
+    <div class="qkpv" id="qkpv-${kind}"></div></div>`;
+function qkSection(kind, full) {
+  if (kind === 'task') {
+    const L = qkTasks(), left = L.filter(x => !x.done).length;
+    const ov = full ? qkOver() : [];
+    return `<section class="qksec"><h2>${full ? 'Справи на сьогодні' : '<button class="qklink" data-qkopen="task">Справи на сьогодні ›</button>'}<small>${L.length ? (left ? `залишилось ${left} з ${L.length}` : 'усе зроблено') : ''}</small></h2>
+      ${qkBar('task', 'Що зробити сьогодні?')}
+      ${listOr(L.map(qkTaskRow), 'Порожньо. Надиктуй кілька справ одразу: між ними скажи «далі» або зроби паузу.')}
+      ${ov.length ? `<h2 style="color:var(--acc)">Не встиг раніше<small>${ov.length}</small></h2>${listOr(ov.map(qkTaskRow), '')}<button class="btn" data-qkmoveall style="width:100%;margin-top:8px">Перенести всі на сьогодні</button>` : ''}</section>`;
+  }
+  const L = qkShop(), left = L.filter(x => !x.done).length;
+  return `<section class="qksec"><h2>${full ? 'Покупки на сьогодні' : '<button class="qklink" data-qkopen="shop">Купити сьогодні ›</button>'}<small>${L.length ? (left ? `ще ${left} з ${L.length}` : 'усе куплено') : ''}</small></h2>
+    ${qkBar('shop', 'Що купити? Хліб, молоко…')}
+    ${listOr(L.map(qkShopRow), 'Список покупок порожній.')}
+    ${full && L.some(x => x.done) ? `<div class="two" style="margin-top:8px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-qkshopclear>Прибрати куплене</button></div>` : ''}</section>`;
+}
+function vQuick() {
+  return `<div class="qkhead"><p class="qhint" style="margin:0">Торкнись пункту, і перо його закреслить; ще раз, і він повернеться. Ці справи ті самі, що у «Справах» і матриці.</p>
+    <button class="ib" data-qkset aria-label="Налаштування швидкого списку">⚙</button></div>
+    ${qkSection('task', true)}<div id="qk-shop-anchor"></div>${qkSection('shop', true)}`;
+}
+const quickToday = () => qkSection('task', false) + (plugOn('shopping') ? qkSection('shop', false) : '');
+function qkTimeSheet(id) {
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  const h = new Date().getHours(); const rel = [1, 2, 3].map(n => [pad(Math.min(23, h + n)) + ':' + pad(new Date().getMinutes()), `+${n} год`]);
+  const fixed = ['10:00', '12:00', '13:00', '15:00', '17:00', '18:00', '19:00', '21:00'].map(x => [x, x]);
+  const sh = openSheet(`${sheetHead('До якої години?')}<div class="sb"><p class="qhint" style="margin:0">${esc(t.title)}</p>
+    <div class="qkchips">${[...rel, ...fixed].map(([v, n]) => `<button class="chip${t.time === v ? ' on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>
+    <label class="fld"><span>Свій час</span><input class="in" type="time" id="qkt" value="${esc(t.time || '')}"></label></div>
+    <div class="btns"><button class="btn" data-v="">Без часу</button><button class="btn pri" data-ok>Готово</button></div>`);
+  bindClose(sh);
+  const set = async v => { t.time = v; await save('tasks', t); closeSheet(); render(); if (t.gEvId) gPushTask(t, false); toast(v ? 'До ' + v : 'Без часу'); };
+  sh.querySelectorAll('[data-v]').forEach(b => b.onclick = () => set(b.dataset.v));
+  sh.querySelector('[data-ok]').onclick = () => set(sh.querySelector('#qkt').value);
+}
+function qkShopSheet(id) {
+  const x = X('shopping').list.find(x => x.id === id); if (!x) return;
+  const sh = openSheet(`${sheetHead('Покупка')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="qkn" value="${esc(x.name)}" enterkeyhint="done"></label></div>
+    <div class="btns"><button class="btn del" data-del>Видалити</button><button class="btn" data-later>У довгострокові</button><button class="btn pri" data-ok>Зберегти</button></div>`);
+  bindClose(sh);
+  const fin = async msg => { await saveX('shopping'); closeSheet(); render(); if (msg) toast(msg); };
+  sh.querySelector('[data-ok]').onclick = () => { const v = sh.querySelector('#qkn').value.trim(); if (v) x.name = v; fin(); };
+  sh.querySelector('#qkn').onkeydown = e => { if (e.key === 'Enter') sh.querySelector('[data-ok]').click(); };
+  sh.querySelector('[data-later]').onclick = () => { x.when = 'later'; fin('Перенесено в довгострокові'); };
+  sh.querySelector('[data-del]').onclick = () => { X('shopping').list = X('shopping').list.filter(y => y.id !== id); fin('Видалено'); };
+}
+function qkSettings() {
+  const sh = openSheet(`${sheetHead('Швидкий список')}<div class="sb">
+    <label class="fld"><span>Слова, після яких починається новий пункт (через кому)</span><textarea class="in" id="qks" rows="2">${esc(qkSeps().join(', '))}</textarea></label>
+    <p class="qhint" style="margin:-4px 0 0">Наприклад, кажеш: «купити ялинку <b>далі</b> побілити стелю <b>далі</b> зварити їсти до 18», і буде три справи. Новий рядок і «;» теж розділяють.</p>
+    <label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" id="qkp" ${qkPause() ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Пауза в диктуванні = новий пункт</span><span class="s"><span>мікрофон слухає далі, доки не натиснеш його ще раз</span></span></span></label>
+    <label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" id="qkc" ${qkComma() ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Кома теж розділяє справи</span><span class="s"><span>у покупках кома розділяє завжди</span></span></span></label>
+    <p class="qhint" style="margin:0">Час «до»: скажи «до 15» чи «до 15:30», або торкнись ⏱ біля справи. Слова «завтра», «важливо», «терміново» теж розуміє.</p></div>
+    <div class="btns"><button class="btn" data-def>Як було</button><button class="btn pri" data-ok>Зберегти</button></div>`);
+  bindClose(sh);
+  sh.querySelector('[data-def]').onclick = () => { sh.querySelector('#qks').value = QK_SEPS_DEF; };
+  sh.querySelector('[data-ok]').onclick = () => { lsSet('qkSeps', sh.querySelector('#qks').value.split(',').map(s => s.trim()).filter(Boolean).join(', ')); lsSet('qkPause', sh.querySelector('#qkp').checked ? '1' : '0'); lsSet('qkComma', sh.querySelector('#qkc').checked ? '1' : '0'); closeSheet(); render(); toast('Збережено'); };
+}
+// live preview of how the text will be split
+function qkPreview(kind) {
+  const ta = $('#qk-' + kind), pv = $('#qkpv-' + kind); if (!ta || !pv) return;
+  const items = qkSplit(ta.value, kind);
+  ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight + 2) + 'px';
+  pv.innerHTML = items.length > 1 || (items.length && kind === 'task') ? items.map(s => { if (kind !== 'task') return `<span>${esc(s)}</span>`; const r = qkParseTask(s); return `<span>${esc(r.title)}${r.time ? ` <b>до ${esc(r.time)}</b>` : ''}${r.date !== todayS() ? ` <b>${esc(fmtDate(r.date))}</b>` : ''}</span>`; }).join('') : '';
+  const go = document.querySelector(`[data-qkadd="${kind}"]`); if (go) go.textContent = items.length > 1 ? `Додати ${items.length}` : 'Додати';
+}
+async function qkSubmit(kind) {
+  const ta = $('#qk-' + kind); if (!ta) return;
+  const n = await qkAdd(kind, ta.value); if (!n) { ta.focus(); toast(kind === 'shop' ? 'Напиши, що купити' : 'Напиши або надиктуй справу'); return; }
+  ta.value = ''; QK.keep = null; render(); toast(`Додано ${n} ${qkWord(n, kind)}`);
+}
+// dictation: each pause ends a recognition session → one line → one item; listens again until the mic is tapped
+const QK = { rec: null, kind: null, stop: false, empty: 0, keep: null };
+function qkMic(kind, btn) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ta = $('#qk-' + kind);
+  if (QK.rec) { QK.stop = true; try { QK.rec.stop(); } catch (e) {} return; }
+  if (!SR) { ta && ta.focus(); toast('Натисни мікрофон на клавіатурі й диктуй'); return; }
+  QK.kind = kind; QK.stop = false; QK.empty = 0;
+  const startOne = () => {
+    const r = new SR(); QK.rec = r; r.lang = 'uk-UA'; r.interimResults = true; r.continuous = false;
+    let got = '';
+    r.onresult = ev => { const res = [...ev.results]; got = res.map(x => x[0].transcript).join(' ').trim(); const pv = $('#qkpv-' + kind); if (pv && !res[res.length - 1].isFinal) pv.innerHTML = `<span class="qklive">${esc(got)}…</span>`; };
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { QK.stop = true; toast('Немає доступу до мікрофона'); } };
+    r.onend = async () => {
+      const t = $('#qk-' + kind);
+      if (got && t) { const pre = t.value.trim() ? '\n' : ''; t.value = t.value.replace(/\s+$/, '') + pre + got; inkFlash(t); qkPreview(kind); QK.empty = 0; } else QK.empty++;
+      const b = document.querySelector(`[data-qkmic="${kind}"]`);
+      if (!QK.stop && qkPause() && QK.empty < 2 && t) { try { startOne(); return; } catch (e) {} }
+      QK.rec = null; if (b) b.classList.remove('live');
+      if (t && t.value.trim()) qkSubmit(kind); else qkPreview(kind);
+    };
+    try { r.start(); } catch (e) { QK.rec = null; }
+    const b = document.querySelector(`[data-qkmic="${kind}"]`); if (b) b.classList.add('live');
+  };
+  startOne(); toast(qkPause() ? 'Слухаю. Пауза = новий пункт, ще раз мікрофон = готово' : 'Слухаю');
+}
+async function qkToggle(code, row) {
+  const [k, id] = [code.slice(0, 1), code.slice(2)];
+  if (k === 't') {
+    const t = S.tasks.find(x => x.id === id); if (!t) return;
+    t.done = !t.done;
+    if (t.done) { spark(row); await penDone(row); }
+    await save('tasks', t); render(); if (t.gEvId) gPushTask(t, false);
+    if (typeof goalSyncTask === 'function') try { goalSyncTask(t); } catch (e) {}
+  } else {
+    const x = X('shopping').list.find(x => x.id === id); if (!x) return;
+    x.done = !x.done; x.doneAt = x.done ? todayS() : '';
+    if (x.done) await penDone(row);
+    await saveX('shopping'); render();
+  }
+}
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button,[role=button]'); if (!el) return;
+  const d = el.dataset;
+  if (d.qktap) { await qkToggle(d.qktap, el); }
+  else if (d.qktime) qkTimeSheet(d.qktime);
+  else if (d.qkedit) editTask(d.qkedit);
+  else if (d.qkshopedit) qkShopSheet(d.qkshopedit);
+  else if (d.qkadd) qkSubmit(d.qkadd);
+  else if (d.qkmic) qkMic(d.qkmic, el);
+  else if ('qkset' in d) qkSettings();
+  else if (d.qkopen) { ui.qkFocus = d.qkopen === 'shop' ? 'shop' : ''; go('quick'); }
+  else if ('qkmoveall' in d) { for (const t of qkOver()) { t.date = todayS(); await save('tasks', t); } render(); toast('Перенесено на сьогодні'); }
+  else if ('qkshopclear' in d) { X('shopping').list = X('shopping').list.filter(x => !(x.done && shopWhen(x) === 'today')); await saveX('shopping'); render(); }
+});
+document.addEventListener('keydown', e => {
+  const r = e.target.closest && e.target.closest('[data-qktap]');
+  if (r && e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); return; }
+  const m = e.target.id && e.target.id.match(/^qk-(task|shop)$/);
+  // Enter on a phone keyboard adds; Shift+Enter (or several lines pasted) keeps a new line
+  if (m && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); qkSubmit(m[1]); }
+});
+document.addEventListener('input', e => { const m = e.target.id && e.target.id.match(/^qk-(task|shop)$/); if (m) qkPreview(m[1]); });
+// keep half-typed text when the page re-renders (weather, sync, minute tick)
+function qkKeep() { const a = document.activeElement; QK.keep = ['task', 'shop'].map(k => { const t = $('#qk-' + k); return t && t.value ? [k, t.value, a === t ? [t.selectionStart, t.selectionEnd] : null] : null; }).filter(Boolean); }
+function qkRestore() { if (!QK.keep) return; for (const [k, v, sel] of QK.keep) { const t = $('#qk-' + k); if (!t) continue; t.value = v; qkPreview(k); if (sel) { t.focus(); try { t.setSelectionRange(sel[0], sel[1]); } catch (e) {} } } QK.keep = null; }
+function qkAfter(v) {
+  qkRestore();
+  if (v === 'quick' && ui.qkFocus === 'shop') { ui.qkFocus = ''; const a = $('#qk-shop-anchor'); if (a) setTimeout(() => a.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80); }
+}
 
 boot();
 }

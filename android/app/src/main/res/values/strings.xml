@@ -8,4 +8,13 @@
     <string name="wp_install">Встановити живу заставку</string>
     <string name="widget_name">Годинник «Дуб»</string>
     <string name="widget_desc">Час і дата на фото дуба</string>
+    <string name="quick_short">На сьогодні</string>
+    <string name="quick_long">Справи на сьогодні</string>
+    <string name="shop_short">Покупки</string>
+    <string name="shop_long">Покупки на сьогодні</string>
+    <string name="quick_title">На сьогодні</string>
+    <string name="quick_tasks">Справи</string>
+    <string name="quick_shop">Покупки</string>
+    <string name="quick_widget_name">На сьогодні: справи й покупки</string>
+    <string name="quick_widget_desc">Одна кнопка, і відкривається швидкий список справ чи покупок</string>
 </resources>

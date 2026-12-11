@@ -354,6 +354,25 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .wis-c button,.wis-more{border:0;background:none;color:var(--mute);border-radius:99px;padding:6px 10px;min-height:34px;font-size:14px}
 .wis-c button.on{background:var(--leather);color:#f3d68a}
 .wis-more{margin-left:auto;color:var(--acc);font:italic 600 16px/1 var(--serif)}
+/* швидкий список на сьогодні */
+.qkhead{display:flex;gap:10px;align-items:flex-start;margin:4px 0 2px}.qkhead p{flex:1}
+.qksec h2{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.qksec h2 small{font:500 14px/1 system-ui,sans-serif;color:var(--mute);margin-left:auto}
+.qklink{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.qkadd{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:end;margin:0 0 8px;padding:8px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.qkadd textarea{border:0;background:none;resize:none;min-height:44px;padding:10px 6px;font:500 18px/1.35 var(--serif)}
+.qkadd .qkgo{min-height:44px;padding:0 14px}
+.qkadd .qkmic.live{color:var(--acc);animation:pulse 1.4s infinite}
+.qkpv{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.qkpv:empty{display:none}
+.qkpv span{border:1px dashed var(--line);border-radius:10px;padding:4px 9px;font-size:14px;background:var(--bg)}.qkpv b{color:var(--acc);font-weight:600}
+.qkpv .qklive{border-style:solid;color:var(--mute);font-style:italic}
+.qkrow{cursor:pointer;min-height:56px;-webkit-tap-highlight-color:transparent;user-select:none}
+.qkrow .t{font:600 19px/1.3 var(--serif)}
+.qkrow:active{background:color-mix(in srgb,var(--line) 35%,transparent)}
+.qktime{flex:none;border:1px solid var(--line);background:none;border-radius:99px;min-width:44px;min-height:36px;padding:0 10px;font-size:14px;color:var(--mute);white-space:nowrap}
+.qktime.set{color:var(--ink,inherit);border-color:var(--q2);font-weight:600}.qktime.late{color:var(--acc);border-color:var(--acc)}
+.row.done .qktime{opacity:.5}
+.qkmore{flex:none;font-size:20px;color:var(--mute)}
+.qkchips{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 </head>
 <body>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quick_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:gravity="center_vertical"
+    android:background="@drawable/widget_quick_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/quick_title" android:fontFamily="serif" android:textStyle="bold"
+            android:textSize="20sp" android:textColor="#2B1D12" />
+        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:format24Hour="EEE, d MMM" android:format12Hour="EEE, d MMM" android:fontFamily="serif"
+            android:textSize="14sp" android:textColor="#6E5A44" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:layout_marginTop="10dp">
+        <TextView android:id="@+id/quick_tasks" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp"
+            android:layout_marginEnd="6dp" android:gravity="center" android:background="@drawable/widget_quick_btn"
+            android:text="@string/quick_tasks" android:textSize="16sp" android:textStyle="bold" android:textColor="#F3D68A" />
+        <TextView android:id="@+id/quick_shop" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp"
+            android:layout_marginStart="6dp" android:gravity="center" android:background="@drawable/widget_quick_btn"
+            android:text="@string/quick_shop" android:textSize="16sp" android:textStyle="bold" android:textColor="#F3D68A" />
+    </LinearLayout>
+</LinearLayout>

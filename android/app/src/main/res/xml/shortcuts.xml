@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="quick" android:enabled="true" android:icon="@drawable/ic_shortcut_quick"
+        android:shortcutShortLabel="@string/quick_short" android:shortcutLongLabel="@string/quick_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:data="https://dymastar.github.io/planner/#quick"
+            android:targetPackage="io.github.dymastar.planner"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="shop" android:enabled="true" android:icon="@drawable/ic_shortcut_shop"
+        android:shortcutShortLabel="@string/shop_short" android:shortcutLongLabel="@string/shop_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:data="https://dymastar.github.io/planner/#shop"
+            android:targetPackage="io.github.dymastar.planner"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" />
+    </shortcut>
     <shortcut android:shortcutId="wallpaper" android:enabled="true" android:icon="@drawable/ic_shortcut_clock"
         android:shortcutShortLabel="@string/wp_short" android:shortcutLongLabel="@string/wp_install">
         <intent android:action="android.intent.action.VIEW"
