@@ -497,7 +497,7 @@ function todayPlugins() {
   }
   if (on.includes('habits') && X('habits').list.length) {
     const t = todayS();
-    h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}"><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
+    h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
   }
   if (on.includes('shopping')) {
     const L = X('shopping').list.filter(x => !x.done && (x.when || 'today') === 'today');
@@ -528,7 +528,7 @@ function vBookmarks() {
   if (p.k === 'habits') {
     const t = todayS(); const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
     return back + form(`<input class="in" name="name" placeholder="Нова звичка: зарядка, вода, читання…" required>`) + `<h2>Мої звички</h2>` +
-      listOr(X('habits').list.map(x => `<div class="row"><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)} · всього: ${x.days.length}</span></span>
+      listOr(X('habits').list.map(x => `<div class="row" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)} · всього: ${x.days.length}</span></span>
       <span style="display:flex;gap:4px;margin-top:6px">${days.map(d => `<button class="hd${x.days.includes(d) ? ' on' : ''}" data-habit="${esc(x.id)}" data-hday="${d}" aria-label="${esc(fmtDate(d))}">${WD[(parseD(d).getDay() + 6) % 7]}</button>`).join('')}</span></span>
       <button class="ib" data-xdel="habits:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай першу звичку.');
   }
@@ -2601,7 +2601,7 @@ function photoSettings() {
 ICON.coin = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>';
 ICON.move = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>';
 const shopWhen = x => x.when === 'later' ? 'later' : 'today';
-const shopRow = x => `<div class="row${x.done ? ' done' : ''}"><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
+const shopRow = x => `<div class="row${x.done ? ' done' : ''}" data-rx="shopping:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
 function shopView() {
   const tab = ui.shopTab || 'today';
   const L = X('shopping').list;
@@ -3439,7 +3439,7 @@ function qkTaskRow(t) {
     <button class="qktime${t.time ? ' set' : ''}${late ? ' late' : ''}" data-qktime="${esc(t.id)}" aria-label="${t.time ? 'До ' + t.time + ', змінити' : 'Додати час «до»'}">${t.time ? 'до ' + esc(t.time) : '+ час'}</button>
     <button class="ib qkmore" data-qkedit="${esc(t.id)}" aria-label="Редагувати справу">⋯</button></div>`;
 }
-const qkShopRow = x => `<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? 'куплено, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}">
+const qkShopRow = x => `<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" data-rx="shopping:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? 'куплено, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span>
     <span class="main"><span class="t">${esc(x.name)}</span></span><button class="ib qkmore" data-qkshopedit="${esc(x.id)}" aria-label="Змінити покупку">⋯</button></div>`;
 const qkBar = (kind, ph) => `<div class="qkadd" data-qkbar="${kind}"><textarea class="in" id="qk-${kind}" rows="1" placeholder="${esc(ph)}" enterkeyhint="enter"></textarea>
     <button class="ib qkmic" data-qkmic="${kind}" aria-label="Надиктувати">${ICON.mic}</button><button class="btn pri qkgo" data-qkadd="${kind}">Додати</button>
@@ -3594,7 +3594,7 @@ const RD = (() => {
     if (st) cancel();
     const r = row.getBoundingClientRect(); const g = row.cloneNode(true);
     g.className = 'row ghost rdghost'; g.style.cssText = `position:fixed;left:0;top:0;margin:0;width:${r.width}px`; document.body.appendChild(g);
-    st = { row, id: row.dataset.rid, g, ox: x - r.left, oy: y - r.top, scope: scopeOf(row), mx: !!row.closest('.mx'), moved: false };
+    st = { row, id: row.dataset.rid, rx: row.dataset.rx, g, ox: x - r.left, oy: y - r.top, scope: scopeOf(row), mx: !!row.closest('.mx'), moved: false };
     row.classList.add('rdhole'); try { buzz(15); } catch (e) {}
     move(x, y);
   }
@@ -3603,8 +3603,8 @@ const RD = (() => {
     st.g.style.transform = `translate(${x - st.ox}px,${y - st.oy}px)`;
     if (y < 90) window.scrollBy(0, -14); else if (y > innerHeight - 120) window.scrollBy(0, 14);
     const el = document.elementFromPoint(x, y); if (!el) return;
-    const tr = el.closest('[data-rid]');
-    if (tr && tr !== st.row && st.scope.contains(tr)) {
+    const tr = el.closest(st.rx ? '[data-rx]' : '[data-rid]');
+    if (tr && tr !== st.row && st.scope.contains(tr) && (!st.rx || tr.parentElement === st.row.parentElement)) {
       const b = tr.getBoundingClientRect(); const after = y > b.top + b.height / 2;
       if (after ? tr.nextElementSibling !== st.row : tr.previousElementSibling !== st.row) { tr.parentElement.insertBefore(st.row, after ? tr.nextSibling : tr); st.moved = true; }
     } else if (st.mx) {
@@ -3617,6 +3617,15 @@ const RD = (() => {
   async function end() {
     if (!st) return; const s = st; st = null; RD.last = Date.now();
     s.g.remove(); s.row.classList.remove('rdhole'); document.querySelectorAll('.q.over').forEach(z => z.classList.remove('over'));
+    if (s.rx) { // bookmark lists (shopping, habits): the order is the array order
+      const [k, id] = s.rx.split(':'); const L = X(k).list; const it = L.find(x => x.id === id); if (!it) return render();
+      const nb = (el, dir) => { while ((el = el && el[dir]) && !el.dataset.rx); return el && el.dataset.rx.split(':')[1]; };
+      const nx = nb(s.row, 'nextElementSibling'), pv = nb(s.row, 'previousElementSibling');
+      L.splice(L.indexOf(it), 1);
+      const at = nx ? L.findIndex(x => x.id === nx) : pv ? L.findIndex(x => x.id === pv) + 1 : -1;
+      if (at >= 0) L.splice(at, 0, it); else L.push(it);
+      await saveX(k); render(); if (s.moved) toast('Порядок змінено'); return;
+    }
     const t = S.tasks.find(x => x.id === s.id); if (!t) return render();
     const box = s.row.parentElement; const ids = [...box.querySelectorAll(':scope > [data-rid]')].map(r => r.dataset.rid);
     const i = ids.indexOf(t.id);
@@ -3637,7 +3646,7 @@ const RD = (() => {
   // grip: drag at once, by mouse, pen or finger (touch-action:none on the grip keeps the page from scrolling)
   document.addEventListener('pointerdown', e => {
     const gp = e.target.closest && e.target.closest('.grip:not(.off)'); if (!gp || e.button > 0 || sheetStack.length) return;
-    const row = gp.closest('[data-rid]'); if (!row) return;
+    const row = gp.closest('[data-rid],[data-rx]'); if (!row) return;
     e.preventDefault(); try { gp.setPointerCapture(e.pointerId); } catch (er) {}
     start(row, e.clientX, e.clientY); st.pid = e.pointerId;
   });
