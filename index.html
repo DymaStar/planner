@@ -415,6 +415,76 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .padd-b{display:flex;align-items:center;gap:10px;margin-top:8px}.padd .recbtn{width:48px;height:48px;flex:none}.padd .recbtn svg{width:22px;height:22px}
 .pcomma{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-top:6px}.pcomma input{width:18px;height:18px}
 .pkind{margin:4px 0 8px}.pcols{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}.pcol{width:32px;height:32px;border-radius:50%;border:3px solid transparent;box-shadow:inset 0 0 0 2px var(--card)}.pcol.on{border-color:var(--ink)}
+/* хвиля 9: сцена місяця, тваринка, предмети під дубом, зміст і перегортання */
+.oak .mbirds{animation:birdsF 46s linear infinite}.oak .mbirds.back{animation-direction:reverse}
+@keyframes birdsF{from{transform:translateX(-160px)}to{transform:translateX(520px)}}
+.oak .bfly .wing{transform-box:fill-box;transform-origin:center;animation:bflap .28s ease-in-out infinite alternate}
+@keyframes bflap{to{transform:scaleX(.3)}}
+.oak .lights{filter:drop-shadow(0 0 3px #ffd75a)}
+.oak .shoot{opacity:0;animation:shoot 7.4s ease-out infinite}
+@keyframes shoot{0%,90%{opacity:0;transform:translate(0,0)}92%{opacity:1}100%{opacity:0;transform:translate(-60px,28px)}}
+.pet{cursor:pointer;pointer-events:all}
+.pet .pin{transform-box:fill-box;transform-origin:50% 100%;animation:petIdle 5s ease-in-out infinite}
+@keyframes petIdle{0%,100%{transform:none}50%{transform:scale(1.025,.975)}}
+.pet .tail{transform-box:fill-box;transform-origin:85% 95%;animation:petTail 2.8s ease-in-out infinite alternate}
+@keyframes petTail{to{transform:rotate(-8deg)}}
+.pet .eo{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}
+.pet .es,.pet .zz{display:none}.pet.sleep .eo{display:none}.pet.sleep .es,.pet.sleep .zz{display:inline}
+.pet.sleep .pin{animation-duration:7s}.pet.sleep .tail{animation:none}
+.pet .zz text{animation:zz 3s ease-in-out infinite}.pet .zz text+text{animation-delay:1.4s}
+@keyframes zz{0%{opacity:0;transform:translateY(3px)}40%{opacity:1}100%{opacity:0;transform:translateY(-6px)}}
+.pet.sad .pin{animation:none;transform:rotate(-5deg) scale(.95)}.pet.sad .tail{animation-duration:6s}
+.pet.joy .pin{animation:petJoy 3.2s ease-in-out infinite}
+@keyframes petJoy{0%,62%,100%{transform:none}72%{transform:translateY(-16%) rotate(-4deg)}82%{transform:none}88%{transform:translateY(-6%)}}
+.pet.hop .pin{animation:petHop .6s cubic-bezier(.3,1.6,.5,1) 2}
+@keyframes petHop{45%{transform:translateY(-22%) scale(.96,1.05)}}
+.pet.worry .head{transform-box:fill-box;transform-origin:30% 90%;animation:petLook 4s ease-in-out infinite}
+@keyframes petLook{0%,40%,100%{transform:none}55%,80%{transform:rotate(-10deg)}}
+.petsay{position:fixed;z-index:40;max-width:230px;transform:translate(-50%,-100%);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:8px 12px;font:italic 600 17px/1.25 var(--serif);box-shadow:0 6px 18px rgba(40,25,10,.25);animation:sayIn .25s ease-out;pointer-events:none}
+.petsay::after{content:'';position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:var(--card);border:1px solid var(--line);border-width:0 1px 1px 0;transform:translateX(-50%) rotate(45deg)}
+@keyframes sayIn{from{opacity:0;transform:translate(-50%,-90%) scale(.9)}}
+.under{position:relative;z-index:2;display:flex;justify-content:space-around;align-items:flex-end;gap:2px;padding:4px 4px 8px;margin-top:-2px;border-top:1px dashed color-mix(in srgb,var(--line) 70%,transparent);background:linear-gradient(to bottom,transparent,light-dark(rgba(120,90,40,.12),rgba(0,0,0,.28)))}
+.uo{flex:1 1 0;min-width:0;max-width:76px;border:0;background:none;padding:2px 0;color:var(--mute);display:flex;flex-direction:column;align-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.uo svg{width:100%;max-width:54px;height:auto;overflow:visible;transition:transform .2s}
+.uo small{font:italic 600 13px/1.1 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.uo:active svg{transform:scale(.94)}
+.uo .lid{transform-box:fill-box;transform-origin:50% 100%;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}.uo.open .lid{transform:translateY(-3px) rotateX(55deg) rotate(-8deg)}
+.uo .glint{opacity:0}.uo.new .glint{animation:glint 2.4s ease-in-out infinite}
+@keyframes glint{0%,60%,100%{opacity:0;transform:scale(.4)}75%{opacity:1;transform:scale(1)}}
+.uo .glint{transform-box:fill-box;transform-origin:center}
+.uo .pg{transform-box:fill-box;transform-origin:0 100%;transition:transform .4s}.uo.open .pg{transform:scaleX(-1)}
+.uo .scroll{transform-box:fill-box;transform-origin:center;transition:transform .35s}.uo.open .scroll{transform:scaleX(1.12)}
+.uo .globe{transform-box:fill-box;transform-origin:center;transition:transform .4s}.uo.open .globe{transform:rotate(200deg)}
+.uo .letters{transition:transform .35s}.uo.open .letters{transform:translateY(-6px)}
+.uo .flame{transform-box:fill-box;transform-origin:50% 100%;animation:flick 1.3s ease-in-out infinite alternate}
+.uo .halo{transform-box:fill-box;transform-origin:center;animation:flick 2.1s ease-in-out infinite alternate}
+@keyframes flick{0%{transform:scale(1,1) rotate(-2deg)}50%{transform:scale(.92,1.08) rotate(2deg)}100%{transform:scale(1.04,.94) rotate(-1deg)}}
+.uo.open .flame{transform:scale(1.3)}
+.oakwrap{position:relative}
+.oakmore{padding-top:0}.oakmore h3{font:700 20px/1.2 var(--serif);margin:14px 2px 8px}
+.oset{display:flex;gap:10px;align-items:center;margin:10px 2px;font-size:15px}.oset input{width:20px;height:20px;accent-color:var(--leather)}
+.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:-2px 0 10px;font:italic 500 16px/1.3 var(--serif);color:var(--mute)}
+.crumbs button{border:0;background:none;padding:4px 2px;color:var(--gold);font:inherit;font-weight:700;cursor:pointer}
+.crumbs b{color:var(--ink);font-weight:700}.crumbs i{font-style:normal;opacity:.6}
+.crumbs .pgn{margin-left:auto;display:flex;align-items:center;gap:2px;white-space:nowrap}
+.crumbs .pgn button{font:700 22px/1 var(--serif);min-width:34px;min-height:34px;border-radius:99px;color:var(--ink)}.crumbs .pgn button:disabled{opacity:.25}
+.tochead{text-align:center;margin:4px 0 6px}.tochead b{display:block;font:700 34px/1.1 var(--serif);letter-spacing:.04em}
+.tochead b::before,.tochead b::after{content:'❦';font-size:18px;color:var(--gold);margin:0 12px;vertical-align:middle}
+.tochead span{display:block;font:italic 500 15px/1.3 var(--serif);color:var(--mute)}
+.tocpart{font:italic 700 18px/1.2 var(--serif);color:var(--gold);text-transform:none}
+.toc .tocn{font:500 14px/1 system-ui,sans-serif;color:var(--mute);min-width:0}
+.toc .tocdots{flex:0 1 60px;align-self:flex-end;margin-bottom:12px;border-bottom:2px dotted color-mix(in srgb,var(--mute) 55%,transparent);min-width:14px}
+.toc .tocpg{font:700 18px/1 var(--serif);color:var(--ink);min-width:22px;text-align:right;align-self:flex-end;margin-bottom:8px}
+.leaf{position:fixed;z-index:4;margin:0;overflow:hidden;background:var(--bg);pointer-events:none;box-sizing:border-box;backface-visibility:hidden;will-change:transform;box-shadow:0 0 0 1px var(--line)}
+.leaf.fwd{transform-origin:left center;animation:leafF .6s cubic-bezier(.45,.05,.4,1) forwards}
+.leaf.bwd{transform-origin:right center;animation:leafB .6s cubic-bezier(.45,.05,.4,1) forwards}
+.leaf::after{content:'';position:absolute;inset:0;opacity:0;animation:leafS .6s ease-in forwards}
+.leaf.fwd::after{background:linear-gradient(to left,rgba(40,22,8,.45),rgba(40,22,8,.08) 45%,transparent 70%)}
+.leaf.bwd::after{background:linear-gradient(to right,rgba(40,22,8,.45),rgba(40,22,8,.08) 45%,transparent 70%)}
+@keyframes leafF{0%{transform:perspective(1800px) rotateY(0)}100%{transform:perspective(1800px) rotateY(-100deg);box-shadow:30px 0 40px rgba(0,0,0,.25)}}
+@keyframes leafB{0%{transform:perspective(1800px) rotateY(0)}100%{transform:perspective(1800px) rotateY(100deg);box-shadow:-30px 0 40px rgba(0,0,0,.25)}}
+@keyframes leafS{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.pet *,.uo *,.oak .mscene *{animation:none!important}}
 </style>
 </head>
 <body>

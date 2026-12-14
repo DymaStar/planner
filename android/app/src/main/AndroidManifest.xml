@@ -63,6 +63,15 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_widget_info" />
         </receiver>
+        <!-- Home-screen widget «Мудрість дня» (variant A: no app data, wisdom + oak of the season + shortcuts) -->
+        <receiver android:name=".WisdomWidgetProvider" android:label="@string/wis_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="io.github.dymastar.planner.WISDOM_TICK" />
+                <action android:name="io.github.dymastar.planner.WISDOM_NEXT" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wisdom_widget_info" />
+        </receiver>
         <!-- Home-screen clock widget -->
         <receiver android:name=".ClockWidgetProvider" android:label="@string/widget_name" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

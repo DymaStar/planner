@@ -179,10 +179,10 @@ function oakSvg() {
   if (mode !== 'drawn') return oakSchema(mode);
   OAK.ground = 244;
   const R = rng(20261207); const tips = []; const W = 400, H = 260;
-  const se = season(); const leafCols = PAL[se];
+  const se = season(); const ML = monthLook(); const leafCols = ML.leaf || PAL[se];
   const doneTotal = S.tasks.filter(t => t.done).length;
   const grow = Math.min(1, doneTotal / 120);
-  const density = (se === 'winter' ? .32 : .55) + (se === 'winter' ? .25 : .45) * grow;
+  const density = ((se === 'winter' ? .32 : .55) + (se === 'winter' ? .25 : .45) * grow) * (ML.dens || 1);
   const wx = weatherNow();
   const snowy = wx && (wx.kind === 'snow' || wx.temp <= 0) || se === 'winter' && !wx;
   const br = (x, y, ang, len, w, d) => {
@@ -243,7 +243,7 @@ function oakPhoto() {
   OAK.tips = Array.from({ length: 40 }, () => { const a = R() * Math.PI * 2, r = Math.sqrt(R()); return [P.cx + Math.cos(a) * P.rx * r, P.cy + Math.sin(a) * P.ry * r * .9]; });
   OAK.season = se; OAK.ground = P.ground;
   const f = [`saturate(${(.78 + .32 * grow).toFixed(2)})`, `brightness(${(.94 + .08 * grow).toFixed(2)})`,
-    { spring: 'hue-rotate(-12deg) saturate(1.12) brightness(1.04)', summer: '', autumn: 'sepia(.5) saturate(1.5) hue-rotate(-18deg)', winter: 'grayscale(.75) brightness(1.08) contrast(.92)' }[se],
+    sceneOn() ? monthLook().ph : { spring: 'hue-rotate(-12deg) saturate(1.12) brightness(1.04)', summer: '', autumn: 'sepia(.5) saturate(1.5) hue-rotate(-18deg)', winter: 'grayscale(.75) brightness(1.08) contrast(.92)' }[se],
     night ? 'brightness(.55) saturate(.75)' : ''].join(' ');
   const flies = night && (se === 'summer' || se === 'spring') && !(wx && /rain|snow|storm/.test(wx.kind)) ? Array.from({ length: 9 }, () => `<circle class="ff" cx="${(30 + R() * 340).toFixed(0)}" cy="${(80 + R() * 200).toFixed(0)}" r="${(1.6 + R() * 1.4).toFixed(1)}" fill="#ffe28a" style="--t:${(5 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 60).toFixed(0)}px;--y:${((R() - .5) * 50).toFixed(0)}px;animation-delay:${(-R() * 8).toFixed(1)}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
   let [back, front] = weatherLayers(wx, night, R);
@@ -439,9 +439,10 @@ function dropLeaf(n = 1) {
   for (let i = 0; i < n; i++) {
     if (g.childElementCount > 14) return;
     const [x, y] = OAK.tips[(Math.random() * OAK.tips.length) | 0];
-    const pal = PAL[OAK.season || 'summer']; const c = OAK.mono ? 'currentColor' : pal[(Math.random() * pal.length) | 0];
+    const fk = OAK.fallKind || (OAK.mono && OAK.season === 'winter' ? 'snow' : 'leaf');
+    const pal = OAK.fallCols || PAL[OAK.season || 'summer']; const c = OAK.mono ? 'currentColor' : fk === 'snow' ? '#fbfbf7' : pal[(Math.random() * pal.length) | 0];
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    el.setAttribute('d', OAK.mono && OAK.season === 'winter' ? `M${x} ${y}m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0z` : `M${x} ${y}c4-6 10-6 12 0c-2 6-8 7-12 0z`); el.setAttribute('fill', c);
+    el.setAttribute('d', fk === 'snow' ? `M${x} ${y}m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0z` : fk === 'petal' ? `M${x} ${y}c2-3 6-3 6 0c0 3-4 3-6 0z` : `M${x} ${y}c4-6 10-6 12 0c-2 6-8 7-12 0z`); el.setAttribute('fill', c);
     el.setAttribute('class', 'fl'); el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
     el.style.setProperty('--x', ((Math.random() - .4) * 120).toFixed(0) + 'px');
     el.style.setProperty('--y', ((OAK.ground || 244) - y + 4 + Math.random() * 14).toFixed(0) + 'px');
@@ -454,7 +455,7 @@ function dropLeaf(n = 1) {
 function startOak() {
   clearInterval(OAK.timer);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  OAK.timer = setInterval(() => { if (!document.getElementById('oak')) { clearInterval(OAK.timer); return; } if (!document.hidden) dropLeaf(1); }, 3800);
+  OAK.timer = setInterval(() => { if (!document.getElementById('oak')) { clearInterval(OAK.timer); return; } if (!document.hidden) dropLeaf(1); }, OAK.fallEvery || 3800);
 }
 function gust() {
   const o = document.getElementById('oak'); if (!o) return;
@@ -584,7 +585,7 @@ async function plugClick(d, el) {
 /* ---------- views ---------- */
 const ORDER = ['today', 'calendar', 'tasks', 'matrix', 'book', 'notes', 'sections', 'bookmarks'];
 function turn(el, dir) {
-  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches || Date.now() - (ui.flipAt || 0) < 900) return;
   el.classList.remove('turnF', 'turnB'); void el.offsetWidth; el.classList.add(dir > 0 ? 'turnF' : 'turnB');
   el.addEventListener('animationend', () => el.classList.remove('turnF', 'turnB'), { once: true });
 }
@@ -613,7 +614,7 @@ function vToday() {
   return `<div class="page"><div class="hero"><div><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
     <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
     <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
-    ${oakSvg()}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${(OAK_MODES.find(x => x[0] === oakMode()) || [])[1]} ▾</button></div>
+    <div class="oakwrap">${oakDecor(oakSvg())}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${(OAK_MODES.find(x => x[0] === oakMode()) || [])[1]} ▾</button></div>${underOak()}</div>
     ${quickToday()}
     ${typeof wisdomToday === 'function' ? wisdomToday() : ''}
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
@@ -1557,7 +1558,12 @@ function newItem(kind) {
 /* ---------- events ---------- */
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else { ui.view = v; render(); } }
 function route() {
-  let h = location.hash.slice(1); if (h === 'shop') { h = 'quick'; ui.qkFocus = 'shop'; } const prev = ui.view; ui.view = TITLES[h] ? h : 'today'; if (ui.view !== 'tasks') ui.proj = null;
+  let h = location.hash.slice(1); if (h === 'shop') { h = 'quick'; ui.qkFocus = 'shop'; }
+  // links from the Android widget and shortcuts: #new, #voice (add a task), #mood, #goals… (a page of the Book)
+  const act = { new: 'task', voice: 'quick' }[h];
+  if (act) { h = 'today'; history.replaceState(null, '', '#today'); setTimeout(() => newItem(act), 350); }
+  else if (h && !TITLES[h] && BK[h]) { ui.book = h; h = 'book'; history.replaceState(null, '', '#book'); }
+  const prev = ui.view; ui.view = TITLES[h] ? h : 'today'; if (ui.view !== 'tasks') ui.proj = null;
   render(); window.scrollTo(0, 0);
   if (prev !== ui.view && booted) turn($('#view'), ORDER.indexOf(ui.view) - ORDER.indexOf(prev));
 }
@@ -1980,11 +1986,12 @@ function vBook() {
   if (k === 'goals') return vGoals();
   const J = XD('journal').list;
   const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length, goals: (S.extra.goals?.list || []).filter(g => !g.done).length }; J.forEach(x => cnt[x.kind]++);
-  const line = (attr, c, n, h, num) => `<button class="row toc" ${attr}><i class="tocrib" style="--c:${c}"></i><span class="main"><span class="t">${esc(n)}</span><span class="s"><span>${esc(h)}</span></span></span>${num ? `<span class="tocn">${num}</span>` : ''}</button>`;
-  return `<p class="qhint" style="margin:0 0 10px">Зміст книги. Кожна стрічка-закладка відкриває свою сторінку.</p><div class="list">` +
+  const pages = bookPages(), pgOf = attr => { const m = /data-(bk|plug)="([^"]*)"/.exec(attr); const i = m ? pages.findIndex(p => p.k === (m[1] === 'plug' ? 'p:' + m[2] : m[2])) : -1; return i > 0 ? i + 1 : ''; };
+  const line = (attr, c, n, h, num) => `<button class="row toc" ${attr}><i class="tocrib" style="--c:${c}"></i><span class="main"><span class="t">${esc(n)}${num ? ` <small class="tocn">· ${num}</small>` : ''}</span><span class="s"><span>${esc(h)}</span></span></span>${pgOf(attr) ? `<i class="tocdots"></i><span class="tocpg">${pgOf(attr)}</span>` : ''}</button>`;
+  return `<div class="tochead"><b>Зміст</b><span>торкнись розділу, і книга перегорнеться на його сторінку; свайп вліво чи вправо гортає далі</span></div><h2 class="tocpart">Сторінки</h2><div class="list">` +
     line('data-bk="notes"', '#5c6b3a', 'Нотатки', 'текстові й голосові', S.notes.length) +
     Object.entries(BK).map(([key, b]) => line(`data-bk="${key}"`, b.c, b.name, b.hint, cnt[key])).join('') + `</div>` +
-    `<h2>Закладки</h2><div class="list">` + PLUGINS.filter(p => plugOn(p.k)).map(p => line(`data-plug="${p.k}"`, p.c, p.name, p.hint, '')).join('') +
+    `<h2 class="tocpart">Закладки</h2><div class="list">` + PLUGINS.filter(p => plugOn(p.k)).map(p => line(`data-plug="${p.k}"`, p.c, p.name, p.hint, '')).join('') +
     line('data-bkplugs', '#8a7f70', 'Налаштувати закладки', 'увімкнути чи сховати', '') + line('data-bksecs', '#8a7f70', 'Розділи', 'Робота, Дім, Родина…', S.sections.length) + `</div>` +
     `<h2>Обмін</h2><div class="list"><button class="row" data-bkrecv><span class="main"><span class="t">Отримати від друга</span><span class="s"><span>відкрити посилання чи файл зі списком або контактом</span></span></span>${IC.inbox.replace('<svg', '<svg width="24" height="24"')}</button></div>`;
 }
@@ -2289,6 +2296,7 @@ function afterRender(v) {
   if (v === 'bookmarks' && ui.plug === 'shopping' && Array.isArray(X('shopping').list) && X('shopping').list.some(x => !x.done)) vEl.insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><button class="btn" data-shopshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися списком покупок</button></div>`);
   const st = vEl.querySelector('.bkstrip .on'); if (st) st.scrollIntoView({ block: 'nearest', inline: 'center' });
   inkAfter();
+  bookAfter(v);
   wave2After(v);
   qkAfter(v);
 }
@@ -4076,6 +4084,353 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => { if (e.target.id === 'pq') projPreview(); });
 document.addEventListener('change', e => { if (e.target.id === 'pqcomma') { lsSet('qkComma', e.target.checked ? '1' : '0'); projPreview(); } });
 document.addEventListener('keydown', e => { if (e.target.id === 'pq' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); projAddMany(ui.proj); } });
+
+
+/* ---------- хвиля 9: сцена місяця, тваринка на дубі, сцена під дубом, «Зміст» з перегортанням ---------- */
+const sceneOn = () => lsGet('oakScene', '1') !== '0';
+const underOn = () => lsGet('underOak', '1') !== '0';
+const PETS = [['squirrel', 'Білка'], ['owl', 'Сова'], ['fox', 'Лисиця'], ['none', 'Без тваринки']];
+const petKind = () => { const p = lsGet('oakPet', 'squirrel'); return PETS.some(x => x[0] === p) ? p : 'squirrel'; };
+const F1 = n => (+n).toFixed(1);
+
+/* what each month looks like: leaves of the drawn oak, tone of the photo, what falls from the crown */
+const MONTH_LOOK = [
+  { n: 'сніг і снігурі', fall: 'snow', ph: 'grayscale(.8) brightness(1.1) contrast(.9)' },
+  { n: 'останній сніг', fall: 'snow', ph: 'grayscale(.7) brightness(1.08) contrast(.92)' },
+  { n: 'проліски й перші бруньки', leaf: ['#8a6a3a', '#9a7a4a', '#a3b46a', '#7a5a2c', '#6e4420', '#b2c477'], dens: .4, fall: 'leaf', cols: ['#a3b46a', '#9a8a4a'], every: 9000, ph: 'grayscale(.45) sepia(.15) brightness(1.04)' },
+  { n: 'цвіт', leaf: ['#b9d77a', '#cfe39a', '#f3d6e0', '#f7e9ef', '#a6c862', '#e9b8c8'], dens: .9, fall: 'petal', cols: ['#f7e3ea', '#f3cfdc', '#fff6f8'], every: 2600, ph: 'hue-rotate(-14deg) saturate(1.1) brightness(1.06)' },
+  { n: 'молода зелень і кульбаби', fall: 'petal', cols: ['#fff6f8', '#f3e3ea'], every: 5200, ph: 'hue-rotate(-10deg) saturate(1.2) brightness(1.04)' },
+  { n: 'зелень і ромашки', fall: 'leaf', every: 8000, ph: '' },
+  { n: 'літо й маки', fall: 'leaf', every: 8000, ph: 'saturate(1.08)' },
+  { n: 'стиглі жолуді', leaf: ['#5d7a34', '#4f6b2e', '#7d9440', '#a89a3c', '#6f8a3c', '#b5a24a'], fall: 'leaf', every: 6000, ph: 'sepia(.15) saturate(1.1)' },
+  { n: 'перше жовте листя', leaf: ['#6f8a3c', '#8f9a3c', '#c0a22a', '#d29a2a', '#7d8a3c', '#b5762a'], fall: 'leaf', cols: ['#c0a22a', '#d29a2a', '#b5762a', '#8f9a3c'], every: 3400, ph: 'sepia(.3) saturate(1.3) hue-rotate(-8deg)' },
+  { n: 'золотий листопад', fall: 'leaf', cols: ['#d29a2a', '#c08a1e', '#a8622a', '#e0b040', '#b5762a'], every: 1700, ph: 'sepia(.55) saturate(1.55) hue-rotate(-18deg)' },
+  { n: 'голі гілки й журавлі', leaf: ['#8f4a1e', '#a8622a', '#7a4a22', '#9c6b35', '#6e4420', '#b07a3a'], dens: .38, fall: 'leaf', cols: ['#8f4a1e', '#7a4a22', '#9c6b35'], every: 4200, ph: 'sepia(.35) grayscale(.35) brightness(.96)' },
+  { n: 'сніг і вогники', fall: 'snow', ph: 'grayscale(.75) brightness(1.08) contrast(.92)' }
+];
+const monthLook = (d = new Date()) => sceneOn() ? MONTH_LOOK[d.getMonth()] : {};
+
+/* where things stand in each kind of oak picture (svg units of that picture) */
+function oakGeo(mode) {
+  if (mode === 'drawn') return { x0: -10, x1: 410, gy: 244, tx: 200, fork: [200, 176], sky: 10, k: 1 };
+  if (mode === 'photo') {
+    const ev = !(new Date().getHours() >= 4 && new Date().getHours() < 12);
+    return ev ? { x0: 0, x1: 400, gy: 256, tx: 202, fork: [196, 180], sky: 16, k: 1.15, perch: [[118, 178], [292, 160], [160, 128]] }
+      : { x0: 0, x1: 400, gy: 317, tx: 202, fork: [196, 222], sky: 16, k: 1.15, perch: [[110, 182], [300, 190], [236, 150]] };
+  }
+  return { x0: 40, x1: 360, gy: 222, tx: 200, fork: [200, 160], sky: 30, k: .95, mono: true };
+}
+
+/* little drawings for the month scene, each standing on (x, y) */
+const MS = {
+  snowdrop: (x, y) => `<path d="M${F1(x)} ${F1(y)}q.6-6 3.4-8.4" stroke="#5d7a34" stroke-width="1.1" fill="none"/><path d="M${F1(x - 1)} ${F1(y)}q-2-4-4-5" stroke="#6f8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M${F1(x + 1.6)} ${F1(y - 8.6)}q1.8-.6 2.6 1.6q.2 2.8-1.2 3.6q-1.8-.6-1.4-5.2z" fill="#fff" stroke="#c9d6c0" stroke-width=".4"/>`,
+  bloom: (x, y, c) => `<path d="M${F1(x)} ${F1(y)}v-6" stroke="#6f8a3c" stroke-width="1"/>` + [0, 72, 144, 216, 288].map(a => `<circle cx="${F1(x + Math.cos(a * Math.PI / 180) * 1.8)}" cy="${F1(y - 7 + Math.sin(a * Math.PI / 180) * 1.8)}" r="1.5" fill="${c}"/>`).join('') + `<circle cx="${F1(x)}" cy="${F1(y - 7)}" r=".9" fill="#e8c34a"/>`,
+  dandelion: (x, y, puff) => `<path d="M${F1(x)} ${F1(y)}q-1-5 0-8" stroke="#6f8a3c" stroke-width="1" fill="none"/>` + (puff ? `<circle cx="${F1(x)}" cy="${F1(y - 10)}" r="3.2" fill="#fff" fill-opacity=".8" stroke="#ddd" stroke-width=".4"/>` : `<circle cx="${F1(x)}" cy="${F1(y - 9.5)}" r="2.6" fill="#f2c14e"/><circle cx="${F1(x)}" cy="${F1(y - 9.5)}" r="1.3" fill="#e0a52a"/>`),
+  chamomile: (x, y) => `<path d="M${F1(x)} ${F1(y)}v-8" stroke="#6f8a3c" stroke-width="1"/>` + Array.from({ length: 8 }, (_, i) => `<ellipse cx="${F1(x + Math.cos(i * Math.PI / 4) * 2.4)}" cy="${F1(y - 9 + Math.sin(i * Math.PI / 4) * 2.4)}" rx="1.5" ry=".8" transform="rotate(${i * 45} ${F1(x + Math.cos(i * Math.PI / 4) * 2.4)} ${F1(y - 9 + Math.sin(i * Math.PI / 4) * 2.4)})" fill="#fff"/>`).join('') + `<circle cx="${F1(x)}" cy="${F1(y - 9)}" r="1.3" fill="#e8b33a"/>`,
+  poppy: (x, y) => `<path d="M${F1(x)} ${F1(y)}q1-6-.5-10" stroke="#6f8a3c" stroke-width="1" fill="none"/><path d="M${F1(x - 3.4)} ${F1(y - 11)}q0-3.6 3.4-3.6q3.4 0 3.4 3.6q-1.6 2.4-3.4 2.4q-1.8 0-3.4-2.4z" fill="#d8352a"/><circle cx="${F1(x)}" cy="${F1(y - 11.6)}" r="1" fill="#2a1a14"/>`,
+  grass: (x, y, c) => `<path d="M${F1(x)} ${F1(y)}q-1-5-3-8M${F1(x + 1)} ${F1(y)}q0-6 1-10M${F1(x + 2)} ${F1(y)}q2-4 4-6" stroke="${c}" stroke-width="1" fill="none" stroke-linecap="round"/>`,
+  shroom: (x, y, c) => `<path d="M${F1(x - 1.2)} ${F1(y)}v-4.5h2.4v4.5z" fill="#efe3c8"/><path d="M${F1(x - 4.4)} ${F1(y - 4)}q4.4-6 8.8 0z" fill="${c}"/>` + (c === '#c8372d' ? `<circle cx="${F1(x - 1.4)}" cy="${F1(y - 6)}" r=".6" fill="#fff"/><circle cx="${F1(x + 1.6)}" cy="${F1(y - 5.2)}" r=".5" fill="#fff"/>` : ''),
+  acorn: (x, y) => `<ellipse cx="${F1(x)}" cy="${F1(y - 2.4)}" rx="2" ry="2.6" fill="#9a6a2a"/><path d="M${F1(x - 2.3)} ${F1(y - 3.6)}q2.3-2.6 4.6 0z" fill="#5a3a14"/>`,
+  leaf: (x, y, c, r) => `<path d="M${F1(x)} ${F1(y)}c2-3 6-3 7 0c-1 3-5 3.6-7 0z" fill="${c}" transform="rotate(${r} ${F1(x)} ${F1(y)})"/>`,
+  bullfinch: (x, y, s = 1) => `<g transform="translate(${F1(x)} ${F1(y)}) scale(${s})"><path d="M-5 -3l-4 1.4 4 .6z" fill="#3a3d44"/><ellipse cx="0" cy="-3.4" rx="5" ry="3.8" fill="#5b616c"/><path d="M-1.6 -3.2q3.4 4.4 6.4-.6q-.6 3.4-3.2 4q-2.4.2-3.2-3.4z" fill="#d9483b"/><circle cx="3.6" cy="-6.2" r="2.6" fill="#1d1f24"/><path d="M5.8 -6.4l1.6.5-1.6.7z" fill="#2a2a2a"/><circle cx="4.3" cy="-6.6" r=".45" fill="#fff"/><path d="M-1 0v1.4M1 0v1.4" stroke="#3a3d44" stroke-width=".6"/></g>`,
+  bird: (x, y, s) => `<path d="M${F1(x - 4 * s)} ${F1(y - 1.4 * s)}q${F1(2 * s)} -${F1(1.6 * s)} ${F1(4 * s)} ${F1(1.4 * s)}q${F1(2 * s)} -${F1(3 * s)} ${F1(4 * s)} -${F1(1.4 * s)}" fill="none" stroke-width="${F1(.9 * s)}" stroke-linecap="round"/>`,
+  bfly: (x, y, c, i) => `<g class="ff bfly" style="--t:${7 + i * 2}s;--x:${(i % 2 ? -1 : 1) * (30 + i * 8)}px;--y:${-14 - i * 4}px;animation-delay:${-i * 2.3}s"><g transform="translate(${F1(x)} ${F1(y)})"><g class="wing"><path d="M0 0c-4-5-8-3-6 0c-2 2 0 4 6 0z" fill="${c}"/><path d="M0 0c4-5 8-3 6 0c2 2 0 4-6 0z" fill="${c}"/></g><path d="M0 -2v4" stroke="#3a2a14" stroke-width=".8"/></g></g>`
+};
+
+function monthLayer(g) {
+  const m = new Date().getMonth(), R = rng(9000 + m * 31 + new Date().getFullYear());
+  const mono = !!g.mono, wx = weatherNow();
+  const h = new Date().getHours(), night = wx ? !wx.day : h >= 21 || h < 6;
+  const C = c => mono ? 'currentColor' : c;
+  let back = '', front = '', ground = '';
+  // spots along the ground, not on the trunk; deterministic within the month
+  const spots = (n, gap = 26) => { const out = []; for (let i = 0; i < n * 4 && out.length < n; i++) { const x = g.x0 + 14 + R() * (g.x1 - g.x0 - 28); if (Math.abs(x - g.tx) < gap) continue; out.push([x, g.gy - 1 + R() * 2.5]); } return out.sort((a, b) => a[1] - b[1]); };
+  const fs = mono ? 1.3 : 1.45 * g.k, at = (x, y, h) => `<g transform="translate(${F1(x)} ${F1(y)}) scale(${fs})">${h}</g>`;
+  const T0 = OAK.tips || [], pick = n => Array.from({ length: Math.min(n, T0.length) }, (_, i) => T0[Math.floor((i + .5) * T0.length / Math.min(n, T0.length))]);
+  if (mono) {
+    // the schematic tree stays one-tone: a few quiet signs of the month only
+    const sym = { 0: 'flake', 1: 'flake', 11: 'flake', 2: 'bud', 3: 'bloom', 4: 'bloom', 5: 'bloom', 6: 'bloom', 7: 'acorn', 8: 'leaf', 9: 'leaf', 10: 'bird' }[m];
+    if (sym === 'bloom') ground += spots(7, 40).map(([x, y]) => `<circle cx="${F1(x)}" cy="${F1(y - 5)}" r="1.8"/><path d="M${F1(x)} ${F1(y)}v-4" stroke="currentColor" stroke-width=".9"/>`).join('');
+    if (sym === 'bud') ground += spots(6, 40).map(([x, y]) => `<path d="M${F1(x)} ${F1(y)}q.6-5 2.6-6" stroke="currentColor" stroke-width=".9" fill="none"/><ellipse cx="${F1(x + 2.8)}" cy="${F1(y - 5)}" rx="1" ry="1.8"/>`).join('');
+    if (sym === 'acorn') ground += spots(6, 40).map(([x, y]) => at(x, y, MS.acorn(0, 0)).replace(/fill="#[0-9a-f]+"/g, 'fill="currentColor"')).join('');
+    if (sym === 'leaf') ground += spots(m === 9 ? 10 : 5, 30).map(([x, y]) => at(x, y, MS.leaf(0, 0, 'currentColor', (R() * 360) | 0))).join('');
+    if (sym === 'bird') back += `<g class="mbirds" stroke="currentColor" opacity=".7">${[0, 1, 2, 3, 4].map(i => MS.bird(60 + i * 12, g.sky + 18 + Math.abs(i - 2) * 6, 1.3)).join('')}</g>`;
+    return `<g class="mscene mono" fill="currentColor" opacity=".7">${back}${ground}</g>`;
+  }
+  const photo = g.k > 1;
+  if (m === 11 || m <= 1) {
+    // snowdrifts at the trunk and a light snowfall; bullfinches in January and February; warm lights in December
+    const op = photo ? .5 : .9;
+    if (!photo) ground += `<ellipse cx="${g.tx - 40}" cy="${g.gy + 1}" rx="46" ry="5" fill="#fbfbf7" opacity="${op}"/><ellipse cx="${g.tx + 52}" cy="${g.gy + 1.5}" rx="56" ry="5.5" fill="#fbfbf7" opacity="${op}"/>`;
+    if (!(wx && wx.kind === 'snow')) front += `<g fill="#ffffff" opacity="${photo ? .85 : .95}">` + Array.from({ length: 16 }, () => `<circle class="flake" cx="${F1(g.x0 + R() * (g.x1 - g.x0))}" cy="-6" r="${F1(1.1 + R() * 1.6)}" style="--t:${F1(7 + R() * 6)}s;--x:${((R() - .5) * 40) | 0}px;animation-delay:${F1(-R() * 12)}s"/>`).join('') + `</g>`;
+    if (m <= 1) { const P = g.perch || (T0.length ? pick(5).slice(1, 4).filter((_, i) => i !== 1) : []); front += P.slice(0, 2).map(([x, y], i) => at(x, y, MS.bullfinch(0, 0, g.k * (i ? .9 : 1)))).join(''); }
+    if (m === 11) front += `<g>` + pick(24).map(([x, y], i) => `<circle class="tw lights" cx="${F1(x)}" cy="${F1(y + 4)}" r="${photo ? 2.8 : 2.6}" fill="${['#ffd75a', '#ffb347', '#fff2b0', '#ff8a5c'][i % 4]}" style="animation-delay:${F1(-R() * 3)}s"/>`).join('') + `</g>`;
+  } else if (m === 2) {
+    ground += spots(9).map(([x, y]) => at(x, y, MS.snowdrop(0, 0))).join('') + (photo ? '' : `<ellipse cx="${g.tx + 70}" cy="${g.gy + 1}" rx="26" ry="3" fill="#fbfbf7" opacity=".75"/>`);
+    back += `<g class="mbirds" stroke="${night ? '#c9c2b0' : '#4a3a2a'}" opacity=".75">${[0, 1, 2, 3, 4, 5, 6].map(i => MS.bird(40 + i * 11, g.sky + 26 + Math.abs(i - 3) * 6, 1.2)).join('')}</g>`;
+  } else if (m === 3) {
+    ground += spots(12).map(([x, y], i) => at(x, y, MS.bloom(0, 0, i % 2 ? '#f3cfdc' : '#fff'))).join('');
+    if (photo) front += pick(26).map(([x, y], i) => `<g opacity=".85">${MS.bloom(x, y + 7, i % 3 ? '#fbe3ec' : '#ffffff').replace(/<path[^>]*\/>/, '')}</g>`).join('');
+  } else if (m === 4) {
+    ground += spots(14).map(([x, y], i) => at(x, y, MS.dandelion(0, 0, i % 5 === 4))).join('') + spots(6).map(([x, y]) => at(x, y, MS.grass(0, 0, '#6f8a3c'))).join('');
+    front += [0, 1].map(i => MS.bfly(g.tx + (i ? 90 : -110), g.gy - 50 - i * 30, i ? '#f2c14e' : '#fff', i)).join('');
+  } else if (m === 5 || m === 6) {
+    ground += spots(m === 5 ? 12 : 10).map(([x, y], i) => m === 5 ? at(x, y, MS.chamomile(0, 0)) : (i % 3 ? at(x, y, MS.poppy(0, 0)) : at(x, y, MS.chamomile(0, 0)))).join('') + spots(8).map(([x, y]) => at(x, y, MS.grass(0, 0, '#5d7a34'))).join('');
+    if (!night) front += [0, 1, 2].map(i => MS.bfly(g.tx + [-120, 100, 40][i], g.gy - [60, 90, 130][i], ['#f2c14e', '#7fa8d8', '#e98a4a'][i], i)).join('');
+  } else if (m === 7) {
+    ground += spots(12).map(([x, y]) => at(x, y, MS.grass(0, 0, '#c9a54a'))).join('') + spots(8, 18).map(([x, y]) => at(x, y, MS.acorn(0, 0))).join('');
+    if (night) back += [0, 1].map(i => `<path class="shoot" d="M${80 + i * 170} ${g.sky + 8 + i * 12}l-26 12" stroke="#fff2c0" stroke-width="1.4" stroke-linecap="round" style="animation-delay:${i * 3.7}s"/>`).join('');
+  } else if (m === 8) {
+    ground += spots(5, 30).map(([x, y], i) => at(x, y, MS.shroom(0, 0, i % 2 ? '#c8372d' : '#8a5a2c'))).join('') + spots(8).map(([x, y]) => at(x, y, MS.leaf(0, 0, ['#c0a22a', '#d29a2a', '#8f9a3c'][(R() * 3) | 0], (R() * 360) | 0))).join('');
+    back += `<path d="M${g.x0 + 20} ${g.sky + 50}q60 18 120 4" stroke="#fff" stroke-opacity=".5" stroke-width=".6" fill="none"/>`;
+  } else if (m === 9) {
+    ground += spots(26, 8).map(([x, y]) => at(x, y, MS.leaf(0, 0, ['#d29a2a', '#c08a1e', '#a8622a', '#e0b040', '#b5762a'][(R() * 5) | 0], (R() * 360) | 0))).join('');
+    ground += `<g>${Array.from({ length: 14 }, () => MS.leaf(g.tx + 34 + R() * 26, g.gy - R() * 5, ['#d29a2a', '#a8622a', '#e0b040'][(R() * 3) | 0], (R() * 360) | 0)).join('')}</g>`;
+  } else if (m === 10) {
+    ground += spots(18, 8).map(([x, y]) => at(x, y, MS.leaf(0, 0, ['#8f4a1e', '#7a4a22', '#9c6b35', '#6e4420'][(R() * 4) | 0], (R() * 360) | 0))).join('');
+    back += `<g class="mbirds back" stroke="${night ? '#c9c2b0' : '#4a3a2a'}" opacity=".7">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => MS.bird(260 + i * 10, g.sky + 20 + Math.abs(i - 4) * 5, 1.3)).join('')}</g>`;
+  }
+  return `<g class="mscene">${back}${ground}${front}</g>`;
+}
+
+/* the animal: local coordinates, feet at (0,0), facing right, about 36 units tall */
+function petBody(kind) {
+  if (kind === 'owl') return `<g class="pin">
+    <path d="M-9 -4q-3-8 0-16l3 14z" fill="var(--pd)"/><path d="M9 -4q3-8 0-16l-3 14z" fill="var(--pd)"/>
+    <ellipse cx="0" cy="-14" rx="10" ry="13" fill="var(--pf)"/><ellipse cx="0" cy="-10" rx="6.4" ry="8.6" fill="var(--pb)"/>
+    <path d="M-3 -12l1.2 1.4 1.2-1.4M1 -9l1.2 1.4 1.2-1.4M-3 -6l1.2 1.4 1.2-1.4" stroke="var(--pd)" stroke-width=".7" fill="none"/>
+    <path d="M-8.6 -23l-1.4-8 5.4 5.2zM8.6 -23l1.4-8-5.4 5.2z" fill="var(--pf)"/>
+    <circle cx="-4.2" cy="-21" r="4.6" fill="var(--pb)"/><circle cx="4.2" cy="-21" r="4.6" fill="var(--pb)"/>
+    <g class="eo"><circle cx="-4.2" cy="-21" r="2.7" fill="#f2c14e"/><circle cx="4.2" cy="-21" r="2.7" fill="#f2c14e"/><circle cx="-4" cy="-21" r="1.4" fill="#1b140c"/><circle cx="4.4" cy="-21" r="1.4" fill="#1b140c"/><circle cx="-3.6" cy="-21.6" r=".5" fill="#fff"/><circle cx="4.8" cy="-21.6" r=".5" fill="#fff"/></g>
+    <path class="es" d="M-6.6 -21q2.4 2 4.8 0M1.8 -21q2.4 2 4.8 0" stroke="#1b140c" stroke-width="1" fill="none" stroke-linecap="round"/>
+    <path d="M-1.3 -18.4l1.3 3.2 1.3-3.2z" fill="#c08a1e"/>
+    <path d="M-3.4 0v-1.6M-1.8 0v-1.6M1.8 0v-1.6M3.4 0v-1.6" stroke="#c08a1e" stroke-width="1" stroke-linecap="round"/></g>`;
+  if (kind === 'fox') return `<g class="pin">
+    <g class="tail"><path d="M-2 -6C-12 -10 -22 -6 -20 -1C-18 3 -6 1 4 0L4 -3C-4 -3 -4 -4 -2 -6Z" fill="var(--pf)"/><path d="M-20 -1C-21 -4 -19 -6 -16 -6C-15 -3 -15 0 -13 1C-16 1.6 -19 1 -20 -1Z" fill="var(--pb)"/></g>
+    <path d="M-5 0C-7 -10 -3 -20 3 -23C9 -21 11 -11 10 0Z" fill="var(--pf)"/>
+    <path d="M3 -22C7 -18 8 -9 6 -2C4 -7 2 -14 3 -22Z" fill="var(--pb)"/>
+    <path d="M3 0v-6M7.4 0v-6" stroke="var(--pd)" stroke-width="2" stroke-linecap="round"/>
+    <g class="head"><path d="M-1 -27C-1 -32 3 -34 7 -33.6L17 -26.6C13 -23.6 7 -23 2 -24.4C0 -25 -1 -26 -1 -27Z" fill="var(--pf)"/>
+    <path d="M6 -25.6L17 -26.6C13 -23.4 8 -23 4.4 -24.2Z" fill="var(--pb)"/>
+    <path d="M0 -30.6L.6 -39 5 -33.4Z" fill="var(--pf)"/><path d="M1.2 -32.4L1.4 -36.6 3.6 -33.6Z" fill="var(--pd)"/>
+    <path d="M4 -33.4L6.8 -40.6 9.4 -32.8Z" fill="var(--pf)"/><path d="M5.6 -34L6.8 -37.8 8.2 -33.6Z" fill="var(--pd)"/>
+    <circle cx="17" cy="-26.8" r="1.1" fill="#1b140c"/>
+    <g class="eo"><ellipse cx="8.4" cy="-29.4" rx="1.2" ry="1.3" fill="#1b140c"/><circle cx="8.8" cy="-29.8" r=".4" fill="#fff"/></g>
+    <path class="es" d="M7 -29.2q1.4 1.2 2.8 0" stroke="#1b140c" stroke-width=".9" fill="none" stroke-linecap="round"/></g></g>`;
+  return `<g class="pin">
+    <g class="tail"><path d="M-1 -3C-12 -2 -18 -13 -16 -25C-14 -35 -4 -40 3 -35C6 -32 3 -28 -1 -30C-7 -32 -9 -24 -7 -16C-6 -10 -3 -8 -1 -3Z" fill="var(--pf)"/>
+    <path d="M-12 -14C-13 -22 -11 -30 -5 -34" stroke="var(--pd)" stroke-width=".8" fill="none" opacity=".5"/></g>
+    <ellipse cx="4" cy="-10.5" rx="7.4" ry="9.6" fill="var(--pf)"/><ellipse cx="7" cy="-9.6" rx="3.8" ry="6.8" fill="var(--pb)"/>
+    <g class="head"><circle cx="8" cy="-22" r="6.2" fill="var(--pf)"/><ellipse cx="12.8" cy="-20.8" rx="3.4" ry="2.8" fill="var(--pf)"/>
+    <path d="M4.4 -26.6L5.4 -33.6 9 -27.4Z" fill="var(--pf)"/><path d="M5.4 -33.6l-.6-1.8 1.4 1.2z" fill="var(--pd)"/>
+    <ellipse cx="13.6" cy="-19.6" rx="2" ry="1.4" fill="var(--pb)"/><circle cx="15.8" cy="-21" r=".9" fill="#1b140c"/>
+    <g class="eo"><circle cx="10.4" cy="-23.4" r="1.35" fill="#1b140c"/><circle cx="10.8" cy="-23.8" r=".45" fill="#fff"/></g>
+    <path class="es" d="M9 -23.2q1.4 1.2 2.8 0" stroke="#1b140c" stroke-width=".9" fill="none" stroke-linecap="round"/></g>
+    <g class="acorn"><ellipse cx="12.4" cy="-12.6" rx="2.2" ry="2.8" fill="#9a6a2a"/><path d="M10 -13.8q2.4-2.8 4.8 0z" fill="#5a3a14"/></g>
+    <path d="M9 -14q2 2.4 4 1.6M8.6 -12q2.2 2 4 1.2" stroke="var(--pd)" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+    <ellipse cx="6" cy="-1.2" rx="5" ry="1.8" fill="var(--pd)"/></g>`;
+}
+const PET_COL = { squirrel: ['#b8652a', '#f1d6ae', '#7a3f17'], owl: ['#8a6a48', '#e9dcc0', '#5e4630'], fox: ['#d0742c', '#f6eadb', '#6a3412'] };
+const PET_SAY = {
+  sleep: ['Ш-ш… я сплю. Добраніч 🌙', 'Завтра буде нова сторінка.', 'Уже пізно. Відпочинь, справи почекають.'],
+  joy: ['Усе зроблено! Ти молодець 🎉', 'Дуб тобою пишається 🌳', 'Сьогоднішня сторінка заповнена. Відпочинь!'],
+  sad: ['Я поруч. Може, кілька спокійних вдихів?', 'Важкий день мине. Тримайся 🤍', 'Запиши в щоденник, що тяжить. Стане легше.'],
+  worry: ['Є прострочені справи. Почнімо з однієї?', 'Одна маленька справа, і буде легше.', 'Переклади, що не встигаєш, на завтра.'],
+  busy: ['Уже {d} зроблено, лишилось {l}. Вперед!', 'Ще {l}, і буде свято 🌰', 'Ти на правильному шляху.'],
+  start: ['Справ на сьогодні: {l}. З якої почнемо?', 'Доброго дня! Я постережу твій список.', 'Почни з найменшої справи.'],
+  idle: ['Тиха сторінка. Час для мрій?', 'Запиши справу, а я постережу.', 'Гарний день, щоб посидіти під дубом.']
+};
+function petState() {
+  const t = todayS(), h = new Date().getHours();
+  const todays = S.tasks.filter(x => x.date === t), done = todays.filter(x => x.done).length;
+  const overdue = S.tasks.filter(x => !x.done && x.date && x.date < t).length, left = todays.length - done;
+  const md = (XM().days[t] || {}).m;
+  const st = h >= 23 || h < 6 ? 'sleep' : md && md <= 2 ? 'sad' : todays.length && !left ? 'joy' : overdue ? 'worry' : done ? 'busy' : left ? 'start' : 'idle';
+  return { st, done, left, md };
+}
+function petLayer(g) {
+  const kind = petKind(); if (kind === 'none') return '';
+  const { st, done } = petState();
+  const seen = lsJ('petSeen', {}); const t = todayS(); const hop = seen.d === t && done > (seen.n || 0);
+  lsSet('petSeen', JSON.stringify({ d: t, n: done }));
+  let x, y, s = 1.25 * Math.min(g.k, 1.05);
+  if (kind === 'fox' || g.mono) { x = g.tx + (g.mono ? 46 : 44 * g.k); y = g.gy + (g.mono ? 0 : 2); }
+  else if (kind === 'owl') { x = g.fork[0] + 2; y = g.fork[1] + 2; s = 1.4 * Math.min(g.k, 1.05); }
+  else { x = g.fork[0] + 4; y = g.fork[1] + 3; }
+  const [pf, pb, pd] = g.mono ? ['currentColor', 'var(--card)', 'currentColor'] : PET_COL[kind];
+  const flip = kind === 'fox' || g.mono ? '' : '';
+  return `<g class="pet ${st}${hop ? ' hop' : ''}${g.mono ? ' mono' : ''}" data-pet="${kind}" role="button" aria-label="${PETS.find(p => p[0] === kind)[1]} на дубі. Торкнись" style="--pf:${pf};--pb:${pb};--pd:${pd}" transform="translate(${F1(x)} ${F1(y)}) scale(${F1(s)})${flip}">
+    <ellipse cx="2" cy="0" rx="11" ry="2.2" fill="#000" opacity="${g.mono ? 0 : .18}"/>${petBody(kind)}
+    <g class="zz" fill="${g.mono ? 'currentColor' : '#8a7a60'}" font-family="Georgia,serif" font-style="italic"><text x="12" y="-34" font-size="7">z</text><text x="17" y="-40" font-size="9">z</text></g></g>`;
+}
+function oakDecor(svg) {
+  const mode = oakMode(), g = oakGeo(mode);
+  const ML = monthLook(); OAK.fallKind = ML.fall === 'snow' || ML.fall === 'petal' ? ML.fall : null; OAK.fallCols = ML.cols || null; OAK.fallEvery = ML.every || 0;
+  const add = (sceneOn() ? monthLayer(g) : '') + petLayer(g);
+  return add ? svg.replace('<g id="falls"></g>', add + '<g id="falls"></g>') : svg;
+}
+function petSay(el) {
+  document.querySelectorAll('.petsay').forEach(x => x.remove());
+  const { st, done, left } = petState(); const L = PET_SAY[st];
+  const k = (PET_SAY.i = ((PET_SAY.i || 0) + 1)) % L.length;
+  let txt = L[k].replace('{d}', done).replace('{l}', left);
+  if (petKind() === 'squirrel' && season() === 'winter' && k === 0 && st !== 'sleep') txt = 'Я сховала жолуді на зиму 🌰 ' + txt;
+  const r = el.getBoundingClientRect(); const b = document.createElement('div'); b.className = 'petsay'; b.textContent = txt;
+  b.style.left = Math.min(innerWidth - 120, Math.max(120, r.left + r.width / 2)) + 'px'; b.style.top = (r.top - 6) + 'px';
+  document.body.appendChild(b); setTimeout(() => b.remove(), 4200);
+  el.classList.remove('hop'); void el.getBBox(); el.classList.add('hop'); setTimeout(() => el.classList.remove('hop'), 1500);
+  try { buzz(10); } catch (e) {}
+}
+document.addEventListener('click', e => {
+  const p = e.target.closest && e.target.closest('[data-pet]'); if (!p) return;
+  e.stopPropagation(); e.preventDefault(); petSay(p);
+}, true);
+document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('[data-pet]'))) document.querySelectorAll('.petsay').forEach(x => x.remove()); }, true);
+window.addEventListener('scroll', () => document.querySelectorAll('.petsay').forEach(x => x.remove()), { passive: true });
+
+/* ---------- сцена під дубом: предмети відкривають розділи ---------- */
+const UNDER = [
+  { k: 'money', n: 'Фінанси', ok: () => plugOn('money'), open: () => { ui.plug = 'money'; go('bookmarks'); },
+    svg: `<g class="chest"><rect x="7" y="20" width="34" height="17" rx="2.5" fill="#7a4a22"/><path d="M7 26h34M7 32h34" stroke="#5a3416" stroke-width="1"/><path d="M13 20v17M35 20v17" stroke="#c9a54a" stroke-width="2.2"/>
+      <g class="lid"><path d="M7 21v-5q0-8 17-8t17 8v5z" fill="#8a5a2c"/><path d="M13 21v-11M35 21v-11" stroke="#c9a54a" stroke-width="2.2"/><path d="M7 21h34" stroke="#5a3416" stroke-width="1.2"/></g>
+      <rect x="21" y="18" width="6" height="7" rx="1.2" fill="#e0b040"/><circle cx="24" cy="21.2" r="1" fill="#5a3416"/><path class="glint" d="M38 9l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="#fff6c8"/></g>` },
+  { k: 'diary', n: 'Щоденник', ok: () => plugOn('diary'), open: () => { ui.plug = 'diary'; go('bookmarks'); },
+    svg: `<path d="M9 38l3-14h24l3 14z" fill="#6a4524"/><ellipse cx="24" cy="24" rx="12" ry="3.4" fill="#c9a06a"/><ellipse cx="24" cy="24" rx="7" ry="1.8" fill="none" stroke="#9a7044" stroke-width=".7"/>
+      <g class="book"><path d="M24 22q-7-3-13-1l1 -9q6-2 12 1z" fill="#f6ecd6" stroke="#b49a72" stroke-width=".6"/><path d="M24 22q7-3 13-1l-1-9q-6-2-12 1z" fill="#fbf3e2" stroke="#b49a72" stroke-width=".6"/>
+      <path class="pg" d="M24 22q5-2.4 10-1.4l-.8-7.4q-4.6-1-9.2 1z" fill="#f2e6cc"/><path d="M14 15.4q4-1 8 .4M14 18q4-1 8 .4M26 15.8q4-1.4 8-.4" stroke="#b49a72" stroke-width=".5" fill="none"/></g>` },
+  { k: 'goals', n: 'Цілі', ok: () => true, open: () => { ui.book = 'goals'; ui.goal = null; go('book'); },
+    svg: `<g class="scroll"><rect x="11" y="15" width="26" height="18" fill="#f3e4c2"/><path d="M15 21h18M15 25h14M15 29h16" stroke="#b49a72" stroke-width=".8"/>
+      <rect x="7" y="12" width="6" height="24" rx="3" fill="#e2cfa4" stroke="#a98b5c" stroke-width=".7"/><rect x="35" y="12" width="6" height="24" rx="3" fill="#e2cfa4" stroke="#a98b5c" stroke-width=".7"/>
+      <path d="M22 33v6l2-1.6 2 1.6v-6" fill="#a8322a"/></g>` },
+  { k: 'trips', n: 'Подорожі', ok: () => true, open: () => { ui.book = 'trips'; go('book'); },
+    svg: `<path d="M17 38h14l-3-4h-8z" fill="#6a4524"/><path d="M24 34v-3" stroke="#6a4524" stroke-width="2"/><path d="M10 20a14 14 0 0 0 28 0" fill="none" stroke="#a8791f" stroke-width="1.6"/>
+      <g class="globe"><circle cx="24" cy="19" r="11" fill="#5f8fb0"/><path d="M18 12q4 2 3 6t3 5q-2 4-5 3M28 10q-1 4 3 5t2 6" fill="#8fb05e" stroke="none"/><path d="M13 19h22M24 8q-5 11 0 22M24 8q5 11 0 22" stroke="#fff" stroke-opacity=".35" stroke-width=".6" fill="none"/></g>` },
+  { k: 'contacts', n: 'Контакти', ok: () => true, open: () => { ui.book = 'contacts'; go('book'); },
+    svg: `<g class="letters"><rect x="15" y="9" width="16" height="11" rx="1" fill="#fbf3e2" stroke="#b49a72" stroke-width=".6" transform="rotate(-8 23 14)"/><rect x="19" y="11" width="16" height="11" rx="1" fill="#f3e4c2" stroke="#b49a72" stroke-width=".6" transform="rotate(7 27 16)"/><circle cx="27" cy="17" r="1.6" fill="#a8322a"/></g>
+      <path d="M9 22h30v15H9z" fill="#2f6f73"/><path d="M9 22l15 9 15-9" fill="none" stroke="#1f4f52" stroke-width="1.2"/><rect x="20" y="26" width="8" height="2" rx="1" fill="#1f4f52"/>` },
+  { k: 'mood', n: 'Настрій', ok: () => true, open: () => { ui.book = 'mood'; go('book'); },
+    svg: `<ellipse cx="24" cy="37" rx="11" ry="2.6" fill="#8a5a2c"/><rect x="19" y="17" width="10" height="20" rx="1.5" fill="#f3e6c8"/><path d="M19 20q2 2 4 0t6 1" stroke="#d9c49a" stroke-width="1" fill="none"/><path d="M24 17v-3" stroke="#3a2a14" stroke-width="1"/>
+      <path class="flame" d="M24 14c-3-3-2-7 0-10c2 3 3 7 0 10z" fill="#f2b33a"/><path class="flame" d="M24 13c-1.4-1.6-1-3.6 0-5c1 1.4 1.4 3.4 0 5z" fill="#fff2b0"/><circle class="halo" cx="24" cy="9" r="8" fill="#ffd75a" opacity=".18"/>` }
+];
+const underSet = () => { const v = lsGet('underSet', ''); return v ? v.split(',') : UNDER.map(u => u.k); };
+function underOak() {
+  if (!underOn()) return '';
+  const on = underSet(); const L = UNDER.filter(u => on.includes(u.k) && u.ok()); if (!L.length) return '';
+  const t = todayS(), m0 = t.slice(0, 8) + '01';
+  let sum = 0, fresh = false;
+  try { for (const x of allExpenses()) { if (x.date >= m0 && x.date <= t) sum += +x.amount || 0; if (!x.car && x.date >= addDays(t, -1)) fresh = true; } } catch (e) {}
+  const lbl = u => u.k === 'money' && sum ? Math.round(sum).toLocaleString('uk-UA') + ' ₴' : u.n;
+  return `<div class="under" role="group" aria-label="Сцена під дубом">${L.map(u => `<button class="uo uo-${u.k}${u.k === 'money' && fresh ? ' new' : ''}" data-uo="${u.k}" aria-label="${u.n}${u.k === 'money' && sum ? ': за місяць ' + money(sum) : ''}"><svg viewBox="0 0 48 40" aria-hidden="true">${u.svg}</svg><small>${esc(lbl(u))}</small></button>`).join('')}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-uo]'); if (!b) return;
+  e.stopPropagation(); const u = UNDER.find(x => x.k === b.dataset.uo); if (!u) return;
+  try { buzz(8); } catch (er) {}
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { u.open(); return; }
+  b.classList.add('open'); setTimeout(() => { b.classList.remove('open'); u.open(); window.scrollTo(0, 0); }, 420);
+}, true);
+
+/* settings of the scene: in the same «Вигляд дуба» sheet */
+{ const prevPicker = oakPicker; oakPicker = function () {
+  prevPicker();
+  const sh = sheetStack[sheetStack.length - 1]?.el.querySelector('.sb'); if (!sh) return;
+  const box = document.createElement('div'); box.className = 'oakmore';
+  const draw = () => {
+    const pk = petKind(), on = underSet();
+    box.innerHTML = `<h3>Тваринка на дубі</h3><div class="chips">${PETS.map(([k, n]) => `<button class="chip${k === pk ? ' on' : ''}" data-opet="${k}">${n}</button>`).join('')}</div>
+      <p class="qhint">Тваринка радіє зробленим справам, засинає вночі, підбадьорює, коли настрій важкий. Торкнись її, і вона щось скаже.</p>
+      <label class="oset"><input type="checkbox" data-oscene ${sceneOn() ? 'checked' : ''}> Сцена місяця: ${esc(MONTH_LOOK[new Date().getMonth()].n)}</label>
+      <label class="oset"><input type="checkbox" data-ounder ${underOn() ? 'checked' : ''}> Предмети під дубом (відкривають розділи)</label>
+      ${underOn() ? `<div class="chips" style="flex-wrap:wrap">${UNDER.filter(u => u.ok()).map(u => `<button class="chip${on.includes(u.k) ? ' on' : ''}" data-ouo="${u.k}">${u.n}</button>`).join('')}</div>` : ''}`;
+  };
+  draw(); sh.appendChild(box);
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.opet) lsSet('oakPet', b.dataset.opet);
+    if (b.dataset.ouo) { const s = new Set(underSet()); s.has(b.dataset.ouo) ? s.delete(b.dataset.ouo) : s.add(b.dataset.ouo); lsSet('underSet', UNDER.map(u => u.k).filter(k => s.has(k)).join(',') || 'none'); }
+    draw(); render(); startOak();
+  });
+  box.addEventListener('change', e => {
+    if (e.target.matches('[data-oscene]')) lsSet('oakScene', e.target.checked ? '1' : '0');
+    if (e.target.matches('[data-ounder]')) lsSet('underOak', e.target.checked ? '1' : '0');
+    draw(); render(); startOak();
+  });
+}; }
+
+/* ---------- «Зміст» книги: сторінки по порядку, номери, хлібні крихти, перегортання ---------- */
+function bookPages() {
+  const L = [{ k: '', n: 'Зміст' }, { k: 'notes', n: 'Нотатки' }];
+  Object.entries(BK).forEach(([k, b]) => L.push({ k, n: b.name }));
+  PLUGINS.filter(p => plugOn(p.k)).forEach(p => L.push({ k: 'p:' + p.k, n: p.name }));
+  return L;
+}
+function bookCur() {
+  if (ui.view === 'book') return ui.book || '';
+  if (ui.view === 'notes') return 'notes';
+  if (ui.view === 'bookmarks' && ui.plug) return 'p:' + ui.plug;
+  return null;
+}
+function bookOpen(k) {
+  ui.goal = null; ui.jtag = '';
+  if (k === 'notes') { go('notes'); return; }
+  if (k.startsWith('p:')) { ui.plug = k.slice(2); if (ui.view === 'bookmarks') render(); else go('bookmarks'); window.scrollTo(0, 0); return; }
+  ui.book = k || null; if (ui.view === 'book') render(); else go('book'); window.scrollTo(0, 0);
+}
+/* the old page is copied onto a «leaf» that turns over, the new page is already underneath */
+function leafTurn(dir) {
+  if (!dir || matchMedia('(prefers-reduced-motion: reduce)').matches || lsGet('pageFlip', '1') === '0') return;
+  const v = $('#view'), r = v.getBoundingClientRect(); if (!r.height) return;
+  document.querySelectorAll('.leaf').forEach(x => x.remove());
+  const leaf = v.cloneNode(true); leaf.removeAttribute('id'); leaf.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  const cs = getComputedStyle(v);
+  leaf.className = 'leaf ' + (dir > 0 ? 'fwd' : 'bwd');
+  Object.assign(leaf.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: Math.min(r.height, innerHeight - r.top) + 'px', padding: cs.padding });
+  leaf.setAttribute('aria-hidden', 'true'); leaf.inert = true;
+  document.body.appendChild(leaf); ui.flipAt = Date.now();
+  leaf.addEventListener('animationend', e => { if (e.target === leaf) leaf.remove(); });
+  setTimeout(() => leaf.remove(), 1200);
+}
+function bookStep(n) {
+  const cur = bookCur(); if (cur === null) return false;
+  const P = bookPages(), i = P.findIndex(p => p.k === cur), j = i + n;
+  if (i < 0 || j < 0 || j >= P.length) return false;
+  leafTurn(n); bookOpen(P[j].k); return true;
+}
+function bookAfter(v) {
+  const cur = bookCur(); if (cur === null || cur === '') return;
+  const P = bookPages(), i = P.findIndex(p => p.k === cur); if (i < 0) return;
+  let sub = '';
+  if (cur === 'goals' && ui.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === ui.goal); if (g) sub = g.title; }
+  $('#view').insertAdjacentHTML('afterbegin', `<div class="crumbs"><button data-bkgo="">Зміст</button><i>›</i>${sub ? `<button data-bkgo="${esc(cur)}">${esc(P[i].n)}</button><i>›</i><b>${esc(sub)}</b>` : `<b>${esc(P[i].n)}</b>`}
+    <span class="pgn"><button data-bkstep="-1" aria-label="Попередня сторінка">‹</button><span>с. ${i + 1} з ${P.length}</span><button data-bkstep="1" aria-label="Наступна сторінка"${i + 1 >= P.length ? ' disabled' : ''}>›</button></span></div>`);
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-bkgo],[data-bkstep],[data-bk],[data-plug]'); if (!el) return;
+  const d = el.dataset, cur = bookCur();
+  if (d.bkstep) { e.stopPropagation(); bookStep(Number(d.bkstep)); return; }
+  const P = bookPages(), idx = k => P.findIndex(p => p.k === k);
+  if (d.bkgo !== undefined) { e.stopPropagation(); if (cur !== null) leafTurn(Math.sign(idx(d.bkgo) - idx(cur)) || (d.bkgo === cur ? -1 : 0)); bookOpen(d.bkgo); return; }
+  // ribbons and contents lines keep their own handlers; only add the page turn
+  if (cur === null) return;
+  const to = d.plug ? 'p:' + d.plug : d.bk; const a = idx(cur), b = idx(to);
+  if (a >= 0 && b >= 0 && a !== b) leafTurn(Math.sign(b - a));
+}, true);
+/* swipe left / right inside the Book turns pages (outside the Book it still switches tabs) */
+{ let bs = null;
+  window.addEventListener('touchstart', e => { bs = sheetStack.length || e.touches.length > 1 ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY, el: e.target, at: Date.now() }; }, { passive: true, capture: true });
+  window.addEventListener('touchend', e => {
+    const s = bs; bs = null; if (!s) return; const cur = bookCur(); if (cur === null) return;
+    const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * .6 || Date.now() - s.at > 700) return;
+    if (!s.el.closest('main') || s.el.closest('.chips,.scroll,.grid,.bkstrip,[data-task],input,textarea,select,audio,canvas,nav,.rd-on,.mcal,.tmap')) return;
+    if (cur === '' && dx > 0) return; // from the contents a swipe right still goes back to the previous tab
+    if (bookStep(dx < 0 ? 1 : -1) || cur !== '') tStart = null;
+  }, { passive: true, capture: true });
+}
+GUIDE.push(['Дуб, тваринка й Книга', `<p><b>Сцена місяця:</b> дуб щомісяця інший: сніг і снігурі взимку, проліски в березні, цвіт у квітні, ромашки й маки влітку, жолуді в серпні, листопад восени, вогники в грудні.</p>
+  <p><b>Тваринка</b> (білка, сова чи лисиця) радіє зробленим справам, підстрибує, коли закреслиш справу, засинає вночі, підбадьорює, якщо настрій «важко». Торкнись її.</p>
+  <p><b>Під дубом</b> стоять предмети: скринька → Фінанси (сума за місяць), книга на пні → Щоденник, сувій → Цілі, глобус → Подорожі, скринька з листами → Контакти, свічка → Настрій. Вибір: кнопка вигляду дуба ▾.</p>
+  <p><b>Книга:</b> «Зміст» з номерами сторінок. Торкнись розділу або свайпни вліво чи вправо, і сторінка перегорнеться. Зверху: «Зміст › розділ» і ‹ ›.</p>`]);
 
 
 boot();

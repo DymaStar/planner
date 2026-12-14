@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wis_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:clipToOutline="true">
+    <ImageView android:id="@+id/wis_oak" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/widget_oak" android:scaleType="centerCrop" android:contentDescription="@null" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/widget_shade_wisdom" android:scaleType="fitXY" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/wis_cat" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="@string/wis_title" android:fontFamily="serif" android:textStyle="bold" android:textSize="15sp"
+                android:textColor="#F3D68A" android:shadowColor="#CC120A04" android:shadowDy="1" android:shadowRadius="5" android:maxLines="1" />
+            <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:format24Hour="EEEE, d MMMM" android:format12Hour="EEEE, d MMMM" android:fontFamily="serif"
+                android:textSize="13sp" android:textColor="#FFF6E2" android:shadowColor="#CC120A04" android:shadowDy="1" android:shadowRadius="5" />
+        </LinearLayout>
+        <TextView android:id="@+id/wis_text" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:gravity="center_vertical" android:fontFamily="serif" android:textStyle="italic" android:textSize="16sp"
+            android:lineSpacingExtra="1dp" android:textColor="#FFF6E2" android:maxLines="4" android:ellipsize="end"
+            android:shadowColor="#E6120A04" android:shadowDy="1" android:shadowRadius="6" />
+        <LinearLayout android:id="@+id/wis_btns" android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal">
+            <TextView android:id="@+id/wis_add" style="@style/WisBtn" android:layout_marginEnd="4dp" android:text="@string/wis_add" />
+            <TextView android:id="@+id/wis_voice" style="@style/WisBtn" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:text="@string/wis_voice" />
+            <TextView android:id="@+id/wis_mood" style="@style/WisBtn" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:text="@string/wis_mood" />
+            <TextView android:id="@+id/wis_today" style="@style/WisBtn" android:layout_marginStart="4dp" android:text="@string/wis_today" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
