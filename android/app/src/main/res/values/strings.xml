@@ -17,4 +17,11 @@
     <string name="quick_shop">Покупки</string>
     <string name="quick_widget_name">На сьогодні: справи й покупки</string>
     <string name="quick_widget_desc">Одна кнопка, і відкривається швидкий список справ чи покупок</string>
+    <string name="wis_name">Мудрість дня і дуб</string>
+    <string name="wis_desc">Порада дня на фото дуба пори року, дата і кнопки: нова справа, голос, настрій, на сьогодні</string>
+    <string name="wis_title">Мудрість дня</string>
+    <string name="wis_add">＋ Справа</string>
+    <string name="wis_voice">Голосом</string>
+    <string name="wis_mood">Настрій</string>
+    <string name="wis_today">Сьогодні</string>
 </resources>

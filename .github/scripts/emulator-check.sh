@@ -24,6 +24,12 @@ demo winter-day-antique 11 1 antique
 demo winter-night-digital 21 12 digital
 demo spring-day-owl 10 4 owl
 
+# «Мудрість дня» widget, rendered from its RemoteViews in three sizes
+adb shell am start -W -n $PKG/.WallpaperSettingsActivity --ez demo_widget true
+shot wisdom-widget 4
+adb shell am force-stop $PKG
+adb shell dumpsys appwidget | grep -i -m3 "WisdomWidgetProvider" || true
+
 # settings screen (normal entry, same as the launcher shortcut / web menu link)
 adb shell am start -W -a android.intent.action.VIEW -d planner://wallpaper
 shot settings 4

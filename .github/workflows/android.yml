@@ -2,9 +2,9 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml', '.github/scripts/**']
+    paths: ['android/**', 'wisdom.js', '.github/workflows/android.yml', '.github/scripts/**']
   pull_request:
-    paths: ['android/**', '.github/workflows/android.yml', '.github/scripts/**']
+    paths: ['android/**', 'wisdom.js', '.github/workflows/android.yml', '.github/scripts/**']
   workflow_dispatch:
 permissions:
   contents: write

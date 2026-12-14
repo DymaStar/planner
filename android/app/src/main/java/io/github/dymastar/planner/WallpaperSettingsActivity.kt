@@ -44,6 +44,8 @@ class WallpaperSettingsActivity : Activity() {
         window.navigationBarColor = PAPER
         // Screenshot/demo mode for CI: full-screen scene with a forced time of day and month.
         if (intent.hasExtra("demo_hour")) { demo(); return }
+        // Screenshot mode for CI: the «Мудрість дня» widget in two sizes, rendered from the same RemoteViews.
+        if (intent.hasExtra("demo_widget")) { demoWidget(); return }
 
         val dm = resources.displayMetrics
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(PAPER); setPadding(dp(18f), dp(14f), dp(18f), dp(24f)) }
@@ -101,6 +103,16 @@ class WallpaperSettingsActivity : Activity() {
         if (intent.hasExtra("demo_month")) v.scene.demoMonth = intent.getIntExtra("demo_month", 6)
         intent.getStringExtra("demo_style")?.let { st -> v.scene.prefs = OakPrefs.load(this).copy(style = st) }
         setContentView(v)
+    }
+
+    private fun demoWidget() {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.rgb(0x2E, 0x3B, 0x4A)) }
+        for ((w, h) in listOf(360 to 180, 360 to 110, 250 to 80)) {
+            val opts = Bundle().apply { putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, w); putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h) }
+            val v = WisdomWidgetProvider.build(this, opts).apply(this, col)
+            col.addView(v, LinearLayout.LayoutParams(dp(w.toFloat()), dp(h.toFloat())).apply { bottomMargin = dp(18f) })
+        }
+        setContentView(col)
     }
 
     private fun section(root: LinearLayout, title: String) {

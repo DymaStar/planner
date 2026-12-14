@@ -22,6 +22,8 @@ android {
         }
     }
     buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+    // «Мудрість дня» for the home-screen widget: the same wisdom.js as the web app, copied into the APK's assets
+    sourceSets { main { assets.srcDirs += ["$buildDir/generated/wisdom"] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
     lint {
@@ -33,3 +35,9 @@ android {
     }
 }
 dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
+
+def copyWisdom = tasks.register('copyWisdom', Copy) {
+    from(rootProject.file('../wisdom.js'))
+    into("$buildDir/generated/wisdom")
+}
+tasks.named('preBuild') { dependsOn copyWisdom }
