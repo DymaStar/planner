@@ -5299,7 +5299,7 @@ GUIDE.push(['Дуб, тваринка й Книга', `<p><b>Сцена міся
    Ключ і листування живуть лише в localStorage цього телефона (aiKey_<провайдер>, aiChat) і не потрапляють у резервну копію.
    Запит іде прямо з браузера до провайдера, без нашого сервера. Порадник лише радить: нічого в застосунку не змінює.
    Новий провайдер = ще один запис в AI_PROV з полями name, free, keyUrl, steps, model, chat(key, model, system, msgs) і, за бажанням, models(key).
-   Платний Claude підготовлено нижче, але вимкнено (off: true), поки Дмитро не вирішить. */
+   Платний Claude (paid: true) зʼявляється у виборі лише тоді, коли в налаштуваннях вставлено ключ Anthropic; за замовчуванням працюють безкоштовні. */
 BK.advisor = { name: 'Порадник', hint: 'порада від ШІ з урахуванням справ, цілей і настрою', c: '#3f6f5a' };
 ui.aiBusy = false; ui.aiDraft = '';
 const aiErr = (code, msg) => Object.assign(new Error(msg), { code });
@@ -5353,10 +5353,11 @@ const AI_PROV = {
     steps: ['Відкрий <b>console.groq.com/keys</b> (кнопка нижче) і ввійди через Google або пошту.', 'Натисни <b>Create API Key</b>, назви його, наприклад, «planner».', 'Скопіюй ключ одразу: він починається з <b>gsk_…</b> і показується лише один раз.', 'Повернись сюди, встав ключ і натисни «Зберегти».'],
     ...aiOpenAI('https://api.groq.com/openai/v1')
   },
-  // Платний, вимкнено до розмови з Дмитром. Щоб увімкнути: прибрати off: true. Ключ той самий, що й для фото (claudeKey).
+  // Платний: активний лише з ключем. Ключ той самий, що й для розпізнавання фото (claudeKey).
   claude: {
-    name: 'Claude (Anthropic)', free: false, off: true, model: 'claude-haiku-5-5', keyUrl: 'https://console.anthropic.com/settings/keys', keyLike: /^sk-ant-/, keyLs: 'claudeKey',
-    note: 'Платний: оплата окремо за кожен запит з балансу API в консолі Anthropic (не з підписки Claude).', steps: [],
+    name: 'Claude (Anthropic)', free: false, paid: true, model: 'claude-haiku-5-5', keyUrl: 'https://console.anthropic.com/settings/keys', keyLike: /^sk-ant-/, keyLs: 'claudeKey',
+    note: 'Платний. Оплачується окремо від підписки Claude: ти поповнюєш баланс API в консолі Anthropic, і з нього списується кілька центів за десятки запитань. Без поповненого балансу ключ не працює. Цей самий ключ вмикає й розпізнавання фото через Claude.',
+    steps: ['Відкрий <b>console.anthropic.com</b> (кнопка нижче) і зареєструйся або ввійди.', 'Розділ <b>Billing</b> (Оплата): додай картку й поповни баланс, наприклад на 5 $. Можна вимкнути автопоповнення, тоді більше не спише.', 'Розділ <b>API Keys</b> → <b>Create Key</b>, назви «planner».', 'Скопіюй ключ: він починається з <b>sk-ant-…</b> і показується лише один раз.', 'Встав ключ нижче й натисни «Зберегти й перевірити». Claude зʼявиться у виборі сервісу.'],
     async chat(key, model, system, msgs) {
       const j = await aiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         body: JSON.stringify({ model, max_tokens: 1200, system, messages: msgs.map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t })) }) });
@@ -5364,9 +5365,9 @@ const AI_PROV = {
     }
   }
 };
-const aiList = () => Object.entries(AI_PROV).filter(([, p]) => !p.off);
-const aiProvK = () => { const k = lsGet('aiProv', 'gemini'); return AI_PROV[k] && !AI_PROV[k].off ? k : 'gemini'; };
 const aiKeyLs = k => AI_PROV[k].keyLs || 'aiKey_' + k;
+const aiList = () => Object.entries(AI_PROV).filter(([k, p]) => !p.off && (!p.paid || lsGet(aiKeyLs(k))));
+const aiProvK = () => { const k = lsGet('aiProv', 'gemini'); return aiList().some(x => x[0] === k) ? k : 'gemini'; };
 const aiKey = (k = aiProvK()) => lsGet(aiKeyLs(k));
 const aiModel = (k = aiProvK()) => lsGet('aiModel_' + k) || AI_PROV[k].model;
 const aiChat = () => { try { const a = JSON.parse(lsGet('aiChat', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
@@ -5433,7 +5434,7 @@ function vAdvisor() {
   let h = bkStrip('advisor');
   if (!key) return h + aiSetupHtml(pk);
   const C = aiChat();
-  h += `<div class="aitop"><span class="qhint">${esc(P.name)} · безкоштовно</span><button class="chip" data-aiset>Налаштування</button></div>`;
+  h += `<div class="aitop"><span class="qhint">${esc(P.name)} · ${P.paid ? 'платно' : 'безкоштовно'}</span><button class="chip" data-aiset>Налаштування</button></div>`;
   h += `<div class="list aichat" id="aichat">`;
   if (!C.length) h += `<div class="aimsg a"><p>Привіт! Я бачу коротке зведення твоїх справ, цілей і настрою (що саме, можна подивитися в налаштуваннях). Запитай, з чого почати день, як рухатися до цілі чи що робити, коли важко.</p></div>`;
   h += C.map((m, i) => `<div class="aimsg ${m.r === 'u' ? 'u' : 'a'}${m.err ? ' err' : ''}"><p>${m.r === 'u' ? esc(m.t).replace(/\n/g, '<br>') : aiMd(m.t)}</p>${m.r === 'a' && !m.err ? `<button class="aicopy" data-aicopy="${i}" aria-label="Скопіювати">⧉</button>` : ''}</div>`).join('');
@@ -5455,7 +5456,23 @@ function aiSetupHtml(pk) {
     <h2 style="margin:12px 0 6px">Як отримати ключ (2 хвилини)</h2><ol class="aisteps">${P.steps.map(s => `<li>${s}</li>`).join('')}</ol>
     <a class="btn" href="${P.keyUrl}" target="_blank" rel="noopener" style="display:flex;justify-content:center;margin:8px 0 12px">Відкрити сторінку ключів ↗</a>
     <label class="fld"><span>Ключ ${esc(P.name)}</span><input class="in" id="aiKeyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="встав сюди"></label>
-    <button class="btn pri" data-aikey="${pk}" style="width:100%;margin-top:8px">Зберегти й перевірити</button></div>`;
+    <button class="btn pri" data-aikey="${pk}" style="width:100%;margin-top:8px">Зберегти й перевірити</button></div>
+    <p style="text-align:center;margin:12px 0 0"><button class="lnk" data-aiclaude>Маю платний ключ Claude</button></p>`;
+}
+// окреме вікно для платного Claude: він зʼявляється у виборі лише після збереження ключа
+function aiClaudeSheet() {
+  const P = AI_PROV.claude, has = !!aiKey('claude');
+  const sh = openSheet(`${sheetHead('Платний Claude')}<div class="sb"><p class="qhint" style="margin:0 0 8px">${esc(P.note)}</p>
+    ${has ? '<p style="margin:0 0 8px"><b>Ключ уже збережено.</b> Claude є у виборі сервісу.</p>' : ''}
+    <ol class="aisteps">${P.steps.map(x => `<li>${x}</li>`).join('')}</ol>
+    <a class="btn" href="${P.keyUrl}" target="_blank" rel="noopener" style="display:flex;justify-content:center;margin:8px 0 12px">Відкрити консоль Anthropic ↗</a>
+    <label class="fld"><span>Ключ Anthropic</span><input class="in" id="aiClKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${has ? 'вставити новий ключ' : 'sk-ant-…'}"></label>
+    ${has ? '<button type="button" class="btn" data-aicldel style="color:var(--acc);margin-top:8px">Видалити ключ Claude</button>' : ''}</div>
+    <div class="btns"><button class="btn" data-close>Закрити</button><button class="btn pri" data-aiclok>Зберегти й перевірити</button></div>`, { full: true, noFocus: true, onClose: () => render() });
+  bindClose(sh);
+  sh.querySelector('[data-aiclok]').onclick = async ev => { ev.target.disabled = true; const ok = await aiSaveKey('claude', sh.querySelector('#aiClKey').value); ev.target.disabled = false; if (ok) closeSheet(); };
+  const del = sh.querySelector('[data-aicldel]');
+  if (del) del.onclick = async () => { if (!await confirmBox('Видалити ключ Claude? Розпізнавання фото теж перейде на телефон.', 'Видалити')) return; lsSet('claudeKey', null); if (lsGet('ocrMode') === 'claude') lsSet('ocrMode', 'local'); if (lsGet('aiProv') === 'claude') lsSet('aiProv', 'gemini'); closeSheet(); toast('Ключ видалено'); };
 }
 async function aiSaveKey(pk, v) {
   v = String(v || '').trim().replace(/\s+/g, '');
@@ -5467,7 +5484,9 @@ async function aiSaveKey(pk, v) {
     if (e.code === 'model' && AI_PROV[pk].models) { const ok = await aiPickModel(pk, v); if (!ok) { toast(e.message); return false; } }
     else if (e.code !== 'limit') { toast(e.message); return false; }
   }
-  lsSet(aiKeyLs(pk), v); lsSet('aiProv', pk); toast('Ключ збережено. Можна питати!'); return true;
+  lsSet(aiKeyLs(pk), v);
+  if (AI_PROV[pk].paid) { toast('Claude додано. Обери його в «Налаштування → Сервіс», коли захочеш'); return true; }
+  lsSet('aiProv', pk); toast('Ключ збережено. Можна питати!'); return true;
 }
 // якщо стандартна модель зникла, беремо першу придатну зі списку провайдера
 async function aiPickModel(pk, key) {
@@ -5499,7 +5518,8 @@ function aiSettings() {
     <div class="fld"><span>Що бачить Порадник</span><div class="chips" style="flex-wrap:wrap">${AI_CTX.map(([k, n]) => `<button type="button" class="chip${aiCtxHas(k) ? ' on' : ''}" data-aictx="${k}">${n}</button>`).join('')}</div></div>
     <button type="button" class="btn" data-aipeek>Показати, що надсилається</button>
     <p class="qhint" style="margin:6px 0">Надсилається лише коротке текстове зведення й твоє запитання. Фото, контакти, «Мої дані» й ключі не надсилаються ніколи.</p>
-    <button type="button" class="btn" data-aidelkey style="color:var(--acc)">Видалити ключ ${esc(AI_PROV[pk].name)}</button></div>
+    <button type="button" class="btn" data-aiclaude>${aiKey('claude') ? 'Платний Claude: ключ, видалення' : 'Підключити платний Claude (необовʼязково)'}</button>
+    ${AI_PROV[pk].paid ? '' : `<button type="button" class="btn" data-aidelkey style="color:var(--acc)">Видалити ключ ${esc(AI_PROV[pk].name)}</button>`}</div>
     <div class="btns"><button class="btn pri" data-close>Готово</button></div>`, { onClose: () => render() });
   bindClose(sh);
   const sel = sh.querySelector('#aiMod'); sel.onchange = () => lsSet('aiModel_' + pk, sel.value);
@@ -5509,6 +5529,7 @@ function aiSettings() {
     else if (d.aictx) { const o = aiCtxOn(); o[d.aictx] = !aiCtxHas(d.aictx); lsSet('aiCtx', JSON.stringify(o)); b.classList.toggle('on'); }
     else if ('aimods' in d) { b.disabled = true; b.textContent = 'Завантажую…'; try { const L = await AI_PROV[pk].models(aiKey(pk)); const cur = aiModel(pk); sel.innerHTML = [...new Set([cur, ...L])].map(m => `<option${m === cur ? ' selected' : ''}>${esc(m)}</option>`).join(''); b.textContent = `Моделей: ${L.length}. Обери вище`; } catch (e) { toast(e.message); b.textContent = 'Завантажити список моделей'; b.disabled = false; } }
     else if ('aipeek' in d) { const s2 = openSheet(`${sheetHead('Що бачить Порадник')}<div class="sb"><pre class="aipeek">${esc(aiContext())}</pre></div><div class="btns"><button class="btn pri" data-close>Закрити</button></div>`, { full: true }); bindClose(s2); }
+    else if ('aiclaude' in d) { closeSheet(); aiClaudeSheet(); }
     else if ('aidelkey' in d) { if (await confirmBox('Видалити ключ з цього телефона?', 'Видалити')) { lsSet(aiKeyLs(pk), null); closeSheet(); toast('Ключ видалено'); } }
   });
 }
@@ -5518,6 +5539,7 @@ document.addEventListener('click', async e => {
   if (d.aiprov) { lsSet('aiProv', d.aiprov); render(); }
   else if (d.aikey) { el.disabled = true; const ok = await aiSaveKey(d.aikey, $('#aiKeyIn')?.value); el.disabled = false; if (ok) render(); }
   else if ('aiset' in d) aiSettings();
+  else if ('aiclaude' in d) aiClaudeSheet();
   else if (d.aiq) aiAsk(d.aiq);
   else if ('aisend' in d) aiAsk($('#aiIn')?.value);
   else if ('aiclear' in d) { if (await confirmBox('Стерти розмову з Порадником?', 'Стерти')) { lsSet('aiChat', null); render(); } }
@@ -5534,6 +5556,7 @@ document.addEventListener('input', e => { if (e.target.id === 'aiIn') ui.aiDraft
 document.addEventListener('keydown', e => { if (e.target.id === 'aiIn' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches) { e.preventDefault(); aiAsk(e.target.value); } });
 GUIDE.push(['Порадник', `<p>У Книзі стрічка <b>Порадник</b>: чат зі штучним інтелектом. Він бачить коротке зведення справ, цілей, настрою (і, якщо дозволиш, щоденника) та радить, що робити.</p>
   <p>Безкоштовно з твоїм особистим ключем <b>Gemini</b> (aistudio.google.com/apikey) або <b>Groq</b> (console.groq.com/keys). Покрокова інструкція є на самій сторінці. Ключ зберігається лише на цьому телефоні й не потрапляє в резервну копію.</p>
+  <p>За бажанням можна підключити платний <b>Claude</b>: Порадник → «Маю платний ключ Claude». Його оплата окрема від підписки, з балансу в консолі Anthropic. Без ключа Claude неактивний.</p>
   <p>Порадник нічого не змінює сам: якщо порадить справу, додай її звичайним способом.</p>`]);
 
 boot();
