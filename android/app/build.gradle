@@ -12,6 +12,14 @@ android {
         targetSdk 34
         versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
         versionName '1.' + (System.getenv('VERSION_CODE') ?: '0')
+        // the web app's address comes from gradle.properties (planner.siteUrl) so a host move is a one-line change
+        def site = new URI(project.findProperty('planner.siteUrl') ?: 'https://dymastar.github.io/planner/')
+        def origin = "${site.scheme}://${site.host}"
+        def path = (site.path ?: '/').replaceAll('/+$', '')
+        manifestPlaceholders = [siteUrl: site.toString(), siteHost: site.host, sitePath: path ?: '/']
+        resValue 'string', 'site_url', site.toString()
+        // quotes escaped (\\") because resValue writes the text into strings XML as is
+        resValue 'string', 'asset_statements', '[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": { \\"namespace\\": \\"web\\", \\"site\\": \\"' + origin + '\\" } }]'
     }
     signingConfigs {
         release {

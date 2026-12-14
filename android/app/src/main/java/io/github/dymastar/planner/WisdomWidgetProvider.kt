@@ -82,7 +82,7 @@ class WisdomWidgetProvider : AppWidgetProvider() {
         }
 
         private fun open(ctx: Context, page: String, code: Int): PendingIntent = PendingIntent.getActivity(ctx, code,
-            Intent(Intent.ACTION_VIEW, Uri.parse(QuickLinks.url(page)), ctx, LauncherActivity::class.java)
+            Intent(Intent.ACTION_VIEW, Uri.parse(QuickLinks.url(ctx, page)), ctx, LauncherActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 

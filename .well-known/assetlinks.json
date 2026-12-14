@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.dymastar.planner",
+    "sha256_cert_fingerprints": ["27:71:AF:1E:6D:F0:42:25:70:10:72:57:FB:8F:6C:62:4F:B3:A8:BB:0C:1C:10:08:7E:97:BD:C8:BB:CB:82:C4"]
+  }
+}]

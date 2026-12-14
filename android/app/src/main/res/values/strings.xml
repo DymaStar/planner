@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Планувальник</string>
-    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://dymastar.github.io\" } }]</string>
     <string name="wp_name">Дуб з годинником</string>
     <string name="wp_desc">Живий дуб: ранок і вечір, листя на вітрі, сніг, листопад, світлячки, і годинник з датою</string>
     <string name="wp_short">Жива заставка</string>

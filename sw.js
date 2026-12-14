@@ -1,13 +1,17 @@
-const CACHE = 'planner-v28';
-const FILES = ['./', './index.html', './app.js', './wisdom.js', './android.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './vendor/world.js'];
+const CACHE = 'planner-v29';
+const FILES = ['./', './app.js', './wisdom.js', './android.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './vendor/world.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'planner-state').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // network-first (revalidated) so updates arrive; cache fallback offline
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin || req.url.includes('__state')) return;
-  e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return r; })
-    .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
+  // behind a login gate (Cloudflare Access) an expired session turns file requests into redirects to the login page:
+  // pages go to the login, files fall back to the cached copy
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)); return r; }
+    if (req.mode !== 'navigate' && (r.redirected || r.type === 'opaque' || r.type === 'opaqueredirect')) return caches.match(req, { ignoreSearch: true }).then(c => c || r);
+    return r; })
+    .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./'))));
 });
 // background check (Chrome on Android, installed app): reminders + morning scroll
 async function check() {
