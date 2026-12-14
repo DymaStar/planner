@@ -620,7 +620,7 @@ function vToday() {
     <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
     <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
     ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
-    ${tripsToday()}${typeof goalsToday === 'function' ? goalsToday() : ''}${moodToday()}${todayPlugins()}${backupNudge()}`;
+    ${tripsToday()}${typeof goalsToday === 'function' ? goalsToday() : ''}${moodToday()}${typeof bodyToday === 'function' ? bodyToday() : ''}${todayPlugins()}${backupNudge()}`;
 }
 function vCalendar() {
   if (!ui.calMonth) ui.calMonth = ui.calSel.slice(0, 7);
@@ -1978,8 +1978,11 @@ function vBook() {
   if (k === 'trips') return vTrips();
   if (k === 'mood') return vMood();
   if (k === 'goals') return vGoals();
+  if (k === 'wheel') return vWheel();
+  if (k === 'body') return vBody();
+  if (k === 'calm') return vCalm();
   const J = XD('journal').list;
-  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length, goals: (S.extra.goals?.list || []).filter(g => !g.done).length }; J.forEach(x => cnt[x.kind]++);
+  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length, goals: (S.extra.goals?.list || []).filter(g => !g.done).length, body: Object.keys(S.extra.body?.days || {}).length, calm: (S.extra.calm?.log || []).length }; J.forEach(x => cnt[x.kind]++);
   const line = (attr, c, n, h, num) => `<button class="row toc" ${attr}><i class="tocrib" style="--c:${c}"></i><span class="main"><span class="t">${esc(n)}</span><span class="s"><span>${esc(h)}</span></span></span>${num ? `<span class="tocn">${num}</span>` : ''}</button>`;
   return `<p class="qhint" style="margin:0 0 10px">Зміст книги. Кожна стрічка-закладка відкриває свою сторінку.</p><div class="list">` +
     line('data-bk="notes"', '#5c6b3a', 'Нотатки', 'текстові й голосові', S.notes.length) +
@@ -4077,6 +4080,480 @@ document.addEventListener('input', e => { if (e.target.id === 'pq') projPreview(
 document.addEventListener('change', e => { if (e.target.id === 'pqcomma') { lsSet('qkComma', e.target.checked ? '1' : '0'); projPreview(); } });
 document.addEventListener('keydown', e => { if (e.target.id === 'pq' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); projAddMany(ui.proj); } });
 
+
+
+/* ---------- wave 8: wheel of balance, body, calm ----------
+   extra.wheel = { set, names: {set: [8]}, skin: 'book'|'mandala', m: { 'YYYY-MM': { set, v: [8 × 1..10] } } }
+   extra.body  = { days: { date: { g: [group], ex: {key: n}, run, km, walk, feel, note, water, sleep, weight, bp: [{s,d,p,t}] } }, my: [{k,n,step,g}], waterGoal }
+   extra.calm  = { fills: {region: color}, log: [{s, b, a, at}] } (the before/after mark also goes to mood.days[date].calm) */
+BK.wheel = { name: 'Колесо балансу', hint: '8 сфер життя: оцінка раз на місяць', c: '#7a4f8f' };
+BK.body = { name: 'Тіло', hint: 'тренування, тиск, вода, сон, вага', c: '#a8452f' };
+BK.calm = { name: 'Спокій', hint: 'дихання, мелодії, мандала, стани', c: '#2f5f9a' };
+ui.wheelM = ''; ui.bodyD = ''; ui.bodyM = '';
+const XW = () => { const W = S.extra.wheel = S.extra.wheel || {}; W.set = W.set || 'life'; W.names = W.names || {}; W.m = W.m || {}; W.skin = W.skin || 'book'; return W; };
+const XB = () => { const B = S.extra.body = S.extra.body || {}; B.days = B.days || {}; B.my = B.my || []; B.waterGoal = B.waterGoal || 8; return B; };
+const XC = () => { const C = S.extra.calm = S.extra.calm || {}; C.fills = C.fills || {}; C.log = C.log || []; return C; };
+const W_SETS = {
+  life: { n: 'Життя', s: ['Здоровʼя', 'Сімʼя', 'Стосунки', 'Робота', 'Гроші', 'Розвиток', 'Відпочинок', 'Духовність'] },
+  biz: { n: 'Бізнес', s: ['Продукт', 'Клієнти', 'Продажі', 'Фінанси', 'Команда', 'Маркетинг', 'Процеси', 'Я як власник'] },
+  mind: { n: 'Ментальне', s: ['Сон', 'Енергія', 'Без тривоги', 'Радість', 'Спокій', 'Люди поруч', 'Сенс', 'Тіло'] }
+};
+const W_COL = ['#a8452f', '#b8652a', '#b0852a', '#4f7a3a', '#2f6f73', '#2f5f9a', '#5a4f9a', '#8a4a7a'];
+const W_STEPS = {
+  life: [['Прогулянка 20 хвилин', 'Лягти спати до 23:00', 'Записатися на огляд до лікаря'], ['Подзвонити батькам', 'Вечеря разом без телефонів', 'Спільна прогулянка на вихідних'], ['Написати другові, з яким давно не говорив', 'Сказати близькій людині «дякую»', 'Запланувати зустріч'],
+    ['Скласти 3 головні справи на тиждень', 'Закінчити одну відкладену справу', 'Навести лад на робочому місці'], ['Записати витрати за тиждень', 'Відкласти 10% з наступного доходу', 'Скасувати непотрібну підписку'], ['Прочитати 10 сторінок', 'Подивитися один корисний урок', 'Вивчити 10 нових слів'],
+    ['Вечір без роботи', 'Година на хобі', 'Вихідний без планів'], ['10 хвилин тиші вранці', 'Записати 3 вдячності', 'Зробити добру справу']]
+};
+const wNames = (W = XW()) => (W.names[W.set] && W.names[W.set].length === 8 ? W.names[W.set] : W_SETS[W.set].s);
+const wVals = k => { const e = XW().m[k]; return e && e.set === XW().set ? e.v : null; };
+const pp = (r, a) => [(r * Math.sin(a)).toFixed(1), (-r * Math.cos(a)).toFixed(1)];
+function wheelSvg(v, prev, names, skin, big) {
+  const R = 118, n = 8, step = Math.PI * 2 / n;
+  const sector = (r, i) => { if (r <= 0) return ''; const a0 = i * step - step / 2, a1 = a0 + step; return `M0 0L${pp(r, a0)}A${r} ${r} 0 0 1 ${pp(r, a1)}Z`; };
+  let h = `<svg class="wheel${skin === 'mandala' ? ' wm' : ''}" viewBox="-222 -160 444 320" role="img" aria-label="Колесо балансу">`;
+  if (skin === 'mandala') {
+    h += `<defs>${v.map((x, i) => `<clipPath id="wc${i}"><circle r="${(30 + (R - 30) * (x || 0) / 10).toFixed(1)}"/></clipPath>`).join('')}</defs><circle r="${R + 14}" class="wmbg"/>`;
+    for (let i = 0; i < n; i++) { const a = i * step; const pet = (w, aa) => `M${pp(26, aa)}Q${pp(R * .62, aa - w)} ${pp(R, aa)}Q${pp(R * .62, aa + w)} ${pp(26, aa)}Z`;
+      const d = pet(.32, a); h += `<path d="${d}" class="wmp"/><path d="${d}" class="wmf" clip-path="url(#wc${i})"/>`;
+      const d2 = pet(.16, a + step / 2); h += `<path d="${d2}" class="wmp2"/>`; }
+    for (let i = 0; i < 24; i++) { const [x, y] = pp(R + 8, i * Math.PI / 12); h += `<circle cx="${x}" cy="${y}" r="2" class="wmd"/>`; }
+    h += `<circle r="24" class="wms"/>`;
+  } else {
+    for (let k = 2; k <= 10; k += 2) h += `<circle r="${R * k / 10}" class="wgl"/>`;
+    v.forEach((x, i) => { h += `<path d="${sector(R * (x || 0) / 10, i)}" fill="${W_COL[i]}" class="wsec"/>`; });
+    for (let i = 0; i < n; i++) h += `<line x1="0" y1="0" x2="${pp(R, i * step - step / 2)[0]}" y2="${pp(R, i * step - step / 2)[1]}" class="wgl"/>`;
+    h += `<circle r="${R}" class="wgo"/>`;
+  }
+  if (prev) h += `<path d="${prev.map((x, i) => { const a0 = i * step - step / 2, a1 = a0 + step, r = R * x / 10; return `${i ? 'L' : 'M'}${pp(r, a0)}A${r} ${r} 0 0 1 ${pp(r, a1)}`; }).join('')}Z" class="wprev"/>`;
+  names.forEach((nm, i) => { const a = i * step; const [x, y] = pp(R + (skin === 'mandala' ? 26 : 16), a); const anc = Math.abs(+x) < 8 ? 'middle' : +x > 0 ? 'start' : 'end';
+    h += `<text x="${x}" y="${(+y + (+y > 8 ? 10 : +y < -8 ? -2 : 4)).toFixed(1)}" text-anchor="${anc}" class="wlab">${esc(nm.length > 12 ? nm.slice(0, 11) + '…' : nm)}${v[i] ? ` <tspan class="wnum">${v[i]}</tspan>` : ''}</text>`; });
+  return h + '</svg>';
+}
+function vWheel() {
+  const W = XW(), t = todayS(), k = ui.wheelM || monthKey(t), names = wNames();
+  const cur = wVals(k), prevK = shiftMonth(k, -1), prev = wVals(prevK);
+  const v = cur || Array(8).fill(0);
+  let h = bkStrip('wheel');
+  h += `<div class="chips">${Object.entries(W_SETS).map(([key, s]) => `<button class="chip${W.set === key ? ' on' : ''}" data-wset="${key}">${s.n}</button>`).join('')}<button class="chip" data-wskin>${W.skin === 'mandala' ? 'Вигляд: мандала' : 'Вигляд: книга'}</button></div>`;
+  h += `<div class="calhead"><button class="ib" data-wmove="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center">${esc(monthName(k))}</b><button class="ib" data-wmove="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
+  h += `<div class="list wbox">${wheelSvg(v, prev, names, W.skin)}${prev ? '<p class="qhint" style="text-align:center;margin:0 0 8px">пунктир: минулий місяць</p>' : ''}</div>`;
+  if (!cur) h += `<p class="qhint" style="margin:10px 2px">Оціни кожну сферу від 1 до 10: наскільки ти задоволений нею зараз. Чесно, без «як треба». Раз на місяць достатньо.</p>`;
+  h += `<h2>Оцінка за ${esc(monthName(k))}</h2><div class="list wsl">${names.map((nm, i) => { const d = cur && prev ? cur[i] - prev[i] : 0;
+    return `<label class="row"><i class="dot" style="background:${W_COL[i]};width:12px;height:12px;flex:none"></i><span class="wn">${esc(nm)}</span><input type="range" min="0" max="10" step="1" value="${v[i] || 0}" data-wv="${i}" aria-label="${esc(nm)}"><b class="wvv" id="wvv${i}">${v[i] || '–'}</b><small class="wdl">${d ? (d > 0 ? '↑' : '↓') + Math.abs(d) : ''}</small></label>`; }).join('')}</div>`;
+  const filled = v.filter(x => x > 0);
+  if (filled.length) {
+    const avg = filled.reduce((s, x) => s + x, 0) / filled.length; const lo = v.indexOf(Math.min(...filled));
+    h += `<h2>Від оцінки до дії</h2><div class="list" style="padding:14px"><p style="margin:0 0 6px">Середнє: <b>${String(Math.round(avg * 10) / 10).replace('.', ',')}</b> з 10. Найнижча сфера: <b>${esc(names[lo])}</b> (${v[lo]}).</p>
+      <p class="qhint" style="margin:0 0 10px">Не треба виправляти все одразу. Один маленький крок у найслабшій сфері вже вирівнює колесо.</p>
+      <div class="wsteps">${(W.set === 'life' ? W_STEPS.life[lo] : [`Один маленький крок для «${names[lo]}»`]).map(s => `<button class="btn" data-wstep="${esc(s)}">+ ${esc(s)}</button>`).join('')}<button class="btn" data-wown="${lo}">Свій крок…</button></div></div>`;
+    const glist = (S.extra.goals?.list || []).filter(g => !g.done);
+    if (typeof vGoals === 'function') h += `<p class="qhint" style="margin:8px 2px">${glist.length ? `Активних цілей: ${glist.length}. ` : ''}Більший крок можна зробити ціллю у закладці <button class="lnk" data-bk="goals">Цілі</button>.</p>`;
+  }
+  const hist = Object.keys(W.m).filter(x => W.m[x].set === W.set).sort();
+  if (hist.length > 1) {
+    const last = hist.slice(-6);
+    h += `<h2>Зміни по місяцях</h2><div class="list" style="padding:12px 14px"><div class="whist">${names.map((nm, i) => `<div class="whr"><span>${esc(nm)}</span><span class="whb">${last.map(m => { const x = W.m[m].v[i] || 0; return `<i title="${esc(monthName(m))}: ${x}" style="height:${Math.max(2, x * 2.4)}px;background:${W_COL[i]}"></i>`; }).join('')}</span></div>`).join('')}</div><p class="qhint" style="margin:8px 0 0">стовпчики: ${esc(monthName(last[0]))} → ${esc(monthName(last[last.length - 1]))}</p></div>`;
+  }
+  h += `<div style="margin-top:12px"><button class="btn" data-wrename style="width:100%">Перейменувати сфери</button></div>`;
+  return h;
+}
+async function wheelSet(i, x) {
+  const W = XW(), k = ui.wheelM || monthKey(todayS());
+  const e = W.m[k] && W.m[k].set === W.set ? W.m[k] : (W.m[k] = { set: W.set, v: Array(8).fill(0) });
+  e.v[i] = x; e.at = now(); await saveE('wheel');
+}
+function wheelRename() {
+  const W = XW(), names = wNames();
+  const sh = openSheet(`${sheetHead('Сфери: ' + W_SETS[W.set].n)}<div class="sb">${names.map((n, i) => `<label class="fld"><span>Сфера ${i + 1}</span><input class="in" data-wn="${i}" value="${esc(n)}" maxlength="24"></label>`).join('')}
+    <button type="button" class="btn" data-wreset>Повернути стандартні назви</button></div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-wsave>Зберегти</button></div>`);
+  bindClose(sh);
+  sh.querySelector('[data-wreset]').onclick = async () => { delete W.names[W.set]; await saveE('wheel'); closeSheet(); render(); };
+  sh.querySelector('[data-wsave]').onclick = async () => { W.names[W.set] = [...sh.querySelectorAll('[data-wn]')].map((x, i) => x.value.trim() || W_SETS[W.set].s[i]); await saveE('wheel'); closeSheet(); render(); toast('Збережено'); };
+}
+function askText(title, label, val = '', mode = 'text') {
+  return new Promise(res => {
+    const sh = openSheet(`${sheetHead(title)}<div class="sb"><label class="fld"><span>${esc(label)}</span><input class="in" id="askx" value="${esc(val)}" inputmode="${mode}" autofocus enterkeyhint="done"></label></div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-askok>Готово</button></div>`, { onClose: () => res('') });
+    bindClose(sh); const ok = () => { const v = sh.querySelector('#askx').value.trim(); sheetStack[sheetStack.length - 1].onClose = null; closeSheet(); res(v); };
+    sh.querySelector('[data-askok]').onclick = ok; sh.querySelector('#askx').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } };
+  });
+}
+async function addStepTask(title, note) {
+  await save('tasks', { id: uid(), title: title.slice(0, 300), notes: note || '', section: '', date: todayS(), time: '', important: false, urgent: false, done: false, created: now() });
+  toast('Додано в справи на сьогодні');
+}
+
+/* body */
+const MGRP = [['chest', 'Груди', '#c0583a'], ['back', 'Спина', '#3a6ea8'], ['legs', 'Ноги', '#4f7a3a'], ['shoulders', 'Плечі', '#b0852a'], ['arms', 'Руки', '#8a4a9a'], ['abs', 'Прес', '#2f8a8a'], ['full', 'Все тіло', '#6b4a2b'], ['cardio', 'Кардіо', '#c0396a']];
+const grpOf = k => MGRP.find(g => g[0] === k);
+const EXD = [{ k: 'push', n: 'Віджимання', step: 10, g: ['chest', 'arms'] }, { k: 'squat', n: 'Присідання', step: 20, g: ['legs'] }, { k: 'pull', n: 'Підтягування', step: 5, g: ['back', 'arms'] },
+  { k: 'abs', n: 'Прес', step: 20, g: ['abs'] }, { k: 'plank', n: 'Планка, с', step: 30, g: ['abs', 'full'] }, { k: 'lunge', n: 'Випади', step: 10, g: ['legs'] }];
+const exList = () => [...EXD, ...XB().my];
+const exOf = k => exList().find(x => x.k === k) || { k, n: k, step: 1, g: [] };
+const bDay = d => XB().days[d] || {};
+const bEdit = d => { const B = XB(); return B.days[d] = B.days[d] || {}; };
+const bTrained = e => !!(e && ((e.g && e.g.length) || (e.ex && Object.values(e.ex).some(x => x > 0)) || e.run || e.walk || e.km));
+const bGroups = e => { const s = new Set(e.g || []); Object.entries(e.ex || {}).forEach(([k, n]) => { if (n > 0) exOf(k).g.forEach(g => s.add(g)); }); if (e.run || e.km) s.add('cardio'); return [...s]; };
+const num = s => { const x = parseFloat(String(s).replace(',', '.')); return isFinite(x) ? x : 0; };
+const fmtN = x => String(Math.round(x * 10) / 10).replace('.', ',');
+const bpHigh = r => r.s >= 140 || r.d >= 90, bpLow = r => r.s < 90 || r.d < 60;
+async function bodySave(d) { const B = XB(), e = B.days[d]; if (e && !Object.keys(e).some(k => { const v = e[k]; return Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.values(v).some(Boolean) : !!v; })) delete B.days[d]; await saveE('body'); }
+function bodyTrend(key, k, unit) {
+  const D = XB().days; const [y, m] = k.split('-').map(Number); const N = new Date(y, m, 0).getDate();
+  const pts = []; for (let i = 1; i <= N; i++) { const e = D[k + '-' + pad(i)]; if (e && e[key]) pts.push([i, +e[key]]); }
+  if (pts.length < 2) return '';
+  const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), sp = hi - lo || 1;
+  const X = i => 8 + (i - 1) * (284 / (N - 1)), Y = v => 52 - (v - lo) / sp * 40;
+  return `<svg class="mchart btr" viewBox="0 0 300 64"><polyline class="ml" points="${pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>${pts.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.6"/>`).join('')}
+    <text x="2" y="10" font-size="10" class="ax">${fmtN(hi)} ${unit}</text><text x="2" y="63" font-size="10" class="ax">${fmtN(lo)} ${unit}</text></svg>`;
+}
+function bodyStats(from, to) {
+  const D = XB().days; const ex = {}; let run = 0, km = 0, walk = 0, days = 0;
+  Object.keys(D).filter(d => d >= from && d <= to).forEach(d => { const e = D[d]; if (bTrained(e)) days++; Object.entries(e.ex || {}).forEach(([k, n]) => ex[k] = (ex[k] || 0) + (+n || 0)); run += +e.run || 0; km += +e.km || 0; walk += +e.walk || 0; });
+  return { ex, run, km, walk, days };
+}
+function vBody() {
+  const t = todayS(), d = ui.bodyD || t, e = bDay(d), B = XB();
+  let h = bkStrip('body');
+  h += `<div class="calhead"><button class="ib" data-bmove="-1" aria-label="Попередній день">${ICON.l}</button><b style="text-align:center">${esc(fmtDate(d).replace(/^./, c => c.toUpperCase()))}</b>${d !== t ? '<button class="chip" data-bday="">Сьогодні</button>' : ''}<button class="ib" data-bmove="1" aria-label="Наступний день"${d >= t ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
+  // workout
+  const gs = bGroups(e);
+  h += `<h2 style="margin-top:8px">Тренування</h2><div class="list bbox"><div class="bex">${exList().map(x => `<button class="bexb" data-bex="${esc(x.k)}"><b>+${x.step}</b><span>${esc(x.n)}</span>${e.ex && e.ex[x.k] ? `<i>${e.ex[x.k]}</i>` : ''}</button>`).join('')}<button class="bexb add" data-bexnew><b>+</b><span>Своя вправа</span></button></div>
+    <div class="brun"><span>Біг</span><button class="chip" data-brun="5">+5 хв</button><button class="chip" data-brun="10">+10 хв</button><b>${e.run ? e.run + ' хв' : '—'}</b><span>Ходьба</span><button class="chip" data-bwalk="15">+15 хв</button><b>${e.walk ? e.walk + ' хв' : '—'}</b></div>
+    <div class="qhint" style="margin:10px 0 4px">Групи мʼязів (позначаються й самі за вправами)</div><div class="bgr">${MGRP.map(([k, n, c]) => `<button class="emo${gs.includes(k) ? ' on' : ''}" data-bgrp="${k}" style="--mc:${c}">${n}</button>`).join('')}</div>
+    <div class="qhint" style="margin:10px 0 4px">Як почуваюсь після тренування</div><div class="bfeel">${['😫', '😕', '🙂', '😊', '💪'].map((x, i) => `<button class="${e.feel === i + 1 ? 'on' : ''}" data-bfeel="${i + 1}">${x}</button>`).join('')}</div>
+    <button class="btn" data-bmore style="width:100%;margin-top:10px">Точні числа, кілометри, нотатка…</button></div>`;
+  // measures
+  const wc = e.water || 0, wg = B.waterGoal;
+  h += `<h2>Показники дня</h2><div class="list bbox">
+    <div class="bline"><span>Вода</span><div class="bcups">${Array.from({ length: Math.max(wg, wc) }, (_, i) => `<button class="cup${i < wc ? ' on' : ''}" data-bwater="${i + 1}" aria-label="${i + 1} склянок"></button>`).join('')}</div><b>${wc}/${wg}</b></div>
+    <div class="bline"><span>Сон</span><button class="ib" data-bsleep="-0.5" aria-label="Менше">−</button><b class="bbig">${e.sleep ? fmtN(e.sleep) + ' год' : '—'}</b><button class="ib" data-bsleep="0.5" aria-label="Більше">+</button></div>
+    <div class="bline"><span>Вага</span><input class="in" id="bweight" inputmode="decimal" placeholder="кг" value="${e.weight ? fmtN(e.weight) : ''}" style="max-width:110px;min-height:42px"><button class="chip" data-bwsave>Записати</button></div>
+    <div class="bline"><span>Тиск</span><span style="flex:1">${(e.bp || []).map((r, i) => `<button class="bpv${bpHigh(r) ? ' hi' : bpLow(r) ? ' lo' : ''}" data-bpdel="${i}" title="Торкнись, щоб видалити">${r.s}/${r.d}${r.p ? ' · ♥' + r.p : ''}<small>${esc(r.t || '')}</small></button>`).join('') || '<span class="qhint">не міряв</span>'}</span><button class="chip" data-bpadd>+ Виміряти</button></div></div>`;
+  // calendar
+  const k = ui.bodyM || monthKey(d); const [y, m] = k.split('-').map(Number); const N = new Date(y, m, 0).getDate(); const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  h += `<h2>Календар тренувань</h2><div class="calhead"><button class="ib" data-bmon="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center;font-size:21px">${esc(monthName(k))}</b><button class="ib" data-bmon="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>
+    <div class="grid mgrid bgrid">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${'<span></span>'.repeat(lead)}${Array.from({ length: N }, (_, i) => {
+      const dd = k + '-' + pad(i + 1), x = B.days[dd], g = x ? bGroups(x) : [];
+      return `<button class="mday${dd === t ? ' today' : ''}${dd === d ? ' sel' : ''}" data-bday="${dd}"${dd > t ? ' disabled' : ''}><span>${i + 1}</span><i class="bdots">${g.slice(0, 4).map(q => `<b style="background:${grpOf(q)[2]}"></b>`).join('')}${x && x.water >= B.waterGoal ? '<b class="wdot"></b>' : ''}</i></button>`; }).join('')}</div>
+    <div class="blegend">${MGRP.map(([, n, c]) => `<span><b style="background:${c}"></b>${n}</span>`).join('')}<span><b class="wdot"></b>норма води</span></div>`;
+  // summary
+  const wk0 = addDays(t, -((new Date().getDay() + 6) % 7)), st = bodyStats(wk0, t), sm = bodyStats(k + '-01', k + '-31');
+  const exLine = s => Object.entries(s.ex).filter(([, n]) => n > 0).map(([q, n]) => `${esc(exOf(q).n.replace(', с', ''))} ${n}${q === 'plank' ? ' с' : ''}`).concat(s.run ? [`біг ${s.run} хв`] : [], s.km ? [`${fmtN(s.km)} км`] : [], s.walk ? [`ходьба ${s.walk} хв`] : []).join(' · ') || 'поки нічого';
+  const lastG = MGRP.map(([q, n]) => { const dd = Object.keys(B.days).filter(x => x <= t && bGroups(B.days[x]).includes(q)).sort().pop(); return { n, dd }; }).filter(x => x.dd && x.dd <= addDays(t, -7)).sort((a, b) => a.dd.localeCompare(b.dd));
+  const rec = {}; Object.values(B.days).forEach(x => Object.entries(x.ex || {}).forEach(([q, n]) => { if (n > (rec[q] || 0)) rec[q] = n; })); Object.values(B.days).forEach(x => { if (x.run > (rec._run || 0)) rec._run = x.run; });
+  h += `<h2>Підсумки</h2><div class="list" style="padding:12px 14px"><p style="margin:0 0 6px"><b>Цей тиждень:</b> днів з тренуванням ${st.days}. ${exLine(st)}</p><p style="margin:0 0 6px"><b>${esc(monthName(k)).replace(/^./, c => c.toUpperCase())}:</b> днів ${sm.days}. ${exLine(sm)}</p>
+    ${lastG.length ? `<p class="qhint" style="margin:0 0 6px">Давно не тренував: ${lastG.slice(0, 3).map(x => `${x.n} (${fmtDate(x.dd)})`).join(', ')}</p>` : ''}
+    ${Object.keys(rec).length ? `<p class="qhint" style="margin:0">Рекорди за день: ${Object.entries(rec).map(([q, n]) => q === '_run' ? `біг ${n} хв` : `${esc(exOf(q).n.replace(', с', ''))} ${n}`).join(' · ')}</p>` : ''}</div>`;
+  const tw = bodyTrend('weight', k, 'кг'), ts = bodyTrend('sleep', k, 'год');
+  if (tw || ts) h += `<h2>Вага й сон за місяць</h2><div class="list" style="padding:10px 14px">${tw ? `<div class="qhint" style="margin:0">Вага</div>${tw}` : ''}${ts ? `<div class="qhint" style="margin:6px 0 0">Сон</div>${ts}` : ''}</div>`;
+  h += `<div class="two" style="margin-top:12px"><button class="btn" data-bpreport>Тиск для лікаря</button><button class="btn" data-bwgoal>Норма води: ${wg}</button></div>
+    <p class="qhint" style="margin:12px 2px 0">Застосунок не ставить діагнозів. Позначки тиску (від 140/90 червоним, нижче 90/60 синім) лише нагадують показати записи лікарю.</p>`;
+  return h;
+}
+function bpAdd(d) {
+  const tm = new Date(); const sh = openSheet(`${sheetHead('Тиск і пульс')}<div class="sb"><div class="two"><label class="fld"><span>Верхній</span><input class="in" id="bps" type="number" inputmode="numeric" placeholder="120" autofocus></label><label class="fld"><span>Нижній</span><input class="in" id="bpd" type="number" inputmode="numeric" placeholder="80"></label></div>
+    <div class="two"><label class="fld"><span>Пульс</span><input class="in" id="bpp" type="number" inputmode="numeric" placeholder="70"></label><label class="fld"><span>Час</span><input class="in" id="bpt" type="time" value="${pad(tm.getHours())}:${pad(tm.getMinutes())}"></label></div>
+    <label class="fld"><span>Самопочуття, рука (необовʼязково)</span><input class="in" id="bpn" placeholder="ліва рука, після кави…"></label></div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-bpok>Записати</button></div>`);
+  bindClose(sh); const q = s => sh.querySelector(s);
+  q('[data-bpok]').onclick = async () => { const r = { s: +q('#bps').value, d: +q('#bpd').value, p: +q('#bpp').value || 0, t: q('#bpt').value, n: q('#bpn').value.trim() };
+    if (!(r.s > 50 && r.s < 260 && r.d > 30 && r.d < 160)) { toast('Перевір цифри тиску'); return; }
+    const e = bEdit(d); e.bp = (e.bp || []).concat(r).sort((a, b) => (a.t || '').localeCompare(b.t || '')); await bodySave(d); closeSheet(); render();
+    toast(bpHigh(r) ? 'Записано. Тиск вищий за 140/90: варто показати лікарю' : 'Записано'); };
+}
+function bodyMore(d) {
+  const e = { ...bDay(d) }; e.ex = { ...(e.ex || {}) };
+  const sh = openSheet(`${sheetHead('Тренування: ' + fmtDate(d))}<div class="sb">${exList().map(x => `<label class="fld"><span>${esc(x.n)}</span><input class="in" type="number" inputmode="numeric" data-bx="${esc(x.k)}" value="${e.ex[x.k] || ''}" placeholder="0"></label>`).join('')}
+    <div class="two"><label class="fld"><span>Біг, хв</span><input class="in" type="number" inputmode="numeric" id="brn" value="${e.run || ''}"></label><label class="fld"><span>Кілометри</span><input class="in" inputmode="decimal" id="bkm" value="${e.km ? fmtN(e.km) : ''}"></label></div>
+    <label class="fld"><span>Ходьба, хв</span><input class="in" type="number" inputmode="numeric" id="bwk" value="${e.walk || ''}"></label>
+    <label class="fld"><span>Нотатка</span><textarea class="in" id="bnt" rows="2" placeholder="Як пройшло, що болить, що наступного разу">${esc(e.note || '')}</textarea></label></div>
+    <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-bmok>Записати</button></div>`, { full: true, noFocus: true });
+  bindClose(sh); const q = s => sh.querySelector(s);
+  q('[data-bmok]').onclick = async () => { const x = bEdit(d); x.ex = {}; sh.querySelectorAll('[data-bx]').forEach(i => { const n = Math.max(0, Math.round(num(i.value))); if (n) x.ex[i.dataset.bx] = n; });
+    x.run = Math.round(num(q('#brn').value)) || 0; x.km = num(q('#bkm').value) || 0; x.walk = Math.round(num(q('#bwk').value)) || 0; x.note = q('#bnt').value.trim(); await bodySave(d); closeSheet(); render(); toast('Записано'); };
+}
+function bodyNewEx() {
+  const sh = openSheet(`${sheetHead('Своя вправа')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="bxn" placeholder="Скакалка, гантелі на біцепс…" autofocus></label>
+    <label class="fld"><span>Скільки додавати одним дотиком</span><input class="in" id="bxs" type="number" inputmode="numeric" value="10"></label>
+    <div class="fld"><span>Групи мʼязів</span><div class="bgr">${MGRP.map(([k, n, c]) => `<button type="button" class="emo" data-bxg="${k}" style="--mc:${c}">${n}</button>`).join('')}</div></div>
+    ${XB().my.length ? `<div class="qhint">Мої вправи: ${XB().my.map(x => `<button class="chip" data-bxdel="${esc(x.k)}" style="display:inline-flex;margin:4px 4px 0 0">${esc(x.n)} ✕</button>`).join('')}</div>` : ''}</div>
+    <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-bxok>Додати</button></div>`);
+  bindClose(sh); const g = new Set();
+  sh.addEventListener('click', async ev => { const b = ev.target.closest('[data-bxg]'); if (b) { const k = b.dataset.bxg; g.has(k) ? g.delete(k) : g.add(k); b.classList.toggle('on'); }
+    const del = ev.target.closest('[data-bxdel]'); if (del) { const B = XB(); B.my = B.my.filter(x => x.k !== del.dataset.bxdel); await saveE('body'); closeSheet(); render(); } });
+  sh.querySelector('[data-bxok]').onclick = async () => { const n = sh.querySelector('#bxn').value.trim(); if (!n) return; XB().my.push({ k: 'my' + uid(), n: n.slice(0, 30), step: Math.max(1, +sh.querySelector('#bxs').value || 1), g: [...g] }); await saveE('body'); closeSheet(); render(); };
+}
+function bpReport() {
+  const D = XB().days; const L = Object.keys(D).filter(d => (D[d].bp || []).length).sort().reverse().slice(0, 60);
+  if (!L.length) { toast('Записів тиску ще немає'); return; }
+  const txt = 'Тиск і пульс\n' + L.map(d => D[d].bp.map(r => `${d} ${r.t || ''}  ${r.s}/${r.d}${r.p ? '  пульс ' + r.p : ''}${r.n ? '  (' + r.n + ')' : ''}`).join('\n')).join('\n');
+  shareTxt(txt, 'Тиск і пульс');
+}
+async function shareTxt(txt, title) {
+  if (navigator.share) { try { await navigator.share({ title, text: txt }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(txt); toast('Скопійовано: встав у месенджер чи лист'); } catch (e) { toast('Не вдалося скопіювати'); }
+}
+function bodyToday() {
+  const t = todayS(), e = bDay(t), wg = XB().waterGoal, wc = e.water || 0;
+  return `<h2>Тіло й спокій</h2><div class="list"><div class="row htd"><span class="main"><span class="t">Вода ${wc}/${wg}${bTrained(e) ? ' · тренування ✓' : ''}${e.sleep ? ' · сон ' + fmtN(e.sleep) + ' год' : ''}</span><span class="s"><span>склянка одним дотиком</span></span></span>
+    <button class="chip" data-bwater="${wc + 1}" data-btoday>+ 💧</button><button class="chip" data-bk="body">Тіло</button><button class="chip" data-bk="calm">Спокій</button></div></div>`;
+}
+
+/* calm: own Ukrainian blue-yellow mandala (generated SVG, every area is a colourable region) */
+const MND = { blue: '#1F4FA0', yel: '#F2C230', red: '#9B2226', gold: '#C9A13B', dark: '#14213D', green: '#3F6B35', white: '#F6EEDC', sky: '#6F9BD6' };
+function mandalaParts() {
+  const P = []; const TAU = Math.PI * 2;
+  const add = (id, el, fill) => P.push({ id, el, fill });
+  const pet = (r0, r1, a, w) => `M${pp(r0, a)}Q${pp(r0 + (r1 - r0) * .55, a - w)} ${pp(r1, a)}Q${pp(r0 + (r1 - r0) * .55, a + w)} ${pp(r0, a)}Z`;
+  const circ = (x, y, r) => `M${(+x - r).toFixed(1)} ${(+y).toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+  add('bg', `<circle r="198"/>`, MND.dark);
+  add('ring', `<path d="${circ(0, 0, 192)}${circ(0, 0, 180)}" fill-rule="evenodd"/>`, MND.blue);
+  for (let i = 0; i < 4; i++) { const a = i * TAU / 4; add('clasp' + i, `<path d="M${pp(200, a)}L${pp(186, a - .06)}L${pp(172, a)}L${pp(186, a + .06)}Z"/>`, MND.yel); }
+  // wreath: sunflowers and cornflowers
+  for (let i = 0; i < 16; i++) {
+    const a = (i + .5) * TAU / 16; const [cx, cy] = pp(160, a);
+    if (i % 2 === 0) {
+      let d = ''; for (let j = 0; j < 12; j++) { const b = j * TAU / 12; const o = (r, bb) => [(+cx + r * Math.sin(bb)).toFixed(1), (+cy - r * Math.cos(bb)).toFixed(1)]; d += `M${o(6, b)}Q${o(12, b - .32)} ${o(17, b)}Q${o(12, b + .32)} ${o(6, b)}Z`; }
+      add('sfp' + i, `<path d="${d}"/>`, MND.yel); add('sfc' + i, `<path d="${circ(cx, cy, 7)}"/>`, '#6b3d12');
+    } else {
+      let d = ''; for (let j = 0; j < 8; j++) { const b = j * TAU / 8; const o = (r, bb) => [(+cx + r * Math.sin(bb)).toFixed(1), (+cy - r * Math.cos(bb)).toFixed(1)]; d += `M${o(3, b - .4)}L${o(13, b - .22)}L${o(11, b)}L${o(13, b + .22)}L${o(3, b + .4)}Z`; }
+      add('cfp' + i, `<path d="${d}"/>`, MND.sky); add('cfc' + i, `<path d="${circ(cx, cy, 3.5)}"/>`, MND.blue);
+    }
+    const [lx, ly] = pp(160, a + TAU / 32); add('leaf' + i, `<path d="M${pp(150, a + TAU / 32)}Q${(+lx + 7 * Math.cos(a)).toFixed(1)} ${(+ly + 7 * Math.sin(a)).toFixed(1)} ${pp(170, a + TAU / 32)}Q${(+lx - 7 * Math.cos(a)).toFixed(1)} ${(+ly - 7 * Math.sin(a)).toFixed(1)} ${pp(150, a + TAU / 32)}Z"/>`, MND.green);
+  }
+  add('band', `<path d="${circ(0, 0, 140)}${circ(0, 0, 134)}" fill-rule="evenodd"/>`, MND.gold);
+  // 16 rays: outer petals with an inner petal (checker of blue and yellow)
+  for (let i = 0; i < 16; i++) { const a = i * TAU / 16;
+    add('ray' + i, `<path d="${pet(46, 132, a, .2)}"/>`, i % 2 ? MND.yel : MND.blue);
+    add('rin' + i, `<path d="${pet(60, 112, a, .1)}"/>`, i % 2 ? MND.blue : MND.yel);
+    add('rdot' + i, `<path d="${circ(...pp(122, a + TAU / 32), 4)}"/>`, MND.gold); }
+  // 4 rhombi with an embroidered eight-point star
+  for (let i = 0; i < 4; i++) { const a = (i + .5) * TAU / 4; const [cx, cy] = pp(96, a);
+    const o = (dx, dy) => { const c = Math.cos(a), s = Math.sin(a); return [(+cx + dx * c - dy * s).toFixed(1), (+cy + dx * s + dy * c).toFixed(1)]; };
+    add('rh' + i, `<path d="M${o(0, -30)}L${o(22, 0)}L${o(0, 30)}L${o(-22, 0)}Z"/>`, MND.white);
+    let d = ''; for (let j = 0; j < 8; j++) { const b = j * TAU / 8; const q = (r, bb) => o(r * Math.sin(bb), -r * Math.cos(bb)); d += `${j ? 'L' : 'M'}${q(15, b)}L${q(6, b + TAU / 16)}`; }
+    add('st' + i, `<path d="${d}Z"/>`, MND.red); add('stc' + i, `<path d="${circ(cx, cy, 3.5)}"/>`, MND.gold); }
+  // the sun
+  let rays = ''; for (let i = 0; i < 24; i++) { const a = i * TAU / 24; rays += `M${pp(30, a - .1)}L${pp(46, a)}L${pp(30, a + .1)}Z`; }
+  add('sunr', `<path d="${rays}"/>`, MND.gold); add('sun', `<circle r="31"/>`, MND.yel); add('core', `<circle r="15"/>`, '#E8A317');
+  return P;
+}
+let MPARTS = null;
+function mandalaSvg(mode, fills = {}, cls = '') {
+  MPARTS = MPARTS || mandalaParts();
+  const col = mode === 'color';
+  return `<svg class="mandala ${cls}" viewBox="-205 -205 410 410" role="img" aria-label="Українська мандала">${MPARTS.map(p => p.el.replace(/^<(\w+)/, `<$1 data-mr="${p.id}" fill="${esc(col ? (fills[p.id] || '#fffaf0') : p.fill)}"${col ? ' stroke="#3a2c1d" stroke-width="1.1"' : ' stroke="rgba(20,33,61,.55)" stroke-width=".6"'}`)).join('')}</svg>`;
+}
+
+/* generated ambient music (WebAudio, offline) */
+const AMB_MOODS = { calm: { n: 'Спокій', root: 196, sc: [0, 2, 4, 7, 9], gap: 2.4, lp: 1700 }, warm: { n: 'Тепло (від суму)', root: 174.6, sc: [0, 2, 4, 7, 9, 11], gap: 2, lp: 2000 },
+  ground: { n: 'Опора (від тривоги)', root: 130.8, sc: [0, 3, 5, 7, 10], gap: 3.2, lp: 1100 }, sleep: { n: 'Сон', root: 110, sc: [0, 4, 7, 11], gap: 4.2, lp: 800 }, light: { n: 'Бадьорість', root: 220, sc: [0, 2, 4, 7, 9], gap: 1, lp: 2600 } };
+const AMB = { ctx: null, on: '', iv: null, pad: [], stopAt: 0 };
+function ambCtx() { if (!AMB.ctx || AMB.ctx.state === 'closed') AMB.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (AMB.ctx.state === 'suspended') AMB.ctx.resume(); return AMB.ctx; }
+function ambStart(k, minutes = 0) {
+  ambStop(true); const M = AMB_MOODS[k]; const c = ambCtx(); const t0 = c.currentTime;
+  const out = c.createGain(); out.gain.setValueAtTime(0, t0); out.gain.linearRampToValueAtTime(.55, t0 + 3); out.connect(c.destination);
+  const verb = c.createConvolver(); const L = c.sampleRate * 3.2; const ir = c.createBuffer(2, L, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const dt = ir.getChannelData(ch); for (let i = 0; i < L; i++) dt[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 2.6); }
+  verb.buffer = ir; const wet = c.createGain(); wet.gain.value = .55; verb.connect(wet); wet.connect(out);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = M.lp; lp.connect(out); lp.connect(verb);
+  const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = .05; lg.gain.value = M.lp * .3; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
+  const f = semi => M.root * Math.pow(2, semi / 12);
+  const pad = [0, 7, 12, 16].map((s, i) => { const o = c.createOscillator(); o.type = i % 2 ? 'triangle' : 'sine'; o.frequency.value = f(s) / 2; o.detune.value = (i - 1.5) * 4; const g = c.createGain(); g.gain.value = i === 3 ? .012 : .035; o.connect(g); g.connect(lp); o.start(); return o; });
+  const prog = [0, 9, 5, 7]; let pi = 0, n = 0;
+  const bell = (semi, at, vol = .07) => { const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f(semi); const o2 = c.createOscillator(); o2.type = 'sine'; o2.frequency.value = f(semi) * 2.01;
+    const g = c.createGain(), g2 = c.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .03); g.gain.exponentialRampToValueAtTime(.0008, at + M.gap * 1.8 + 1.2); g2.gain.value = .18;
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(lp); o.start(at); o2.start(at); o.stop(at + M.gap * 1.8 + 1.4); o2.stop(at + M.gap * 1.8 + 1.4); };
+  const tick = () => { const now2 = c.currentTime; n++;
+    if (n % Math.max(4, Math.round(16 / M.gap)) === 0) { pi = (pi + 1) % prog.length; pad.forEach((o, i) => o.frequency.linearRampToValueAtTime(f([0, 7, 12, 16][i] + prog[pi] - (prog[pi] > 6 ? 12 : 0)) / 2, now2 + 3)); }
+    if (Math.random() < .85) { const deg = M.sc[Math.floor(Math.random() * M.sc.length)] + (Math.random() < .4 ? 12 : 0) + prog[pi] % 12 * 0; bell(deg, now2 + Math.random() * .3); if (Math.random() < .25) bell(deg + 7, now2 + M.gap / 2, .04); }
+    if (AMB.stopAt && Date.now() > AMB.stopAt) ambStop(); };
+  tick(); AMB.iv = setInterval(tick, M.gap * 1000); AMB.pad = [...pad, lfo]; AMB.out = out; AMB.on = k; AMB.stopAt = minutes ? Date.now() + minutes * 60000 : 0;
+  ambUi();
+}
+function ambStop(quick) {
+  clearInterval(AMB.iv); AMB.iv = null; const c = AMB.ctx; const out = AMB.out, pad = AMB.pad;
+  if (c && out) { const t = c.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + (quick ? .2 : 1.8)); setTimeout(() => pad.forEach(o => { try { o.stop(); } catch (e) {} }), quick ? 300 : 2000); }
+  AMB.on = ''; AMB.out = null; AMB.pad = []; ambUi();
+}
+function ambUi() { document.querySelectorAll('[data-amb]').forEach(b => b.classList.toggle('on', b.dataset.amb === AMB.on)); const s = document.querySelector('[data-ambstop]'); if (s) s.disabled = !AMB.on; }
+function chime(freq, dur = .5, vol = .06) { try { const c = ambCtx(), t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .05); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + .05); } catch (e) {} }
+
+/* breathing */
+const BREATH = { '478': { n: '4-7-8', hint: 'перед сном і від тривоги', ph: [['in', 4], ['hold', 7], ['out', 8]] }, box: { n: 'Квадрат 4-4-4-4', hint: 'зібратися й зосередитися', ph: [['in', 4], ['hold', 4], ['out', 4], ['hold', 4]] },
+  '46': { n: 'Довгий видих 4-6', hint: 'швидко заспокоїтися', ph: [['in', 4], ['out', 6]] } };
+const PH_N = { in: 'Вдих', hold: 'Затримка', out: 'Видих' };
+function breathe(k, minutes = 1, opt = {}) {
+  const B = BREATH[k]; let snd = lsGet('brSnd', '1') === '1'; const vis = opt.mandala || lsGet('brVis', 'circle') === 'mandala';
+  const sh = openSheet(`${sheetHead(opt.title || 'Дихання ' + B.n)}<div class="sb brs"><div class="brst${vis ? ' mvs' : ''}">
+    <div class="brc${vis ? ' mv' : ''}" id="brc">${vis ? mandalaSvg('show', {}, 'brm') : ''}</div><div class="brt"><b id="brp">Готуйся</b><span id="brn"></span></div></div>
+    ${opt.lines ? '<p class="medl" id="medl"></p>' : ''}<p class="qhint" id="brleft" style="text-align:center"></p>
+    <div class="chips" style="justify-content:center"><button class="chip${snd ? ' on' : ''}" data-brsnd>Звук</button>${opt.lines ? '' : `<button class="chip" data-brvis>${vis ? 'Коло' : 'Мандала'}</button>`}${opt.music ? `<button class="chip${AMB.on ? ' on' : ''}" data-brmus>Мелодія</button>` : ''}</div></div>
+    <div class="btns"><button class="btn" data-close>Завершити</button></div>`, { full: true, noFocus: true, onClose: () => { st.stop = true; cancelAnimationFrame(st.raf); if (st.mus) ambStop(); try { st.wl && st.wl.release(); } catch (e) {} } });
+  bindClose(sh);
+  const st = { stop: false, raf: 0, mus: false }; try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => st.wl = l).catch(() => {}); } catch (e) {}
+  const q = s => sh.querySelector(s); const circle = q('#brc'), pn = q('#brp'), nn = q('#brn'), left = q('#brleft');
+  q('[data-brsnd]').onclick = ev => { snd = !snd; lsSet('brSnd', snd ? '1' : '0'); ev.target.classList.toggle('on', snd); };
+  if (q('[data-brvis]')) q('[data-brvis]').onclick = () => { lsSet('brVis', vis ? 'circle' : 'mandala'); closeSheet(); breathe(k, minutes, opt); };
+  if (q('[data-brmus]')) q('[data-brmus]').onclick = ev => { if (AMB.on) { ambStop(); st.mus = false; ev.target.classList.remove('on'); } else { ambStart(opt.music); st.mus = true; ev.target.classList.add('on'); } };
+  if (opt.music && opt.autoMusic && !AMB.on) { ambStart(opt.music); st.mus = true; q('[data-brmus]').classList.add('on'); }
+  const total = minutes * 60000; let start = performance.now() + 2500; const cyc = B.ph.reduce((s, p) => s + p[1], 0) * 1000;
+  let lastPh = -1, scale = .45, lineI = -1;
+  const frame = tnow => { if (st.stop) return;
+    const el = tnow - start;
+    if (el < 0) { nn.textContent = Math.ceil(-el / 1000); st.raf = requestAnimationFrame(frame); return; }
+    if (el > total && lastPh === B.ph.length - 1 && (el % cyc) < 300) { pn.textContent = 'Готово'; nn.textContent = ''; left.textContent = 'Як ти зараз? Можна повторити або завершити.'; if (snd) chime(392, 1.2); buzz(80); if (opt.done) opt.done(); return; }
+    let x = el % cyc, i = 0; while (x >= B.ph[i][1] * 1000) { x -= B.ph[i][1] * 1000; i++; }
+    const [ph, sec] = B.ph[i], f = x / (sec * 1000);
+    if (i !== lastPh) { lastPh = i; pn.textContent = PH_N[ph]; buzz(ph === 'hold' ? 15 : 35); if (snd) chime(ph === 'in' ? 330 : ph === 'out' ? 247 : 294, Math.min(sec, 3), .045); }
+    const ease = .5 - Math.cos(Math.PI * f) / 2;
+    scale = ph === 'in' ? .45 + .55 * ease : ph === 'out' ? 1 - .55 * ease : scale;
+    circle.style.transform = `scale(${scale.toFixed(3)})${vis ? ` rotate(${(el / 1000 * 2).toFixed(1)}deg)` : ''}`;
+    circle.style.setProperty('--glow', ((scale - .45) / .55).toFixed(2));
+    nn.textContent = Math.ceil(sec - x / 1000);
+    const rem = Math.max(0, total - el); left.textContent = rem > 0 ? `залишилось ${fmtDur(rem / 1000)}` : 'останній подих…';
+    if (opt.lines) { const li = Math.min(opt.lines.length - 1, Math.floor(el / (total / opt.lines.length))); if (li !== lineI) { lineI = li; const m = q('#medl'); m.style.opacity = 0; setTimeout(() => { m.textContent = opt.lines[li]; m.style.opacity = 1; }, 400); } }
+    st.raf = requestAnimationFrame(frame); };
+  st.raf = requestAnimationFrame(frame);
+}
+
+/* states → how to work with them */
+const CALM_STATES = [
+  { k: 'anx', e: '😰', n: 'Тривога', c: '#7b6aa8', steps: [['Зупинись і назви: «Зараз я відчуваю тривогу». Почуття, яке назвали, стає трохи тихішим.'], ['Дихання з довгим видихом: вдих на 4, видих на 6, хоча б хвилину.', '46', 1],
+    ['Заземлення 5-4-3-2-1: назви 5 речей, які бачиш, 4, яких можеш торкнутися, 3 звуки, 2 запахи, 1 смак.', '', 0, 90], ['Запитай себе: «Що одне маленьке я можу зробити зараз?» Якщо нічого, відклади думку до вечора: тривога вміє чекати.', 'task']] },
+  { k: 'panic', e: '😨', n: 'Панічна атака', c: '#5c4f7a', steps: [['Це мине за кілька хвилин. Це дуже неприємно, але не небезпечно. Такий стан уже минав раніше.'], ['Не борись із відчуттями, дозволь їм бути. Видихай повільніше, ніж вдихаєш.', '46', 2],
+    ['Заземлення 5-4-3-2-1: 5 речей, які бачиш (або 5 кольорів довкола), 4, яких можеш торкнутися, 3 звуки, 2 запахи, 1 смак.', '', 0, 90], ['Холодна вода на руки й обличчя або щось холодне в долоні.'],
+    ['Якщо такий стан уперше, болить у грудях або задишка не минає, телефонуй 103. Якщо атаки повторюються, варто поговорити з лікарем: це добре лікується.']] },
+  { k: 'anger', e: '😠', n: 'Злість', c: '#b8443a', steps: [['Пауза: 90 секунд нічого не відповідай і не пиши. Хвиля гніву в тілі зазвичай спадає за кілька хвилин.', '', 0, 90], ['Пʼять повільних видихів, ніби задуваєш свічку.', '46', 1],
+    ['Випусти енергію: 20 присідань, швидка ходьба або стиснути й відпустити кулаки 10 разів.'], ['Назви, що саме зачепило і чого ти насправді хочеш. Відповідай, коли тіло заспокоїться.']] },
+  { k: 'sad', e: '😢', n: 'Смуток', c: '#5a73a8', steps: [['Дозволь собі сум. Він нормальний і каже, що щось було для тебе важливим.'], ['Тепло для тіла: чай, плед, теплий душ.'],
+    ['Лист собі як другові: що б ти сказав близькому в такій ситуації? Напиши три речення.', 'diary'], ['Маленький крок назовні: вийти на 10 хвилин або написати комусь близькому.', 'task']] },
+  { k: 'tired', e: '😩', n: 'Перевтома', c: '#8a7f70', steps: [['Зупинись на 3 хвилини: заплющ очі й подихай квадратом.', 'box', 3], ['Вода, перекус, провітрити кімнату.'],
+    ['Залиш на сьогодні 1–3 найважливіші справи, решту чесно перенеси.', 'tasks'], ['Рух на 5 хвилин: розтяжка шиї й плечей або коротка прогулянка.']] },
+  { k: 'sleep', e: '🌙', n: 'Безсоння', c: '#3d4f8c', steps: [['Відклади телефон екраном донизу одразу після цієї вправи. На годинник не дивись.'], ['Дихання 4-7-8, чотири цикли.', '478', 1],
+    ['Розслаблення мʼязів: від пальців ніг до обличчя по черзі напружуй мʼязи на 5 секунд і відпускай.'], ['Якщо за 20 хвилин сон не йде, встань, посидь у тьмяному світлі з нудною книжкою й повернись, коли захочеш спати.'], ['Тиха мелодія «Сон» вимкнеться сама.', 'music']] }
+];
+const CALM_TECH = [
+  { k: 'stop', e: '✋', n: 'Пауза STOP', c: '#2f6f73', steps: [['S: зупинись, нічого не роби кілька секунд.'], ['T: зроби один повільний вдих і видих.', '46', 1], ['O: поміть, що відчуває тіло, які думки, які почуття.'], ['P: продовжуй, але вже свідомо: що зараз справді важливо?']] },
+  { k: 'name', e: '🏷', n: 'Назви почуття', c: '#b8652a', steps: [['Запитай: «Що я зараз відчуваю?» Спробуй знайти точне слово: не «погано», а «тривожно», «образливо», «втомлено».'], ['Де це почуття в тілі? Груди, живіт, плечі?'], ['Запиши його в «Настрій»: так видно, що повторюється.', 'mood']] },
+  { k: 'scan', e: '🧘', n: 'Сканування тіла', c: '#4f7a3a', steps: [['Сядь або ляж зручно, заплющ очі.'], ['Повільно веди увагу: стопи, литки, коліна, стегна, живіт, груди, руки, плечі, шия, обличчя.', '', 0, 120], ['Де напруга, там уявно видихни й відпусти.']] },
+  { k: 'pmr', e: '💪', n: 'Розслаблення мʼязів', c: '#a8452f', steps: [['Стисни кулаки на 5 секунд, відпусти на 10. Поміть різницю.'], ['Так само плечі до вух, потім обличчя (зажмурся), живіт, стопи.', '', 0, 120], ['Закінчи трьома спокійними подихами.', '46', 1]] }
+];
+const MEDS = [
+  { k: 'breath', n: 'Спокійне дихання', min: 3, br: '46', lines: ['Сядь зручно. Плечі вниз, щелепа розслаблена.', 'Просто дихай: вдих на чотири, видих на шість.', 'Дивись на мандалу. Сонце в центрі світлішає на вдиху.', 'Думки приходять і йдуть, як хмари. Повертайся до дихання.', 'Ще кілька подихів. Ти тут, і цього досить.'] },
+  { k: 'oak', n: 'Під дубом', min: 5, br: '46', lines: ['Уяви старий дуб на пагорбі. Ти сідаєш, спиною до теплого стовбура.', 'Відчуй, як він тримає тебе: міцно, спокійно, без поспіху.', 'Над тобою шелестить листя. Сонце пробивається плямами світла.', 'Коріння дуба йде глибоко в землю. Відчуй опору під собою.', 'Дуб росте повільно, по кільцю на рік. Тобі теж не треба поспішати.', 'Зроби глибокий вдих і візьми з собою цей спокій.'] },
+  { k: 'thanks', n: 'Вдячність перед сном', min: 5, br: '478', music: 'sleep', lines: ['Влаштуйся зручно. День уже позаду.', 'Згадай одну людину, якій ти сьогодні вдячний.', 'Згадай одну дрібницю, що була приємною: смак, звук, слово.', 'Згадай одну річ, яку ти сьогодні зробив добре.', 'Подякуй тілу за те, що несло тебе цілий день.', 'Хай ця вдячність залишиться з тобою уві сні.'] }
+];
+const stateOf = k => [...CALM_STATES, ...CALM_TECH].find(x => x.k === k);
+function calmCard(k) {
+  const s = stateOf(k); let before = 0, after = 0;
+  const scale = (attr, cur) => `<div class="cscale">${Array.from({ length: 10 }, (_, i) => `<button type="button" class="${cur === i + 1 ? 'on' : ''}" ${attr}="${i + 1}">${i + 1}</button>`).join('')}</div>`;
+  const act = ([, a, m, sec]) => a && BREATH[a] ? `<button class="chip" data-cbr="${a}" data-cmin="${m || 1}">▶ ${BREATH[a].n}, ${m || 1} хв</button>`
+    : sec ? `<button class="chip" data-ctimer="${sec}">⏱ ${sec} с</button>` : a === 'task' ? '<button class="chip" data-ctask>+ Справа на сьогодні</button>' : a === 'diary' ? '<button class="chip" data-cdiary>Написати в щоденник</button>'
+    : a === 'tasks' ? '<button class="chip" data-ctasks>Відкрити справи</button>' : a === 'mood' ? '<button class="chip" data-cmood>Записати в «Настрій»</button>' : a === 'music' ? '<button class="chip" data-cmusic>▶ Мелодія «Сон», 20 хв</button>' : '';
+  const sh = openSheet(`${sheetHead(s.e + ' ' + s.n)}<div class="sb"><div class="fld"><span>Як ти зараз? 1 = дуже важко, 10 = спокійно</span>${scale('data-cb', 0)}</div>
+    <ol class="csteps">${s.steps.map(x => `<li><p>${esc(x[0])}</p>${act(x)}</li>`).join('')}</ol>
+    <div class="fld"><span>А тепер? Оціни ще раз</span>${scale('data-ca', 0)}</div><p class="qhint" id="cres"></p></div>
+    <div class="btns"><button class="btn" data-close>Закрити</button><button class="btn pri" data-csave>Записати в «Настрій»</button></div>`, { full: true, noFocus: true });
+  bindClose(sh);
+  sh.addEventListener('click', async ev => { const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.cb || d.ca) { const a = d.cb ? 'data-cb' : 'data-ca'; if (d.cb) before = +d.cb; else after = +d.ca; sh.querySelectorAll(`[${a}]`).forEach(x => x.classList.toggle('on', x === b));
+      if (before && after) sh.querySelector('#cres').textContent = after > before ? `Стало легше на ${after - before}. Добре, що ти це зробив.` : after === before ? 'Без змін, і це теж нормально. Можна спробувати іншу техніку або просто перепочити.' : 'Стало важче. Будь до себе лагідним; якщо так триває, поговори з кимось близьким або фахівцем.'; }
+    else if (d.cbr) breathe(d.cbr, +d.cmin);
+    else if (d.ctimer) ctimer(b, +d.ctimer);
+    else if ('ctask' in d) { const t = await askText('Маленький крок', 'Що одне маленьке можна зробити сьогодні?'); if (t) await addStepTask(t.trim()); }
+    else if ('cdiary' in d) { closeSheet(); if (typeof editDiary === 'function') editDiary(null, '', todayS()); else { ui.plug = 'diary'; go('bookmarks'); } }
+    else if ('ctasks' in d) { closeSheet(); go('tasks'); }
+    else if ('cmood' in d) { closeSheet(); editMood(todayS()); }
+    else if ('cmusic' in d) { ambStart('sleep', 20); toast('Мелодія вимкнеться через 20 хвилин'); }
+    else if ('csave' in d) { if (!before && !after) { toast('Познач, як ти до і після'); return; }
+      const rec = { s: k, b: before, a: after, at: now() }; const C = XC(); C.log.unshift(rec); C.log = C.log.slice(0, 200); await saveE('calm');
+      const D = XM().days, t = todayS(); D[t] = D[t] || {}; D[t].calm = (D[t].calm || []).concat({ s: k, b: before, a: after }); await saveE('mood');
+      closeSheet(); render(); toast('Записано'); } });
+}
+function ctimer(b, sec) {
+  if (b._iv) { clearInterval(b._iv); b._iv = null; b.textContent = `⏱ ${sec} с`; return; }
+  let left = sec; b.textContent = `⏱ ${left}`; b.classList.add('on');
+  b._iv = setInterval(() => { left--; b.textContent = `⏱ ${left}`; if (left <= 0 || !b.isConnected) { clearInterval(b._iv); b._iv = null; b.classList.remove('on'); b.textContent = '✓ готово'; buzz(120); if (lsGet('brSnd', '1') === '1') chime(392, 1); } }, 1000);
+}
+function colorMandala() {
+  const C = XC(); const hist = []; let cur = lsGet('mcol', MND.blue);
+  const pal = [MND.blue, MND.sky, MND.yel, MND.gold, '#E8A317', MND.red, '#c0583a', MND.green, '#8fb05e', '#6b3d12', MND.dark, '#fffaf0'];
+  const sh = openSheet(`${sheetHead('Розфарбуй мандалу')}<div class="sb mcb"><div class="mcwrap">${mandalaSvg('color', C.fills, 'mcol')}</div>
+    <div class="mpal">${pal.map(c => `<button class="${c === cur ? 'on' : ''}" data-mpc="${c}" style="background:${c}" aria-label="Колір ${c}"></button>`).join('')}<label class="mcust" aria-label="Свій колір"><input type="color" id="mcc" value="${esc(cur)}"></label></div>
+    <div class="chips" style="justify-content:center;flex-wrap:wrap"><button class="chip" data-mundo>↶ Скасувати</button><button class="chip" data-mfill>Як у зразку</button><button class="chip" data-mclear>Очистити</button><button class="chip" data-mpng>Зберегти картинку</button></div>
+    <p class="qhint" style="text-align:center">Торкайся ділянок, щоб заливати їх кольором. Без поспіху: розфарбовування саме по собі заспокоює.</p></div>`, { full: true, noFocus: true });
+  bindClose(sh);
+  const svg = sh.querySelector('svg.mandala'); const persist = () => { clearTimeout(colorMandala.t); colorMandala.t = setTimeout(() => saveE('calm'), 400); };
+  const setCur = c => { cur = c; lsSet('mcol', c); sh.querySelectorAll('[data-mpc]').forEach(b => b.classList.toggle('on', b.dataset.mpc === c)); };
+  svg.addEventListener('click', ev => { const p = ev.target.closest('[data-mr]'); if (!p) return; const id = p.dataset.mr; hist.push([id, C.fills[id]]); C.fills[id] = cur; p.setAttribute('fill', cur); buzz(8); persist(); });
+  sh.addEventListener('click', async ev => { const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.mpc) setCur(d.mpc);
+    else if ('mundo' in d) { const h = hist.pop(); if (!h) return; if (h[1]) C.fills[h[0]] = h[1]; else delete C.fills[h[0]]; svg.querySelector(`[data-mr="${h[0]}"]`).setAttribute('fill', h[1] || '#fffaf0'); persist(); }
+    else if ('mfill' in d) { MPARTS.forEach(p => { C.fills[p.id] = p.fill; svg.querySelector(`[data-mr="${p.id}"]`).setAttribute('fill', p.fill); }); persist(); }
+    else if ('mclear' in d) { if (!await confirmBox('Очистити всю мандалу?', 'Очистити')) return; C.fills = {}; svg.querySelectorAll('[data-mr]').forEach(p => p.setAttribute('fill', '#fffaf0')); persist(); }
+    else if ('mpng' in d) mandalaPng(svg); });
+  sh.querySelector('#mcc').oninput = ev => setCur(ev.target.value);
+}
+function mandalaPng(svg) {
+  const s = new XMLSerializer().serializeToString(svg).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200"');
+  const img = new Image(); img.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 1200; const g = cv.getContext('2d'); g.fillStyle = '#faf3e3'; g.fillRect(0, 0, 1200, 1200); g.drawImage(img, 0, 0, 1200, 1200);
+    cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'мандала-' + todayS() + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Картинку збережено'); }, 'image/png'); };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+}
+function vCalm() {
+  const C = XC();
+  let h = bkStrip('calm');
+  h += `<p class="qhint" style="margin:0 0 10px">Техніки допомагають заспокоїтися тут і зараз. Це не лікування: якщо важко довго, варто поговорити з лікарем чи психологом.</p>`;
+  h += `<h2 style="margin-top:6px">Як ти зараз?</h2><p class="qhint" style="margin:-2px 0 8px">Обери стан, і отримаєш покрокову картку.</p><div class="cst">${CALM_STATES.map(s => `<button class="cstb" data-cstate="${s.k}" style="--mc:${s.c}"><span>${s.e}</span>${s.n}</button>`).join('')}</div>`;
+  h += `<h2>Дихання</h2><div class="list brl">${Object.entries(BREATH).map(([k, b]) => `<div class="row"><span class="main"><span class="t">${b.n}</span><span class="s"><span>${b.hint}</span></span></span>${[1, 3, 5].map(m => `<button class="chip" data-br="${k}" data-brmin="${m}">${m} хв</button>`).join('')}</div>`).join('')}</div>`;
+  h += `<h2>Мандала</h2><div class="list mrow"><button class="mthumb" data-mcolor aria-label="Розфарбувати мандалу">${mandalaSvg(Object.keys(C.fills).length ? 'color' : 'show', C.fills)}</button><div class="mside">
+    <button class="btn" data-mcolor style="width:100%">Розфарбувати</button><div class="qhint" style="margin:10px 0 4px">Медитація на мандалі</div>${MEDS.map(m => `<button class="chip" data-med="${m.k}" style="margin:0 6px 6px 0">${m.n} · ${m.min} хв</button>`).join('')}</div></div>`;
+  h += `<h2>Мелодія спокою</h2><div class="list" style="padding:12px"><p class="qhint" style="margin:0 0 8px">Музика складається тут же, на телефоні, щоразу трохи інша. Працює без інтернету.</p><div class="chips" style="flex-wrap:wrap">${Object.entries(AMB_MOODS).map(([k, m]) => `<button class="chip${AMB.on === k ? ' on' : ''}" data-amb="${k}">${m.n}</button>`).join('')}</div>
+    <div class="two"><button class="btn" data-ambstop${AMB.on ? '' : ' disabled'}>■ Зупинити</button><button class="btn" data-ambtimer>Вимкнути через 20 хв</button></div></div>`;
+  h += `<h2>Короткі техніки</h2><div class="cst">${CALM_TECH.map(s => `<button class="cstb" data-cstate="${s.k}" style="--mc:${s.c}"><span>${s.e}</span>${s.n}</button>`).join('')}</div>`;
+  if (C.log.length) h += `<h2>Мої практики</h2>${listOr(C.log.slice(0, 8).map(r => { const s = stateOf(r.s); return `<div class="row"><span class="main"><span class="t">${s ? s.e + ' ' + esc(s.n) : ''}</span><span class="s"><span>${esc(fmtDate(r.at.slice(0, 10)))}</span>${r.b && r.a ? `<span>${r.b} → ${r.a}${r.a > r.b ? ' ↑' : ''}</span>` : ''}</span></span></div>`; }), '')}`;
+  h += `<h2>Якщо зовсім важко</h2><div class="list help"><p class="qhint" style="margin:10px 14px 2px">Ти не мусиш справлятися сам. Поговорити можна будь-коли.</p>
+    <a class="row" href="tel:7333"><span class="main"><span class="t">7333 · Lifeline Ukraine</span><span class="s"><span>психологічна підтримка, безкоштовно з мобільного, цілодобово</span></span></span>${IC.phone.replace('<svg', '<svg width="24" height="24"')}</a>
+    <a class="row" href="tel:103"><span class="main"><span class="t">103 · Швидка допомога</span><span class="s"><span>якщо є загроза життю чи здоровʼю</span></span></span>${IC.phone.replace('<svg', '<svg width="24" height="24"')}</a>
+    <a class="row" href="tel:112"><span class="main"><span class="t">112 · Екстрена служба</span></span>${IC.phone.replace('<svg', '<svg width="24" height="24"')}</a></div>`;
+  return h;
+}
+
+/* wiring */
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button,[role=button]'); if (!el) return; const d = el.dataset;
+  if (d.wset) { XW().set = d.wset; await saveE('wheel'); render(); }
+  else if ('wskin' in d) { const W = XW(); W.skin = W.skin === 'mandala' ? 'book' : 'mandala'; await saveE('wheel'); render(); }
+  else if (d.wmove) { const t = monthKey(todayS()); ui.wheelM = shiftMonth(ui.wheelM || t, +d.wmove); if (ui.wheelM > t) ui.wheelM = t; render(); }
+  else if (d.wstep) { await addStepTask(d.wstep, 'Колесо балансу'); }
+  else if (d.wown) { const t = await askText('Свій крок', `Маленький крок для «${wNames()[+d.wown]}»`); if (t) await addStepTask(t, 'Колесо балансу'); }
+  else if ('wrename' in d) wheelRename();
+  else if (d.bmove) { const t = todayS(); let x = addDays(ui.bodyD || t, +d.bmove); if (x > t) x = t; ui.bodyD = x; ui.bodyM = ''; render(); }
+  else if ('bday' in d && ui.view === 'book') { ui.bodyD = d.bday; ui.bodyM = ''; render(); }
+  else if (d.bmon) { const t = monthKey(todayS()); ui.bodyM = shiftMonth(ui.bodyM || monthKey(ui.bodyD || todayS()), +d.bmon); if (ui.bodyM > t) ui.bodyM = t; render(); }
+  else if (d.bex) { const day = ui.bodyD || todayS(), x = bEdit(day), ex = exOf(d.bex); x.ex = x.ex || {}; x.ex[d.bex] = (x.ex[d.bex] || 0) + ex.step; await bodySave(day); buzz(15); render(); toast(`${ex.n}: ${x.ex[d.bex]} за день`); }
+  else if ('bexnew' in d) bodyNewEx();
+  else if (d.brun || d.bwalk) { const day = ui.bodyD || todayS(), x = bEdit(day); if (d.brun) x.run = (x.run || 0) + +d.brun; else x.walk = (x.walk || 0) + +d.bwalk; await bodySave(day); render(); }
+  else if (d.bgrp) { const day = ui.bodyD || todayS(), x = bEdit(day); x.g = x.g || []; const i = x.g.indexOf(d.bgrp); if (i >= 0) x.g.splice(i, 1); else if (!bGroups(x).includes(d.bgrp)) x.g.push(d.bgrp); else toast('Ця група позначена вправою'); await bodySave(day); render(); }
+  else if (d.bfeel) { const day = ui.bodyD || todayS(), x = bEdit(day); x.feel = x.feel === +d.bfeel ? 0 : +d.bfeel; await bodySave(day); render(); }
+  else if ('bmore' in d) bodyMore(ui.bodyD || todayS());
+  else if (d.bwater) { const day = 'btoday' in d ? todayS() : ui.bodyD || todayS(), x = bEdit(day); const n = +d.bwater; x.water = !('btoday' in d) && x.water === n ? n - 1 : n; await bodySave(day); buzz(10); render(); }
+  else if (d.bsleep) { const day = ui.bodyD || todayS(), x = bEdit(day); x.sleep = Math.max(0, Math.min(16, (x.sleep || (+d.bsleep > 0 ? 7 : .5)) + +d.bsleep)); await bodySave(day); render(); }
+  else if ('bwsave' in d) { const day = ui.bodyD || todayS(), x = bEdit(day); const w = num($('#bweight').value); if (w && (w < 20 || w > 300)) { toast('Перевір вагу'); return; } x.weight = w || 0; await bodySave(day); render(); toast(w ? 'Вагу записано' : 'Вагу стерто'); }
+  else if ('bpadd' in d) bpAdd(ui.bodyD || todayS());
+  else if (d.bpdel) { const day = ui.bodyD || todayS(), x = bEdit(day); const r = x.bp[+d.bpdel]; if (!await confirmBox(`Видалити запис ${r.s}/${r.d}?`, 'Видалити')) return; x.bp.splice(+d.bpdel, 1); await bodySave(day); render(); }
+  else if ('bpreport' in d) bpReport();
+  else if ('bwgoal' in d) { const n = parseInt(await askText('Норма води', 'Скільки склянок на день?', String(XB().waterGoal), 'numeric'), 10); if (n > 0 && n < 30) { XB().waterGoal = n; await saveE('body'); render(); } }
+  else if (d.cstate) calmCard(d.cstate);
+  else if (d.br) breathe(d.br, +d.brmin);
+  else if ('mcolor' in d) colorMandala();
+  else if (d.med) { const m = MEDS.find(x => x.k === d.med); breathe(m.br, m.min, { title: m.n, mandala: true, lines: m.lines, music: m.music || 'calm', autoMusic: true }); }
+  else if (d.amb) { if (AMB.on === d.amb) ambStop(); else ambStart(d.amb); }
+  else if ('ambstop' in d) ambStop();
+  else if ('ambtimer' in d) { if (!AMB.on) ambStart('calm'); AMB.stopAt = Date.now() + 20 * 60000; toast('Мелодія вимкнеться через 20 хвилин'); }
+});
+document.addEventListener('input', e => { const i = e.target.dataset && e.target.dataset.wv; if (i == null) return; const b = document.getElementById('wvv' + i); if (b) b.textContent = e.target.value === '0' ? '–' : e.target.value; });
+document.addEventListener('change', async e => { const i = e.target.dataset && e.target.dataset.wv; if (i == null) return; await wheelSet(+i, +e.target.value); const y = window.scrollY; render(); window.scrollTo(0, y); });
 
 boot();
 }
