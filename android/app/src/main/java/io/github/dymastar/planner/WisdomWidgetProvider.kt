@@ -103,7 +103,7 @@ class WisdomWidgetProvider : AppWidgetProvider() {
             v.setTextViewText(R.id.wis_text, w?.second ?: "Постав ціль і йди до неї крок за кроком.")
             // a short widget shows fewer lines and hides the buttons
             val tall = hDp >= 150
-            v.setInt(R.id.wis_text, "setMaxLines", if (tall) 4 else 2)
+            v.setInt(R.id.wis_text, "setMaxLines", if (tall) 4 else if (hDp >= 110) 1 else 2)
             v.setViewVisibility(R.id.wis_btns, if (hDp >= 110) android.view.View.VISIBLE else android.view.View.GONE)
 
             v.setOnClickPendingIntent(R.id.wis_root, open(ctx, "today", 41))
