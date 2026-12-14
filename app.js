@@ -479,9 +479,10 @@ const PLUGINS = [
   { k: 'money', name: 'Фінанси', hint: 'чеки й витрати по категоріях', c: '#2f6b5a' },
   { k: 'car', name: 'Авто', hint: 'витрати, пробіг, пальне', c: '#35577a' },
   { k: 'bdays', name: 'Дні народження', hint: 'родина й друзі', c: '#a8322a' },
+  { k: 'dates', name: 'Важливі дати', hint: 'річниці, оплати, техогляд: нагадаю завчасно', c: '#6b4a8a' },
   { k: 'diary', name: 'Щоденник', hint: 'один рядок на день', c: '#8e4ec6' }
 ];
-const X = k => (S.extra[k] = S.extra[k] || ({ habits: { list: [] }, shopping: { list: [] }, car: { list: [] }, bdays: { list: [] }, diary: { days: {} }, money: { cats: [], list: [] }, plugins: { on: ['habits', 'shopping', 'money', 'car', 'bdays', 'diary'], money: 1 } })[k] || {});
+const X = k => (S.extra[k] = S.extra[k] || ({ habits: { list: [] }, shopping: { list: [] }, car: { list: [] }, bdays: { list: [] }, dates: { list: [] }, diary: { days: {} }, money: { cats: [], list: [] }, plugins: { on: ['habits', 'shopping', 'money', 'car', 'bdays', 'diary'], money: 1 } })[k] || {});
 const saveX = async k => { await dbPut('extra', { id: k, data: X(k) }); };
 const plugOn = k => X('plugins').on.includes(k);
 const UAH = n => (Math.round(n * 100) / 100).toLocaleString('uk-UA') + ' грн';
@@ -498,6 +499,7 @@ function todayPlugins() {
     const soon = X('bdays').list.map(b => ({ b, n: nextBday(b) })).filter(x => x.n.days <= 7).sort((a, b) => a.n.days - b.n.days);
     if (soon.length) h += `<h2>Дні народження</h2><div class="list">${soon.map(({ b, n }) => `<button class="row" data-plug="bdays"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span${n.days === 0 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? `<span>виповнюється ${n.age}</span>` : ''}</span></span></button>`).join('')}</div>`;
   }
+  h += todayDates();
   if (on.includes('habits') && X('habits').list.length) {
     const t = todayS();
     h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
@@ -557,13 +559,14 @@ function vBookmarks() {
     return back + form(`<input class="in" name="name" placeholder="Імʼя" required><div class="two"><input class="in" name="date" type="date" required><input class="in" name="noyear" type="hidden"></div><p class="qhint" style="margin:0">Рік народження необовʼязковий: якщо невідомий, вибери будь-який рік і зніми галочку.</p><label class="row" style="min-height:40px;padding:0"><input type="checkbox" name="hasyear" checked style="width:22px;height:22px"><span class="main">Рік народження відомий</span></label>`) +
       `<h2>Найближчі</h2>` + listOr(L.map(({ b, n }) => `<div class="row"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span>${b.d} ${MONTHS_G[b.m - 1]}</span><span${n.days <= 7 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? `<span>виповнюється ${n.age}</span>` : ''}</span></span><button class="ib" data-xdel="bdays:${esc(b.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай дні народження родини й друзів.');
   }
+  if (p.k === 'dates') return back + datesView();
   if (p.k === 'diary') return back + vDiary();
   return back;
 }
 async function plugSubmit(f) {
   const k = f.dataset.addf; const fd = new FormData(f);
   if (k === 'habits') X('habits').list.push({ id: uid(), name: String(fd.get('name')).trim(), days: [] });
-  if (k === 'shopping') String(fd.get('name')).split(/[,\n]/).map(s => s.trim()).filter(Boolean).forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: ui.shopTab || 'today' }));
+  if (k === 'shopping') String(fd.get('name')).split(/[,\n]/).map(s => s.trim()).filter(Boolean).forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: ui.shopTab || 'today', cat: shopGuess(n) }));
   if (k === 'car') X('car').list.push({ id: uid(), kind: fd.get('kind'), amount: +fd.get('amount'), odo: +fd.get('odo') || 0, liters: +fd.get('liters') || 0, date: fd.get('date') || todayS(), note: String(fd.get('note') || '').trim() });
   if (k === 'bdays') { const d = parseD(fd.get('date')); X('bdays').list.push({ id: uid(), name: String(fd.get('name')).trim(), d: d.getDate(), m: d.getMonth() + 1, y: fd.get('hasyear') ? d.getFullYear() : 0 }); }
   await saveX(k); render(); toast('Додано');
@@ -1490,7 +1493,8 @@ function moreMenu() {
   const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
     <button data-m="guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.6 2.5c-.6.3-1 .8-1 1.5v.7"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>Як користуватися</button>
     <button data-m="notif">${ICON.bell}Нагадування і ранковий сувій</button>
-    <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, фінанси, авто, дні народження, щоденник</button>
+    <button data-m="alarm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5l3-2.5M20 5l-3-2.5"/></svg>Будильник${(n => n ? ' · ' + n : '')(almNextTxt().split(',')[0])}</button>
+    <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, фінанси, авто, дні народження, важливі дати, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
     <button data-m="photo">${ICON.cam}Справи з фото: розпізнавання${phMode() === 'claude' ? ' · Claude' : ''}</button>
@@ -1501,6 +1505,7 @@ function moreMenu() {
   bindClose(sh);
   sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { if (b.dataset.th) localStorage.setItem('theme', b.dataset.th); else localStorage.removeItem('theme'); applyTheme(); sh.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); });
   sh.querySelector('[data-m=notif]').onclick = () => { closeSheet(); notifSettings(); };
+  sh.querySelector('[data-m=alarm]').onclick = () => { closeSheet(); alarmSheet(); };
   sh.querySelector('[data-m=guide]').onclick = () => { closeSheet(); guideSheet(); };
   sh.querySelector('[data-m=bookmarks]').onclick = () => { closeSheet(); ui.plug = null; go('bookmarks'); };
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
@@ -1515,7 +1520,9 @@ const GUIDE = [
   ['Справи', `<p><b>+</b> → Справа, або <b>Справа голосом</b>: скажи «завтра о 9 зателефонувати мамі». Свайп рядка вправо = виконано (перо викреслює), вліво = на завтра. Важлива/термінова справа потрапляє в <b>матрицю</b> (перемикач у «Справах»), там справи можна перетягувати між квадратами.</p><p><b>Проєкти</b> (+ → Проєкт): справа з підсправами, наприклад «Ремонт авто» → олива, EGR. У списку проєкт займає один рядок з прогресом 3/5, стрілка розгортає підсправи. На екрані проєкту підсправи додаються списком чи голосом (пауза = нова підсправа). Підсправа з датою чи позначками видна в «Сьогодні», календарі й матриці з кольоровою міткою проєкту. Викреслиш усі, і проєкт закриється. У картці будь-якої справи можна зробити її проєктом або вкласти в проєкт.</p><p><b>Справи з фото</b>: сфотографуй список на папері, текст розпізнається прямо на телефоні.</p>`],
   ['Календар', `<p>Місяць, свайп для гортання, торкнись день, щоб побачити справи й події. Імпорт файлу .ics з Google. <b>Google Календар</b> (Меню → Google Календар → Увійти): синхронізація в обидва боки. Поки застосунок у тестовому режимі Google, увійти можуть лише додані тестові користувачі.</p>`],
   ['Книга', `<p>Стрічки-закладки: нотатки (текст і голос), мої дані й контакти, мрії, ідеї, сни, подорожі зі скретч-мапою, настрій. Закладки: звички, покупки, фінанси (фото чеків), авто, дні народження, щоденник. Зайві закладки можна сховати.</p><p><b>Обмін</b>: список чи контакт можна надіслати посиланням або файлом, друг відкриває його в «Отримати від друга».</p>`],
-  ['Нагадування', `<p>Меню → Нагадування і ранковий сувій. Нагадування приходять, коли браузер може їх показати; з вимкненим екраном Android інколи затримує їх. Для важливого краще ще й системний будильник.</p>`],
+  ['Нагадування', `<p>Меню → Нагадування і ранковий сувій. Нагадування приходять, коли браузер може їх показати; з вимкненим екраном Android інколи затримує їх. Для важливого краще ще й системний будильник.</p><p><b>Важливі дати</b> (Книга → Закладки → Важливі дати): річниці, дні памʼяті, оплати, техогляд, страховка, документи. Повтор щороку, щомісяця чи раз, нагадування за місяць, 2 тижні, тиждень, 3 дні, день і в сам день. Дні народження теж нагадують: напередодні й зранку.</p>`],
+  ['Будильник', `<p>Меню → <b>Будильник</b>: час, дні, мелодія, анімація (дуб струшується й сиплеться листя, сова прокидається, позіхає й потягується). Спрацьовує, лише коли планувальник відкритий: браузер не може дзвонити з вимкненим екраном. Тому в картці будильника є кнопка <b>«У будильник телефона»</b>: в APK вона відкриває системний Годинник з уже виставленим часом.</p>`],
+  ['Покупки за групами', `<p>Покупки самі розходяться по групах (продукти, побутові, аптека, електроніка, одяг, для дому, інше) за словами в назві. Кольорова крапка біля покупки = група, торкнись, щоб змінити, і застосунок запамʼятає. Перемикач «За групами / Мій порядок», фільтр за групою, ⚙ для своїх груп, кольорів і слів. Ручкою ⠿ покупку можна перетягнути в іншу групу.</p>`],
   ['Резервна копія', `<p>Усе зберігається лише на цьому пристрої. Меню → <b>Експорт</b> раз на тиждень, файл зберегти в хмару. На новому телефоні: Меню → Імпорт з файлу.</p>`],
   ['Заставка й віджет', `<p>Тільки в APK: Меню → Встановити живу заставку з годинником (дуб і годинник: старовинний, сова або цифри), а також віджет годинника на головний екран.</p>`],
   ['Анімації пера', `<p>Якщо в Android увімкнено «Вимкнути анімацію» (Спеціальні можливості), перо, вітер і листопад вимикаються навмисно.</p>`]
@@ -1697,6 +1704,9 @@ function dueReminders() {
     const at = remindAt(x); if (!at || at > nowT || nowT - at > 36 * 3600e3) continue;
     const key = x.id + '@' + at; if (shown[key]) continue; out.push({ kind, x, key });
   }
+  // з кількох прострочених нагадувань однієї дати показуємо лише останнє; нічого раніше за створення запису
+  try { const last = {}; for (const r of dateRems()) if (r.at <= nowT && nowT - r.at <= 36 * 3600e3 && r.at >= r.since - 60000 && !shown[r.key] && (!last[r.id] || last[r.id].at < r.at)) last[r.id] = r;
+    for (const r of Object.values(last)) out.push({ kind: 'date', x: r, key: r.key }); } catch (e) {}
   return out;
 }
 async function notify(title, body, tag) {
@@ -1712,6 +1722,7 @@ async function checkReminders() {
   const shown = JSON.parse(lsGet('remShown', '{}'));
   for (const { kind, x, key } of due) {
     shown[key] = Date.now();
+    if (kind === 'date') { await notify(x.title, x.body, key); if (!document.hidden) banner(x.title, x.body, () => { ui.plug = x.key.includes(':b') ? 'bdays' : 'dates'; go('bookmarks'); }); continue; }
     const when = (x.time || x.start) ? `${fmtDate(x.date)} о ${x.time || x.start}` : fmtDate(x.date);
     await notify(kind === 'task' ? 'Справа: ' + x.title : 'Подія: ' + x.title, when + (x.place ? ' · ' + x.place : ''), key);
     if (!document.hidden) banner(`${kind === 'task' ? 'Нагадування' : 'Скоро подія'}: ${x.title}`, when, () => kind === 'task' ? editTask(x.id) : editEvent(x.id));
@@ -1768,7 +1779,8 @@ function syncSwState() {
   // the service worker reads this snapshot to show reminders/morning scroll when the app is closed (Chrome on Android)
   try {
     const snap = { at: Date.now(), morning: lsGet('mornOn', '1') === '1' ? lsGet('mornTime', '07:00') : '', mornShown: lsGet('mornShown'), top: topThree().map(x => x.title),
-      rem: [...S.tasks.filter(x => !x.done), ...S.events].map(x => ({ id: x.id, t: x.title, at: remindAt(x), when: (x.time || x.start || '') })).filter(r => r.at && r.at > Date.now() - 3600e3).slice(0, 300) };
+      rem: [...S.tasks.filter(x => !x.done), ...S.events].map(x => ({ id: x.id, t: x.title, at: remindAt(x), when: (x.time || x.start || '') })).filter(r => r.at && r.at > Date.now() - 3600e3).slice(0, 300)
+        .concat((() => { try { return dateRems().filter(r => r.at > Date.now() - 3600e3).map(r => ({ id: r.key, t: r.title, at: r.at, b: r.body })); } catch (e) { return []; } })()) };
     caches.open('planner-state').then(c => c.put('./__state', new Response(JSON.stringify(snap), { headers: { 'Content-Type': 'application/json' } })));
   } catch (e) {}
 }
@@ -2201,6 +2213,7 @@ async function unpackShare(code) {
 const shareBase = () => location.origin + location.pathname;
 function shareText(p) {
   const line = it => p.kind === 'tasks' ? `${it.done ? '✓' : '☐'} ${it.title}${it.date ? ' (' + fmtDate(it.date) + (it.time ? ' ' + it.time : '') + ')' : ''}` : p.kind === 'shopping' ? '☐ ' + it.title : `• ${it.title || ''}${it.title && it.text ? ': ' : ''}${it.text || ''}`;
+  if (p.kind === 'shopping' && p.items.some(it => it.g)) { let g0 = null; return p.title + p.items.map(it => (it.g !== g0 ? ((g0 = it.g), `\n\n${it.g || 'Інше'}:`) : '') + '\n' + line(it)).join(''); }
   return `${p.title}\n${p.items.map(line).join('\n')}`;
 }
 async function shareList(p) {
@@ -2229,7 +2242,8 @@ function shareTasks() {
 }
 function shareShopping() {
   const L = (X('shopping').list || []).filter(x => !x.done && (x.name || x.title));
-  shareList({ kind: 'shopping', title: 'Покупки', items: L.map(x => ({ title: x.name || x.title })) });
+  const G = shopGroups().map(g => g.k); const srt = shopByGroup() ? L.slice().sort((a, b) => G.indexOf(shopCat(a)) - G.indexOf(shopCat(b))) : L;
+  shareList({ kind: 'shopping', title: 'Покупки', items: srt.map(x => ({ title: x.name || x.title, g: shopGroup(shopCat(x)).name })) });
 }
 function receivedSheet(p) {
   const kinds = { tasks: 'справи', shopping: 'покупки', entries: 'записи', notes: 'нотатки' };
@@ -2248,7 +2262,7 @@ function receivedSheet(p) {
     const pick = p.items.filter((_, i) => sh.querySelector(`[data-ri="${i}"]`).checked); if (!pick.length) { toast('Нічого не вибрано'); return; }
     const t = rt.value, sec = sh.querySelector('#rsec').value, keepDate = sh.querySelector('#rdate')?.checked;
     if (t === 'tasks') for (const it of pick) await save('tasks', { id: uid(), title: String(it.title || it.text || '').slice(0, 300), notes: it.title ? (it.notes || it.text || '') : '', section: sec, date: keepDate ? it.date || '' : '', time: keepDate ? it.time || '' : '', important: !!it.important, urgent: !!it.urgent, done: false, created: now() });
-    else if (t === 'shopping') { if (!plugOn('shopping')) { X('plugins').on.push('shopping'); await saveX('plugins'); } pick.forEach(it => X('shopping').list.push({ id: uid(), name: String(it.title || it.text || '').slice(0, 200), done: false })); await saveX('shopping'); }
+    else if (t === 'shopping') { if (!plugOn('shopping')) { X('plugins').on.push('shopping'); await saveX('plugins'); } pick.forEach(it => { const n = String(it.title || it.text || '').slice(0, 200); X('shopping').list.push({ id: uid(), name: n, done: false, cat: (it.g && shopGroups().find(g => g.name === it.g) || {}).k || shopGuess(n) }); }); await saveX('shopping'); }
     else if (t === 'entries') { pick.forEach(it => XD('journal').list.push({ id: uid(), kind: JKINDS.includes(it.kind) ? it.kind : 'idea', date: it.date || todayS(), title: it.title || '', text: it.text || '', tags: Array.isArray(it.tags) ? it.tags.map(String) : [], done: !!it.done, created: now() })); await saveXD('journal'); }
     else await save('notes', { id: uid(), title: p.title || 'Отриманий список', text: pick.map(it => '• ' + [it.title, it.text].filter(Boolean).join(': ')).join('\n'), section: sec, date: todayS(), created: now() });
     closeSheet(); render(); toast('Додано: ' + pick.length);
@@ -2344,6 +2358,7 @@ async function boot() {
   if (!idb) memOnly = true;
   try { await load(); } catch (e) { console.error(e); memOnly = true; idb = null; await load(); }
   try { const P = X('plugins'); if (!P.money) { P.money = 1; if (!P.on.includes('money')) P.on.splice(Math.max(0, P.on.indexOf('shopping') + 1), 0, 'money'); await saveX('plugins'); } } catch (e) {}
+  try { const P = X('plugins'); if (!P.dates) { P.dates = 1; if (!P.on.includes('dates')) P.on.splice(Math.max(0, P.on.indexOf('bdays') + 1), 0, 'dates'); await saveX('plugins'); } } catch (e) {}
   route(); booted = true;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -2613,7 +2628,7 @@ function photoSettings() {
 ICON.coin = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>';
 ICON.move = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>';
 const shopWhen = x => x.when === 'later' ? 'later' : 'today';
-const shopRow = x => `<div class="row${x.done ? ' done' : ''}" data-rx="shopping:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
+const shopRow = x => `<div class="row${x.done ? ' done' : ''}" data-rx="shopping:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button>${shopDot(x)}<span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
 function shopView() {
   const tab = ui.shopTab || 'today';
   const L = X('shopping').list;
@@ -2621,8 +2636,8 @@ function shopView() {
   const mine = open(tab), done = L.filter(x => x.done);
   return `<div class="chips"><button class="chip${tab === 'today' ? ' on' : ''}" data-shoptab="today">На сьогодні · ${open('today').length}</button><button class="chip${tab === 'later' ? ' on' : ''}" data-shoptab="later">Довгострокові · ${open('later').length}</button></div>
     <form class="list addf" data-addf="shopping" style="padding:10px;display:grid;gap:8px"><input class="in" name="name" placeholder="${tab === 'today' ? 'Що купити сьогодні? Можна кілька через кому' : 'Що купити колись: шини, подарунок, пилосос…'}" required enterkeyhint="done"><button class="btn pri">Додати</button></form>
-    <p class="qhint" style="margin:8px 0">${tab === 'today' ? 'Кнопка зі стрілками переносить покупку в довгострокові.' : 'Довгострокові не зникають, доки не купиш. Стрілки переносять покупку на сьогодні.'}</p>` +
-    listOr(mine.map(shopRow), tab === 'today' ? 'На сьогодні нічого купувати.' : 'Довгострокових покупок немає.') +
+    <p class="qhint" style="margin:8px 0">${tab === 'today' ? 'Кнопка зі стрілками переносить покупку в довгострокові. Кольорова крапка = група, торкнись, щоб змінити.' : 'Довгострокові не зникають, доки не купиш. Стрілки переносять покупку на сьогодні.'}</p>` + shopBar(mine) +
+    shopList(mine, shopRow, tab === 'today' ? 'На сьогодні нічого купувати.' : 'Довгострокових покупок немає.', { filter: true }) +
     (done.length ? `<h2>Куплено · ${done.length}</h2>` + listOr(done.map(shopRow), '') +
       `<div class="two" style="margin-top:10px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-shopclear>Прибрати куплене</button></div>` : '');
 }
@@ -2686,7 +2701,7 @@ async function finClick(d, el) {
   if (d.shoptab) { ui.shopTab = d.shoptab; render(); return true; }
   if (d.shopmove) { const x = X('shopping').list.find(x => x.id === d.shopmove); if (x) { x.when = shopWhen(x) === 'today' ? 'later' : 'today'; await saveX('shopping'); render(); toast(x.when === 'today' ? 'Купити сьогодні' : 'Перенесено в довгострокові'); } return true; }
   if (d.shopdel) { X('shopping').list = X('shopping').list.filter(x => x.id !== d.shopdel); await saveX('shopping'); render(); return true; }
-  if ('shopspent' in d) { const names = X('shopping').list.filter(x => x.done).map(x => x.name); editExpense(null, { cat: 'food', note: names.join(', ').slice(0, 120) }); return true; }
+  if ('shopspent' in d) { const L = X('shopping').list.filter(x => x.done); editExpense(null, { cat: shopFinCat(L), note: L.map(x => x.name).join(', ').slice(0, 120) }); return true; }
   if ('receipt' in d) { receiptPick(); return true; }
   if ('expadd' in d) { editExpense(null, {}); return true; }
   if (d.finp) { ui.finP = d.finp; render(); return true; }
@@ -3693,7 +3708,7 @@ function qkParseTask(s) {
 }
 async function qkAdd(kind, text) {
   const items = qkSplit(text, kind); if (!items.length) return 0;
-  if (kind === 'shop') { items.forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: 'today', created: now() })); await saveX('shopping'); }
+  if (kind === 'shop') { items.forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: 'today', created: now(), cat: shopGuess(n) })); await saveX('shopping'); }
   else {
     let later = 0;
     for (const it of items) { const r = qkParseTask(it); if (r.date !== todayS()) later++;
@@ -3715,7 +3730,7 @@ function qkTaskRow(t) {
     <button class="qktime${t.time ? ' set' : ''}${late ? ' late' : ''}" data-qktime="${esc(t.id)}" aria-label="${t.time ? 'До ' + t.time + ', змінити' : 'Додати час «до»'}">${t.time ? 'до ' + esc(t.time) : '+ час'}</button>
     <button class="ib qkmore" data-qkedit="${esc(t.id)}" aria-label="Редагувати справу">⋯</button></div>`;
 }
-const qkShopRow = x => `<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" data-rx="shopping:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? 'куплено, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span>
+const qkShopRow = x => `<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" data-rx="shopping:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? 'куплено, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span>${shopDot(x)}
     <span class="main"><span class="t">${esc(x.name)}</span></span><button class="ib qkmore" data-qkshopedit="${esc(x.id)}" aria-label="Змінити покупку">⋯</button></div>`;
 const qkBar = (kind, ph) => `<div class="qkadd" data-qkbar="${kind}"><textarea class="in" id="qk-${kind}" rows="1" placeholder="${esc(ph)}" enterkeyhint="enter"></textarea>
     <button class="ib qkmic" data-qkmic="${kind}" aria-label="Надиктувати">${ICON.mic}</button><button class="btn pri qkgo" data-qkadd="${kind}">Додати</button>
@@ -3732,7 +3747,7 @@ function qkSection(kind, full) {
   const L = qkShop(), left = L.filter(x => !x.done).length;
   return `<section class="qksec"><h2>${full ? 'Покупки на сьогодні' : '<button class="qklink" data-qkopen="shop">Купити сьогодні ›</button>'}<small>${L.length ? (left ? `ще ${left} з ${L.length}` : 'усе куплено') : ''}</small></h2>
     ${qkBar('shop', 'Що купити? Хліб, молоко…')}
-    ${listOr(L.map(qkShopRow), 'Список покупок порожній.')}
+    ${full && L.length ? shopBar(L) : ''}${shopList(L, qkShopRow, 'Список покупок порожній.', { filter: full })}
     ${full && L.some(x => x.done) ? `<div class="two" style="margin-top:8px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-qkshopclear>Прибрати куплене</button></div>` : ''}</section>`;
 }
 function vQuick() {
@@ -3756,11 +3771,12 @@ function qkTimeSheet(id) {
 }
 function qkShopSheet(id) {
   const x = X('shopping').list.find(x => x.id === id); if (!x) return;
-  const sh = openSheet(`${sheetHead('Покупка')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="qkn" value="${esc(x.name)}" enterkeyhint="done"></label></div>
+  const sh = openSheet(`${sheetHead('Покупка')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="qkn" value="${esc(x.name)}" enterkeyhint="done"></label>
+    <label class="fld"><span>Група</span><select class="in" id="qkg">${shopGroups().map(g => `<option value="${esc(g.k)}"${shopCat(x) === g.k ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label></div>
     <div class="btns"><button class="btn del" data-del>Видалити</button><button class="btn" data-later>У довгострокові</button><button class="btn pri" data-ok>Зберегти</button></div>`);
   bindClose(sh);
   const fin = async msg => { await saveX('shopping'); closeSheet(); render(); if (msg) toast(msg); };
-  sh.querySelector('[data-ok]').onclick = () => { const v = sh.querySelector('#qkn').value.trim(); if (v) x.name = v; fin(); };
+  sh.querySelector('[data-ok]').onclick = () => { const v = sh.querySelector('#qkn').value.trim(); if (v) x.name = v; const g = sh.querySelector('#qkg').value; if (g !== shopCat(x) || x.cat) shopLearn(x, g); fin(); };
   sh.querySelector('#qkn').onkeydown = e => { if (e.key === 'Enter') sh.querySelector('[data-ok]').click(); };
   sh.querySelector('[data-later]').onclick = () => { x.when = 'later'; fin('Перенесено в довгострокові'); };
   sh.querySelector('[data-del]').onclick = () => { X('shopping').list = X('shopping').list.filter(y => y.id !== id); fin('Видалено'); };
@@ -3865,7 +3881,7 @@ function qkAfter(v) {
    One global number t.rank per task, so the matrix, «Справи», «Сьогодні» and the quick list all show the same queue. */
 const RD = (() => {
   let st = null;
-  const scopeOf = row => row.closest('.mx') || row.parentElement;
+  const scopeOf = row => row.closest('.mx') || row.closest('.sgwrap') || row.parentElement;
   function start(row, x, y) {
     if (st) cancel();
     const r = row.getBoundingClientRect(); const g = row.cloneNode(true);
@@ -3880,9 +3896,12 @@ const RD = (() => {
     if (y < 90) window.scrollBy(0, -14); else if (y > innerHeight - 120) window.scrollBy(0, 14);
     const el = document.elementFromPoint(x, y); if (!el) return;
     const tr = el.closest(st.rx ? '[data-rx]' : '[data-rid]');
-    if (tr && tr !== st.row && st.scope.contains(tr) && (!st.rx || tr.parentElement === st.row.parentElement)) {
+    const blk = !st.mx && st.rx && el.closest('.sgblk');
+    if (tr && tr !== st.row && st.scope.contains(tr) && (!st.rx || tr.parentElement === st.row.parentElement || (blk && st.scope.contains(blk)))) {
       const b = tr.getBoundingClientRect(); const after = y > b.top + b.height / 2;
       if (after ? tr.nextElementSibling !== st.row : tr.previousElementSibling !== st.row) { tr.parentElement.insertBefore(st.row, after ? tr.nextSibling : tr); st.moved = true; }
+    } else if (blk && st.scope.contains(blk) && blk !== st.row.closest('.sgblk')) { // в іншу групу покупок (на заголовок чи порожнє місце)
+      const l = blk.querySelector('.sgl'); l.insertBefore(st.row, y < l.getBoundingClientRect().top + 10 ? l.firstChild : null); st.moved = true;
     } else if (st.mx) {
       const q = el.closest('.q');
       if (q && q !== st.row.parentElement) { const em = q.querySelector('.empty'); q.insertBefore(st.row, em || null); st.moved = true; }
@@ -3900,7 +3919,9 @@ const RD = (() => {
       L.splice(L.indexOf(it), 1);
       const at = nx ? L.findIndex(x => x.id === nx) : pv ? L.findIndex(x => x.id === pv) + 1 : -1;
       if (at >= 0) L.splice(at, 0, it); else L.push(it);
-      await saveX(k); render(); if (s.moved) toast('Порядок змінено'); return;
+      const gb = k === 'shopping' && s.row.closest('.sgblk'); let gmsg = '';
+      if (gb && gb.dataset.sg !== shopCat(it)) { shopLearn(it, gb.dataset.sg); gmsg = 'Тепер у групі «' + shopGroup(gb.dataset.sg).name + '»'; }
+      await saveX(k); render(); if (gmsg) toast(gmsg); else if (s.moved) toast('Порядок змінено'); return;
     }
     const t = S.tasks.find(x => x.id === s.id); if (!t) return render();
     const box = s.row.parentElement; const ids = [...box.querySelectorAll(':scope > [data-rid]')].map(r => r.dataset.rid);
@@ -4077,6 +4098,370 @@ document.addEventListener('input', e => { if (e.target.id === 'pq') projPreview(
 document.addEventListener('change', e => { if (e.target.id === 'pqcomma') { lsSet('qkComma', e.target.checked ? '1' : '0'); projPreview(); } });
 document.addEventListener('keydown', e => { if (e.target.id === 'pq' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); projAddMany(ui.proj); } });
 
+
+/* ---------- Покупки за групами й кольорами ----------
+   Покупка має поле cat (ключ групи). Без cat група вгадується за словником слів (старі покупки теж).
+   Вибір групи вручну запамʼятовується для цієї назви (X('shopping').learn). Групи й кольори: X('shopping').groups. */
+const SHOP_GROUPS = [
+  { k: 'food', name: 'Продукти', c: '#4f8a2e' }, { k: 'house', name: 'Побутові', c: '#0f8fb5' }, { k: 'pharm', name: 'Аптека', c: '#d6404d' },
+  { k: 'tech', name: 'Електроніка', c: '#3e63dd' }, { k: 'clothes', name: 'Одяг', c: '#8e4ec6' }, { k: 'home', name: 'Для дому', c: '#c07a12' },
+  { k: 'other', name: 'Інше', c: '#857563' }
+];
+// початки слів (або фрази через пробіл); перемагає найдовший збіг
+const SHOP_WORDS = {
+  food: 'хліб батон булк булочк багет лаваш паляниц молок кефір ряжанк сметан вершк йогурт сир сирок творог масл маргарин яйц яєць мясо мяса мясн фарш курк курят курин індич свинин яловичин телятин ковбас сосиск сардельк шинк сало бекон риба риби рибн оселед скумбрі лосос тунц креветк кальмар крабов овоч фрукт ягід ягод яблук груш банан апельсин мандарин лимон грейпфрут виноград ківі ананас кавун диня дині хурм слив персик абрикос полуниц малин чорниц картопл картоп цибул морк капуст буряк помідор томат огір перець перц часник кабачк кабачок баклажан гарбуз зелен кріп петрушк салат шпинат гриб печериц круп гречк рис пшон вівсян геркулес манк булгур кускус макарон спагеті локшин борошн цукор сіль чай кава кави каву какао сік соку вода води воду мінералк лимонад кола пиво вино вина шампанськ горілк коньяк печив пряник вафл цукерк шоколад торт тістечк морозив мед варення джем кетчуп майонез гірчиц соус оцет олія олії олію дріжд тісто пельмен варени млинц піца піцу чіпс сухар горіх насінн ізюм курага чорнослив хумус консерв горошок кукурудз квасол сочевиц нут оливк маслин спеці лавров приправ кориц ваніл желатин крохмал розпушувач крекер мюслі пластівц кулич паск корм',
+  house: 'порош пральн засіб засоб мийн миюч відбілювач кондиціонер ополіскувач губк серветк паперов туалетн мило мила шампун гель бальзам зубн паст щітк дезодорант антиперспірант бритв піна піну крем лосьйон ватн вата прокладк тампон підгузк памперс пакет смітт фольг плівк пергамент ганчір швабр віник совок рукавичк освіжувач доместос фейрі антинакип для посуду для посудомийки чистящ',
+  pharm: 'аптек таблет пігулк ліки ліків вітамін пластир бинт йод зеленк перекис термометр градусник крапл сироп мазь мазі парацетамол ібупрофен нурофен аспірин цитрамон анальгін ношпа но-шпа смект активован мезим лоратадин супрастин антисептик медичн шприц презерватив тонометр інгалятор капсул від кашлю від болю від тиску',
+  tech: 'зарядк зарядн навушник кабель кабел шнур батарейк акумулятор павербанк повербанк powerbank флешк флеш карту памяті картку памяті мишк клавіатур телефон смартфон ноутбук планшет монітор телевізор колонк роутер маршрутизатор адаптер перехідник подовжувач usb hdmi type-c світлодіод камер принтер картридж чохол захисне скло сім-карт сімкарт годинник розетк',
+  clothes: 'шкарпет носк футболк сороч штан джинс брюк шорт куртк пальто пуховик шапк шарф рукавиц перчатк взутт кросівк черевик чобіт чоботи туфл тапк капці сандал білизн труси трусик бюстгальтер ліфчик майк светр кофт худі толстовк сукн плаття спідниц піжам халат колготк пасок ремін костюм жилет купальник плавк',
+  home: 'посуд тарілк чашк кружк склянк келих каструл сковор ніж ножі виделк ложк ковдр подушк простирад постіл підковдр наволочк рушник штор тюль килим лампочк лампа світильник гачок цвях шуруп саморіз дюбел фарб клей скотч інструмент викрутк молоток вазон горщик ялинк гірлянд іграшк свічк контейнер вішалк полиц дзеркал рамк кошик відро тазик дошк скатертин сушарк праск чайник мікрохвильов'
+};
+const shopGroups = () => { const o = X('shopping'); if (!Array.isArray(o.groups) || !o.groups.length) o.groups = SHOP_GROUPS.map(g => ({ ...g })); if (!o.groups.some(g => g.k === 'other')) o.groups.push({ ...SHOP_GROUPS[SHOP_GROUPS.length - 1] }); return o.groups; };
+const shopGroup = k => shopGroups().find(g => g.k === k) || shopGroups().find(g => g.k === 'other');
+const shopNorm = s => String(s || '').toLowerCase().replace(/[ʼ'’`]/g, '').replace(/ё/g, 'е').replace(/\d+([.,]\d+)?\s*(кг|г|гр|л|мл|шт|уп|пач|пачк\S*|банк\S*|пляш\S*)?(?![\p{L}])/gu, ' ').replace(/\s+/g, ' ').trim();
+let SHOP_DICT = null;
+function shopDict() {
+  if (SHOP_DICT && SHOP_DICT.v === shopGroups()) return SHOP_DICT.list;
+  const list = [];
+  for (const g of shopGroups()) {
+    const words = (SHOP_WORDS[g.k] || '') + ' ' + (g.words || '');
+    // фрази з двох слів записані через пробіл після «для», «від», «карту», «захисне» тощо
+    const toks = words.toLowerCase().replace(/[ʼ'’]/g, '').split(/\s+/).filter(Boolean);
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (/^(для|від|карту|картку|захисне)$/.test(t) && toks[i + 1]) { list.push([t + ' ' + toks[i + 1], g.k]); i++; continue; }
+      list.push([t, g.k]);
+    }
+    for (const w of String(g.words || '').split(',').map(s => s.trim().toLowerCase()).filter(s => s.includes(' '))) list.push([w, g.k]);
+  }
+  SHOP_DICT = { v: shopGroups(), list }; return list;
+}
+function shopGuess(name) {
+  const n = shopNorm(name); if (!n) return 'other';
+  const learn = X('shopping').learn || {};
+  if (learn[n] && shopGroups().some(g => g.k === learn[n])) return learn[n];
+  const words = n.split(/[^\p{L}\p{N}-]+/u).filter(Boolean);
+  let best = 'other', len = 0;
+  for (const [s, k] of shopDict()) {
+    if (s.length <= len) continue;
+    const hit = s.includes(' ') ? n.includes(s) : words.some(w => w.startsWith(s));
+    if (hit) { best = k; len = s.length; }
+  }
+  return best;
+}
+const shopCat = x => x.cat && shopGroups().some(g => g.k === x.cat) ? x.cat : shopGuess(x.name || x.title);
+function shopLearn(x, k) { const o = X('shopping'); o.learn = o.learn || {}; const n = shopNorm(x.name); if (n) o.learn[n] = k; x.cat = k; }
+const shopByGroup = () => lsGet('shopGroup', '1') === '1';
+const shopColl = () => { try { return new Set(JSON.parse(lsGet('shopColl', '[]'))); } catch (e) { return new Set(); } };
+const shopDot = x => { const g = shopGroup(shopCat(x)); return `<button class="sgdot" data-shopcat="${esc(x.id)}" style="--gc:${esc(g.c)}" aria-label="Група: ${esc(g.name)}. Змінити групу" title="${esc(g.name)}"></button>`; };
+// список покупок блоками за групами (або плоский, «мій порядок»); фільтр групи: ui.shopF
+function shopList(items, rowFn, empty, opts = {}) {
+  if (opts.filter && ui.shopF) items = items.filter(x => shopCat(x) === ui.shopF);
+  if (!shopByGroup() || !items.length) return listOr(items.map(rowFn), empty);
+  const coll = shopColl();
+  const blocks = shopGroups().map(g => ({ g, L: items.filter(x => shopCat(x) === g.k) })).filter(b => b.L.length);
+  return `<div class="sgwrap">${blocks.map(({ g, L }) => { const c = coll.has(g.k); const left = L.filter(x => !x.done).length;
+    return `<div class="sgblk${c ? ' coll' : ''}" data-sg="${esc(g.k)}" style="--gc:${esc(g.c)}"><button class="sgh" data-sgtog="${esc(g.k)}" aria-expanded="${!c}"><i class="dot"></i><span>${esc(g.name)}</span><small>${left}${left !== L.length ? ' з ' + L.length : ''}</small>${ICON.r}</button><div class="list sgl">${L.map(rowFn).join('')}</div></div>`; }).join('')}</div>`;
+}
+function shopBar(items) {
+  const present = shopGroups().filter(g => items.some(x => shopCat(x) === g.k));
+  if (ui.shopF && !present.some(g => g.k === ui.shopF)) ui.shopF = '';
+  return `<div class="sgbar"><div class="seg sgseg"><button class="${shopByGroup() ? 'on' : ''}" data-shopgrp="1">За групами</button><button class="${shopByGroup() ? '' : 'on'}" data-shopgrp="0">Мій порядок</button></div><button class="ib" data-shopset aria-label="Групи покупок">⚙</button></div>` +
+    (present.length > 1 ? `<div class="chips sgf"><button class="chip${ui.shopF ? '' : ' on'}" data-shopf="">Усі</button>${present.map(g => `<button class="chip${ui.shopF === g.k ? ' on' : ''}" data-shopf="${esc(g.k)}" style="--gc:${esc(g.c)}"><i class="dot" style="background:${esc(g.c)}"></i>${esc(g.name)}</button>`).join('')}</div>` : '');
+}
+function shopCatSheet(id) {
+  const x = X('shopping').list.find(y => y.id === id); if (!x) return;
+  const cur = shopCat(x);
+  const sh = openSheet(`${sheetHead('Група покупки')}<div class="sb"><p style="margin:0"><b>${esc(x.name)}</b></p><div class="sgpick">${shopGroups().map(g => `<button class="${g.k === cur ? 'on' : ''}" data-k="${esc(g.k)}" style="--gc:${esc(g.c)}"><i class="dot"></i>${esc(g.name)}</button>`).join('')}</div>
+    <p class="qhint" style="margin:0">Запамʼятаю: наступного разу «${esc(x.name)}» одразу піде в цю групу.</p></div>`);
+  bindClose(sh);
+  sh.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { shopLearn(x, b.dataset.k); await saveX('shopping'); closeSheet(); render(); toast('Група: ' + shopGroup(b.dataset.k).name); });
+}
+function shopSettings() {
+  const G = shopGroups().map(g => ({ ...g }));
+  const learnN = Object.keys(X('shopping').learn || {}).length;
+  const sh = openSheet(`${sheetHead('Групи покупок')}<div class="sb"><p class="qhint" style="margin:0">Порядок груп тут = порядок у списку. Торкнись кольору, щоб змінити. «Свої слова» через кому: покупка з таким словом сама піде в групу.</p><div id="sgset"></div>
+    <button class="btn" data-gadd>+ Нова група</button>
+    ${learnN ? `<button class="btn" data-gforget>Забути вивчені назви (${learnN})</button>` : ''}</div>
+    <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-ok>Зберегти</button></div>`, { full: true });
+  bindClose(sh);
+  const box = sh.querySelector('#sgset');
+  const pal = [...new Set([...SHOP_GROUPS.map(g => g.c), ...SEC_COLORS, ...CAT_COLORS])];
+  const draw = () => { box.innerHTML = G.map((g, i) => `<div class="sgrow" style="--gc:${esc(g.c)}"><button class="sgcol" data-col="${i}" aria-label="Колір"></button>
+      <div class="sgin"><input class="in" data-nm="${i}" value="${esc(g.name)}" aria-label="Назва групи"><input class="in" data-wd="${i}" value="${esc(g.words || '')}" placeholder="Свої слова: кава в зернах, корм…"></div>
+      <div class="sgmv"><button class="ib" data-up="${i}" aria-label="Вище" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-dn="${i}" aria-label="Нижче" ${i < G.length - 1 ? '' : 'disabled'}>↓</button>${g.k === 'other' ? '' : `<button class="ib" data-rm="${i}" aria-label="Видалити групу">${ICON.x}</button>`}</div></div>`).join(''); };
+  const keep = () => { box.querySelectorAll('[data-nm]').forEach(el => G[+el.dataset.nm].name = el.value.trim() || G[+el.dataset.nm].name); box.querySelectorAll('[data-wd]').forEach(el => G[+el.dataset.wd].words = el.value.trim()); };
+  draw();
+  box.onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); const d = b.dataset;
+    if (d.col) { const g = G[+d.col]; g.c = pal[(pal.indexOf(g.c) + 1) % pal.length]; }
+    else if (d.up) { const i = +d.up; [G[i - 1], G[i]] = [G[i], G[i - 1]]; }
+    else if (d.dn) { const i = +d.dn; [G[i + 1], G[i]] = [G[i], G[i + 1]]; }
+    else if (d.rm) G.splice(+d.rm, 1);
+    draw(); };
+  sh.querySelector('[data-gadd]').onclick = () => { keep(); G.splice(Math.max(0, G.length - 1), 0, { k: 'g' + uid().slice(-6), name: 'Нова група', c: pal[G.length % pal.length], words: '' }); draw(); const ins = box.querySelectorAll('[data-nm]'); const el = ins[Math.max(0, G.length - 2)]; if (el) { el.focus(); el.select(); } };
+  const fg = sh.querySelector('[data-gforget]'); if (fg) fg.onclick = async () => { X('shopping').learn = {}; await saveX('shopping'); fg.remove(); toast('Забуто'); };
+  sh.querySelector('[data-ok]').onclick = async () => {
+    keep(); const o = X('shopping'); o.groups = G; SHOP_DICT = null;
+    for (const x of o.list) if (x.cat && !G.some(g => g.k === x.cat)) x.cat = 'other';
+    await saveX('shopping'); closeSheet(); render(); toast('Збережено');
+  };
+}
+// група покупки → категорія витрати у «Фінансах»
+const SHOP_FIN = { food: 'food', house: 'home', home: 'home', pharm: 'health', tech: 'other', clothes: 'other', other: 'other' };
+function shopFinCat(items) { const n = {}; items.forEach(x => { const c = SHOP_FIN[shopCat(x)] || 'other'; n[c] = (n[c] || 0) + 1; }); return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || 'food'; }
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button'); if (!el) return;
+  const d = el.dataset;
+  if (d.shopcat) { e.stopPropagation(); shopCatSheet(d.shopcat); }
+  else if (d.sgtog) { const s = shopColl(); s.has(d.sgtog) ? s.delete(d.sgtog) : s.add(d.sgtog); lsSet('shopColl', JSON.stringify([...s])); const b = el.closest('.sgblk'); if (b) { b.classList.toggle('coll'); el.setAttribute('aria-expanded', String(!b.classList.contains('coll'))); } }
+  else if (d.shopgrp) { lsSet('shopGroup', d.shopgrp); render(); }
+  else if ('shopf' in d) { ui.shopF = d.shopf; render(); }
+  else if ('shopset' in d) shopSettings();
+});
+
+/* ---------- Важливі дати: щорічні, щомісячні й разові, із завчасним попередженням ----------
+   X('dates').list: {id, title, kind, date 'YYYY-MM-DD' (перша дата), rep 'year'|'month'|'once', lead [днів], time 'HH:MM', note}. */
+const DATE_KINDS = [['anniv', 'Річниця'], ['memory', 'День памʼяті'], ['pay', 'Оплата'], ['car', 'Авто: техогляд, страховка'], ['doc', 'Документи: паспорт, права'], ['health', 'Здоровʼя: аналізи, щеплення'], ['holiday', 'Свято'], ['other', 'Інше']];
+const DATE_LEADS = [[30, 'за місяць'], [14, 'за 2 тижні'], [7, 'за тиждень'], [3, 'за 3 дні'], [1, 'за день'], [0, 'у день']];
+const DT = () => { const o = X('dates'); if (!Array.isArray(o.list)) o.list = []; return o; };
+const kindName = k => (DATE_KINDS.find(x => x[0] === k) || DATE_KINDS[DATE_KINDS.length - 1])[1];
+function dateOcc(x, from = todayS()) {
+  const t = parseD(from), s = parseD(x.date);
+  const clamp = (y, m, d) => new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate()));
+  let d;
+  if (x.rep === 'once') d = s;
+  else if (x.rep === 'month') { d = clamp(t.getFullYear(), t.getMonth(), s.getDate()); if (d < t) d = clamp(t.getFullYear(), t.getMonth() + 1, s.getDate()); if (d < s) d = s; }
+  else { d = clamp(t.getFullYear(), s.getMonth(), s.getDate()); if (d < t) d = clamp(t.getFullYear() + 1, s.getMonth(), s.getDate()); if (d < s) d = s; }
+  const days = Math.round((d - t) / 864e5);
+  const years = x.rep === 'year' ? d.getFullYear() - s.getFullYear() : 0;
+  return { date: ymd(d), days, years };
+}
+const daysWord = n => n < 0 ? `${-n} дн. тому` : n === 0 ? 'сьогодні' : n === 1 ? 'завтра' : n < 5 ? `через ${n} дні` : `через ${n} днів`;
+const yearsWord = n => n % 10 === 1 && n % 100 !== 11 ? 'рік' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'роки' : 'років';
+function dateSub(x, o) {
+  const parts = [`<span${o.days <= 1 && o.days >= 0 ? ' class="over"' : ''}>${daysWord(o.days)}</span>`];
+  if (fmtDate(o.date) !== daysWord(o.days)) parts.push(`<span>${esc(fmtDate(o.date))}</span>`);
+  if (o.years > 0 && ['anniv', 'memory'].includes(x.kind)) parts.push(`<span>${o.years} ${yearsWord(o.years)}</span>`);
+  parts.push(`<span>${esc(kindName(x.kind))}</span>`);
+  return parts.join('');
+}
+const dateRow = (x, o) => `<button class="row dtrow" data-dtopen="${esc(x.id)}" style="--dc:${esc(DATE_COL[x.kind] || DATE_COL.other)}"><i class="dot" style="background:var(--dc);width:12px;height:12px"></i><span class="main"><span class="t">${esc(x.title)}</span><span class="s">${dateSub(x, o)}</span>${x.note ? `<span class="s"><span>${esc(x.note)}</span></span>` : ''}</span><span class="dtday"><b>${parseD(o.date).getDate()}</b>${esc(MONTHS_G[parseD(o.date).getMonth()].slice(0, 3))}</span></button>`;
+const DATE_COL = { anniv: '#c0392b', memory: '#6b6f76', pay: '#b07a12', car: '#35577a', doc: '#0f8fb5', health: '#2f9e5b', holiday: '#8e4ec6', other: '#857563' };
+function datesView() {
+  const L = DT().list.map(x => ({ x, o: dateOcc(x) }));
+  const up = L.filter(({ x, o }) => !(x.rep === 'once' && o.days < 0)).sort((a, b) => a.o.days - b.o.days);
+  const past = L.filter(({ x, o }) => x.rep === 'once' && o.days < 0).sort((a, b) => b.o.days - a.o.days);
+  const month = up.filter(z => z.o.days <= 31);
+  return `<p class="qhint" style="margin:0 0 10px">Річниці, дні памʼяті, оплати, техогляд, страховка, документи. Нагадаю завчасно (за місяць, тиждень, день) і щороку знову. Дні народження живуть у своїй закладці.</p>
+    <button class="btn pri" data-dtnew style="width:100%;margin-bottom:10px">${ICON.plus}Важлива дата</button>` +
+    (month.length ? `<h2>Найближчий місяць</h2>` + listOr(month.map(({ x, o }) => dateRow(x, o)), '') : '') +
+    (up.some(z => z.o.days > 31) || !month.length ? `<h2>${month.length ? 'Далі' : 'Усі'}</h2>` + listOr(up.filter(z => z.o.days > 31).map(({ x, o }) => dateRow(x, o)), 'Додай першу: річницю весілля, оплату страховки, техогляд…') : '') +
+    (past.length ? `<h2>Минули</h2>` + listOr(past.map(({ x, o }) => dateRow(x, o)), '') : '') +
+    `<p class="qhint" style="margin:10px 0 0">Сповіщення приходять, коли застосунок відкритий або Android його будить (зазвичай раз на кілька годин). Для дуже важливого постав ще й нагадування в Google Календарі.</p>`;
+}
+function editDate(id) {
+  const x = id ? DT().list.find(y => y.id === id) : { title: '', kind: 'anniv', date: todayS(), rep: 'year', lead: [7, 1, 0], time: '09:00', note: '' };
+  if (!x) return;
+  const sh = openSheet(`${sheetHead(id ? 'Важлива дата' : 'Нова важлива дата')}<div class="sb">
+    <label class="fld"><span>Що</span><input class="in" id="dtt" value="${esc(x.title)}" placeholder="Річниця весілля, оплата КАСКО, техогляд…" enterkeyhint="done"></label>
+    <div class="two"><label class="fld"><span>Вид</span><select class="in" id="dtk">${DATE_KINDS.map(([k, n]) => `<option value="${k}"${x.kind === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="fld"><span>Дата (перша)</span><input class="in" type="date" id="dtd" value="${esc(x.date)}"></label></div>
+    <div class="fld"><span>Повтор</span><div class="chips" id="dtr">${[['year', 'Щороку'], ['month', 'Щомісяця'], ['once', 'Один раз']].map(([k, n]) => `<button class="chip${x.rep === k ? ' on' : ''}" data-r="${k}">${n}</button>`).join('')}</div></div>
+    <div class="fld"><span>Нагадати</span><div class="chips" id="dtl">${DATE_LEADS.map(([n, w]) => `<button class="chip${(x.lead || []).includes(n) ? ' on' : ''}" data-l="${n}">${w}</button>`).join('')}</div></div>
+    <label class="fld"><span>О котрій нагадувати</span><input class="in" type="time" id="dttm" value="${esc(x.time || '09:00')}"></label>
+    <label class="fld"><span>Нотатка</span><input class="in" id="dtn" value="${esc(x.note || '')}" placeholder="Номер поліса, сума, кому подзвонити…"></label>
+    <p class="qhint" style="margin:0" id="dtpv"></p></div>
+    <div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-ok>Зберегти</button></div>`);
+  bindClose(sh);
+  const q = s => sh.querySelector(s);
+  let rep = x.rep || 'year'; const lead = new Set(x.lead || []);
+  const pv = () => { const d = q('#dtd').value; if (!d) { q('#dtpv').textContent = ''; return; } const o = dateOcc({ date: d, rep }); q('#dtpv').textContent = `Найближче: ${fmtDate(o.date)}, ${daysWord(o.days)}.` + (lead.size ? ' Нагадаю ' + DATE_LEADS.filter(([n]) => lead.has(n)).map(([, w]) => w).join(', ') + '.' : ' Без нагадувань.'); };
+  q('#dtr').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; rep = b.dataset.r; q('#dtr').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); pv(); };
+  q('#dtl').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; const n = +b.dataset.l; lead.has(n) ? lead.delete(n) : lead.add(n); b.classList.toggle('on', lead.has(n)); pv(); };
+  q('#dtd').onchange = pv; pv();
+  q('[data-ok]').onclick = async () => {
+    const title = q('#dtt').value.trim(); if (!title) { q('#dtt').focus(); toast('Напиши, що за дата'); return; }
+    if (!q('#dtd').value) { toast('Вибери дату'); return; }
+    Object.assign(x, { title, kind: q('#dtk').value, date: q('#dtd').value, rep, lead: [...lead].sort((a, b) => b - a), time: q('#dttm').value || '09:00', note: q('#dtn').value.trim() });
+    if (!id) { x.id = uid(); x.created = now(); DT().list.push(x); }
+    await saveX('dates'); closeSheet(); render(); syncSwState(); toast('Збережено');
+    if (lead.size && 'Notification' in window && Notification.permission === 'default') askNotify();
+  };
+  const del = q('[data-del]'); if (del) del.onclick = async () => { if (!await confirmBox('Видалити дату?', 'Видалити')) return; DT().list = DT().list.filter(y => y.id !== id); await saveX('dates'); closeSheet(); render(); syncSwState(); };
+}
+// нагадування: для кожної дати і кожного «за N днів» до найближчого настання (+ дні народження: за день і в день)
+function dateRems() {
+  const out = [];
+  let since = 0;
+  const push = (id, title, occ, n, time, body) => { const d = parseD(occ); d.setDate(d.getDate() - n); const [h, m] = (time || '09:00').split(':'); d.setHours(+h, +m, 0, 0); out.push({ id, key: 'd:' + id + '@' + d.getTime(), at: d.getTime(), title, body, since }); };
+  if (plugOn('dates')) for (const x of DT().list) {
+    since = x.created ? Date.parse(x.created) || 0 : 0;
+    const o = dateOcc(x, addDays(todayS(), -2)); // ще 2 дні бачимо вчорашні, щоб не загубити нагадування «у день»
+    for (const n of x.lead || []) push(x.id, x.title, o.date, n, x.time, (n === 0 ? 'Сьогодні' : n === 1 ? 'Завтра' : `Через ${n} дн., ${fmtDate(o.date)}`) + (o.years > 0 && ['anniv', 'memory'].includes(x.kind) ? ` · ${o.years} ${yearsWord(o.years)}` : '') + (x.note ? ' · ' + x.note : ''));
+  }
+  since = 0;
+  if (plugOn('bdays')) for (const b of X('bdays').list || []) {
+    const n = nextBday(b); const age = n.age ? `, виповнюється ${n.age}` : '';
+    push('b' + b.id, 'День народження: ' + b.name, n.date, 1, '09:00', 'Завтра' + age);
+    push('b' + b.id, 'День народження: ' + b.name, n.date, 0, '09:00', 'Сьогодні' + age + '. Не забудь привітати!');
+  }
+  return out;
+}
+function todayDates() {
+  if (!plugOn('dates')) return '';
+  const L = DT().list.map(x => ({ x, o: dateOcc(x) })).filter(({ x, o }) => o.days >= 0 && o.days <= Math.max(7, ...(x.lead || []))).sort((a, b) => a.o.days - b.o.days).slice(0, 5);
+  return L.length ? `<h2><button class="qklink" data-plug="dates">Важливі дати ›</button></h2><div class="list">${L.map(({ x, o }) => dateRow(x, o)).join('')}</div>` : '';
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('button'); if (!el) return;
+  if ('dtnew' in el.dataset) editDate(null);
+  else if (el.dataset.dtopen) editDate(el.dataset.dtopen);
+});
+
+/* ---------- Будильник: дуб струшується, листя сиплеться, сова прокидається ----------
+   Браузер не може дзвонити з вимкненим екраном чи закритим застосунком, тому є кнопка «Поставити в будильник телефона»
+   (APK: planner://alarm → системний годинник Android). Свій будильник спрацьовує, коли застосунок відкритий. */
+const ALM = { a: null, ctx: null, timer: null, snd: null };
+const almList = () => { try { const L = JSON.parse(lsGet('alarms', '[]')); return Array.isArray(L) ? L : []; } catch (e) { return []; } };
+const almSave = L => { lsSet('alarms', JSON.stringify(L)); };
+// щойно увімкнений будильник не дзвонить за час, що вже минув сьогодні
+const almArm = a => { const d = new Date(); a.fired = a.time <= pad(d.getHours()) + ':' + pad(d.getMinutes()) ? todayS() + ' ' + a.time : ''; };
+const WD_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+const almDaysTxt = a => !a.days || !a.days.length ? 'один раз' : a.days.length === 7 ? 'щодня' : a.days.join() === '0,1,2,3,4' ? 'у будні' : a.days.join() === '5,6' ? 'у вихідні' : a.days.map(i => WD_SHORT[i]).join(', ');
+function almNext(a, from = new Date()) {
+  const [h, m] = a.time.split(':').map(Number);
+  for (let i = 0; i < 8; i++) { const d = new Date(from); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0); if (d <= from) continue; if (!a.days || !a.days.length || a.days.includes((d.getDay() + 6) % 7)) return d; }
+  return null;
+}
+function almNextTxt() {
+  const n = almList().filter(a => a.on).map(a => almNext(a)).filter(Boolean).sort((a, b) => a - b)[0]; if (!n) return '';
+  const mins = Math.round((n - Date.now()) / 60000); const hh = Math.floor(mins / 60), mm = mins % 60;
+  return `${pad(n.getHours())}:${pad(n.getMinutes())}, через ${hh ? hh + ' год ' : ''}${mm} хв`;
+}
+// посилання на системний будильник Android через APK (planner://alarm); без APK Chrome відкриє сторінку завантаження
+const ALM_APK = 'https://github.com/DymaStar/planner/releases/latest/download/planner.apk';
+function almSysLink(a) {
+  const [h, m] = a.time.split(':').map(Number);
+  const days = (a.days || []).map(i => (i + 1) % 7 + 1); // Calendar.MONDAY=2 … SUNDAY=1
+  const qs = `h=${h}&m=${m}&msg=${encodeURIComponent(a.label || 'Планувальник')}${days.length ? '&days=' + days.join(',') : ''}`;
+  return `intent://alarm?${qs}#Intent;scheme=planner;package=io.github.dymastar.planner;S.browser_fallback_url=${encodeURIComponent(ALM_APK)};end`;
+}
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+function alarmSheet() {
+  const L = almList(); const nx = almNextTxt();
+  const sh = openSheet(`${sheetHead('Будильник')}<div class="sb">
+    ${nx ? `<p style="margin:0;font:600 20px/1.3 var(--serif)">Наступний: ${esc(nx)}</p>` : ''}
+    <div class="list">${L.length ? L.map(a => `<div class="row almrow${a.on ? '' : ' off'}"><button class="main" data-aedit="${esc(a.id)}" style="border:0;background:none;text-align:left;padding:0"><span class="t almt">${esc(a.time)}</span><span class="s"><span>${esc(almDaysTxt(a))}</span>${a.label ? `<span>${esc(a.label)}</span>` : ''}<span>${a.anim === 'owl' ? 'сова' : a.anim === 'oak' ? 'дуб' : 'дуб і сова'}</span></span></button>
+      <label class="sw-tog"><input type="checkbox" data-aon="${esc(a.id)}" ${a.on ? 'checked' : ''} aria-label="Увімкнути ${esc(a.time)}"><span></span></label></div>`).join('') : '<div class="empty">Будильників ще немає.</div>'}</div>
+    <div class="warn">Чесно: браузер і застосунок-сайт не можуть дзвонити, коли екран вимкнено або застосунок закрито. Тут будильник спрацює, лише якщо планувальник відкритий (наприклад, телефон на зарядці з відкритою сторінкою). Для надійного підйому натисни <b>«У будильник телефона»</b> в картці будильника${isAndroid() ? ': відкриється системний Годинник з уже виставленим часом (потрібен встановлений APK)' : ' (працює на Android з APK; на iPhone постав будильник у Годиннику вручну)'}.</div>
+  </div><div class="btns"><button class="btn" data-atest>Подивитися анімацію</button><button class="btn pri" data-aadd>+ Будильник</button></div>`);
+  bindClose(sh);
+  sh.querySelectorAll('[data-aon]').forEach(c => c.onchange = () => { const L2 = almList(); const a = L2.find(x => x.id === c.dataset.aon); if (a) { a.on = c.checked; almArm(a); almSave(L2); } c.closest('.row').classList.toggle('off', !c.checked); if (c.checked) toast('Задзвонить ' + almNextTxt()); });
+  sh.querySelectorAll('[data-aedit]').forEach(b => b.onclick = () => { closeSheet(); alarmEdit(b.dataset.aedit); });
+  sh.querySelector('[data-aadd]').onclick = () => { closeSheet(); alarmEdit(null); };
+  sh.querySelector('[data-atest]').onclick = () => { closeSheet(); almAudioUnlock(); alarmFire({ id: 'test', time: pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()), label: 'Перевірка', anim: 'both', sound: 'bell' }, true); };
+}
+function alarmEdit(id) {
+  const L = almList();
+  const a = id ? L.find(x => x.id === id) : { time: '07:00', days: [0, 1, 2, 3, 4], label: '', anim: 'both', sound: 'bell', on: true };
+  if (!a) return;
+  const sh = openSheet(`${sheetHead(id ? 'Будильник' : 'Новий будильник')}<div class="sb">
+    <input class="in almtime" type="time" id="at" value="${esc(a.time)}" aria-label="Час">
+    <div class="fld"><span>Дні</span><div class="chips" id="ad">${WD_SHORT.map((w, i) => `<button class="chip${(a.days || []).includes(i) ? ' on' : ''}" data-d="${i}">${w}</button>`).join('')}</div><span class="qhint" style="font-size:13px">Жоден день не вибрано = один раз.</span></div>
+    <label class="fld"><span>Підпис</span><input class="in" id="al" value="${esc(a.label || '')}" placeholder="На роботу, тренування…"></label>
+    <div class="fld"><span>Анімація</span><div class="chips" id="aa">${[['both', 'Дуб і сова'], ['oak', 'Дуб струшується'], ['owl', 'Сова прокидається']].map(([k, n]) => `<button class="chip${a.anim === k ? ' on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
+    <div class="fld"><span>Мелодія</span><div class="chips" id="as">${[['bell', 'Дзвіночки'], ['soft', 'Тиха, наростає'], ['old', 'Старий механічний']].map(([k, n]) => `<button class="chip${a.sound === k ? ' on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
+    <button class="btn" data-sys>${ICON.bell}У будильник телефона</button>
+  </div><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-ok>Зберегти</button></div>`);
+  bindClose(sh);
+  const q = s => sh.querySelector(s);
+  const pick = (sel, key) => { q(sel).onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; a[key] = b.dataset.k; q(sel).querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); if (key === 'sound') { almAudioUnlock(); almSound(b.dataset.k, 2.2); } }; };
+  pick('#aa', 'anim'); pick('#as', 'sound');
+  q('#ad').onclick = e => { const b = e.target.closest('[data-d]'); if (b) b.classList.toggle('on'); };
+  const collect = () => { a.time = q('#at').value || '07:00'; a.days = [...q('#ad').querySelectorAll('.chip.on')].map(b => +b.dataset.d); a.label = q('#al').value.trim(); };
+  q('[data-sys]').onclick = () => {
+    collect();
+    if (!isAndroid()) { toast('Це працює на Android з APK. Тут постав будильник у Годиннику телефона.'); return; }
+    location.href = almSysLink(a);
+  };
+  q('[data-ok]').onclick = () => {
+    collect(); a.on = true; almArm(a);
+    if (!id) { a.id = uid(); L.push(a); } else Object.assign(L.find(x => x.id === id), a);
+    L.sort((x, y) => x.time.localeCompare(y.time)); almSave(L); closeSheet(); almAudioUnlock(); toast('Задзвонить ' + almNextTxt()); render();
+  };
+  const del = q('[data-del]'); if (del) del.onclick = () => { almSave(L.filter(x => x.id !== id)); closeSheet(); render(); toast('Видалено'); };
+}
+// звук: Web Audio, без файлів. Браузер дозволяє звук лише після дотику до сторінки, тож «розблоковуємо» його першим дотиком.
+function almAudioUnlock() {
+  try { if (!ALM.ctx) ALM.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ALM.ctx.state === 'suspended') ALM.ctx.resume(); } catch (e) {}
+}
+document.addEventListener('pointerdown', () => { if (almList().some(a => a.on)) almAudioUnlock(); }, { passive: true });
+function almSound(kind, dur = 0, vol = 1) {
+  const ctx = ALM.ctx; if (!ctx) return;
+  const t0 = ctx.currentTime + .05; const out = ctx.createGain(); out.gain.value = .9 * vol; out.connect(ctx.destination);
+  const note = (f, t, len, type = 'sine', g = .25) => { const o = ctx.createOscillator(), e = ctx.createGain(); o.type = type; o.frequency.value = f; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g, t + .015); e.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(e); e.connect(out); o.start(t); o.stop(t + len + .05); };
+  let span;
+  if (kind === 'old') { for (let i = 0; i < 24; i++) { note(2100, t0 + i * .07, .06, 'square', .06); note(1580, t0 + i * .07 + .035, .05, 'square', .05); } span = 2.4; }
+  else if (kind === 'soft') { [392, 494, 587, 784].forEach((f, i) => { note(f, t0 + i * .5, 1.6, 'sine', .18); note(f * 2, t0 + i * .5, .9, 'sine', .04); }); span = 3; }
+  else { [1047, 1319, 1568, 2093, 1568, 1319].forEach((f, i) => { note(f, t0 + i * .18, 1.1, 'sine', .2); note(f * 2.76, t0 + i * .18, .4, 'sine', .03); }); span = 2.2; }
+  if (dur) setTimeout(() => { try { out.disconnect(); } catch (e) {} }, dur * 1000 + 300);
+  return span;
+}
+const OWL_SVG = `<g class="owl"><ellipse cx="0" cy="0" rx="17" ry="21" fill="#7a5a3a"/><ellipse cx="0" cy="5" rx="11" ry="13" fill="#d9c39a"/>
+  <path class="owl-wl" d="M-16-6c-8 6-9 18-2 26 3-8 4-17 2-26z" fill="#5e4329"/><path class="owl-wr" d="M16-6c8 6 9 18 2 26-3-8-4-17-2-26z" fill="#5e4329"/>
+  <path d="M-15-17l5 6M15-17l-5 6" stroke="#5e4329" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="-7" cy="-8" r="7" fill="#f6ecd2"/><circle cx="7" cy="-8" r="7" fill="#f6ecd2"/>
+  <circle class="owl-p" cx="-7" cy="-8" r="3.4" fill="#2a1a0c"/><circle class="owl-p" cx="7" cy="-8" r="3.4" fill="#2a1a0c"/>
+  <rect class="owl-lid" x="-15" y="-16" width="16" height="16" rx="8" fill="#7a5a3a"/><rect class="owl-lid" x="-1" y="-16" width="16" height="16" rx="8" fill="#7a5a3a"/>
+  <path class="owl-bk" d="M-3-2l3 5 3-5z" fill="#e0a43a"/><ellipse class="owl-yawn" cx="0" cy="1" rx="3" ry="0" fill="#5a1f12"/>
+  <path d="M-6 21l-2 4M-2 21v4M2 21v4M6 21l2 4" stroke="#e0a43a" stroke-width="2" stroke-linecap="round"/></g>`;
+function alarmFire(a, test) {
+  if (document.querySelector('.alarm')) return;
+  ALM.a = a;
+  const se = season(); const leafC = { spring: ['#9cc46a', '#f4c6d6'], summer: ['#5f8f35', '#7fae4a'], autumn: ['#d98a00', '#b5541d', '#e0b040'], winter: ['#ffffff', '#e8eef5'] }[se];
+  const anim = a.anim || 'both';
+  const leaves = Array.from({ length: 26 }, (_, i) => `<i style="left:${(8 + Math.random() * 84).toFixed(1)}%;--d:${(2.6 + Math.random() * 2.8).toFixed(2)}s;--w:${(Math.random() * 2.4).toFixed(2)}s;--x:${((Math.random() - .5) * 120).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;background:${leafC[i % leafC.length]};${se === 'winter' ? 'border-radius:50%;width:7px;height:7px;' : ''}"></i>`).join('');
+  const d = new Date();
+  const el = document.createElement('div'); el.className = 'alarm' + (anim === 'owl' ? ' a-owl' : anim === 'oak' ? ' a-oak' : '');
+  el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'Будильник ' + a.time);
+  el.innerHTML = `<div class="al-top"><div class="al-time">${esc(a.time)}</div><div class="al-lbl">${esc(a.label || 'Доброго ранку')} · ${esc(WDL[d.getDay()])}, ${d.getDate()} ${esc(MONTHS_G[d.getMonth()])}</div></div>
+    <div class="al-scene"><svg viewBox="0 0 400 330" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs><radialGradient id="alsun" cx="58%" cy="72%" r="50%"><stop offset="0" stop-color="#ffd98a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient><linearGradient id="alfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff"/></linearGradient><mask id="almask"><rect width="400" height="330" fill="url(#alfade)"/></mask></defs>
+      <rect class="al-glow" width="400" height="330" fill="url(#alsun)"/>
+      <g class="al-oak" mask="url(#almask)"><image href="img/oak-morning.webp" x="0" y="8" width="400" height="321" preserveAspectRatio="xMidYMax slice"/></g>
+      ${anim === 'oak' ? '' : `<g transform="translate(282 214) scale(1.35)"><g class="al-owl">${OWL_SVG}</g></g>`}
+      <g class="al-zz"><text x="300" y="170">z</text><text x="312" y="152">z</text><text x="326" y="132">Z</text></g></svg>
+      <div class="al-leaves">${anim === 'owl' ? '' : leaves}</div></div>
+    <div class="al-btns"><button class="btn" data-snooze>Ще 5 хвилин</button><button class="btn pri" data-wake>Я прокинувся</button></div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  // звук повторюється й наростає; вібрація
+  almAudioUnlock(); let n = 0;
+  const ring = () => { if (!ALM.a) return; const sp = almSound(a.sound || 'bell', 0, Math.min(1, .35 + n * .12)) || 2.4; n++; try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch (e) {} ALM.snd = setTimeout(ring, (sp + 1.2) * 1000); };
+  ring();
+  // дуб струшується хвилями
+  const shake = () => { const o = el.querySelector('.al-oak'); if (!o) return; o.classList.remove('shk'); void el.offsetWidth; requestAnimationFrame(() => o.classList.add('shk')); el.querySelector('.al-leaves')?.classList.remove('go'); requestAnimationFrame(() => el.querySelector('.al-leaves')?.classList.add('go')); };
+  if (anim !== 'owl') { shake(); ALM.timer = setInterval(shake, 6000); }
+  if (!test && document.hidden) notify('Будильник ' + a.time, a.label || 'Час прокидатися', 'alarm-' + a.id);
+  const stop = () => { ALM.a = null; clearTimeout(ALM.snd); clearInterval(ALM.timer); try { navigator.vibrate && navigator.vibrate(0); } catch (e) {} el.classList.remove('on'); setTimeout(() => el.remove(), 350); };
+  el.querySelector('[data-wake]').onclick = () => { el.classList.add('awake'); setTimeout(stop, test ? 900 : 700); if (!test) toast('Доброго ранку! ' + (topThree()[0] ? 'Перша справа: ' + topThree()[0].title : '')); };
+  el.querySelector('[data-snooze]').onclick = () => { if (!test) lsSet('alarmSnooze', JSON.stringify({ id: a.id, at: Date.now() + 5 * 60000 })); stop(); toast(test ? 'Це була перевірка' : 'Задзвонить через 5 хвилин'); };
+}
+function alarmTick() {
+  if (ALM.a) return;
+  const d = new Date(); const hm = pad(d.getHours()) + ':' + pad(d.getMinutes()); const today = todayS(); const wd = (d.getDay() + 6) % 7;
+  try { const sn = JSON.parse(lsGet('alarmSnooze', 'null')); if (sn && Date.now() >= sn.at) { lsSet('alarmSnooze', ''); if (Date.now() - sn.at < 10 * 60000) { const a = almList().find(x => x.id === sn.id); if (a) return alarmFire(a); } } } catch (e) {}
+  const L = almList(); let fire = null;
+  for (const a of L) {
+    if (!a.on || a.fired === today + ' ' + a.time) continue;
+    if (a.days && a.days.length && !a.days.includes(wd)) continue;
+    const [h, m] = a.time.split(':').map(Number); const at = new Date(d); at.setHours(h, m, 0, 0);
+    // спрацьовує в свою хвилину або до 3 хвилин пізніше (якщо вкладка спала)
+    if (d >= at && d - at < 3 * 60000) { a.fired = today + ' ' + a.time; if (!a.days || !a.days.length) a.on = false; fire = a; break; }
+  }
+  if (fire) { almSave(L); alarmFire(fire); }
+}
+setInterval(alarmTick, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) alarmTick(); });
 
 boot();
 }

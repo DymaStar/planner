@@ -1,4 +1,4 @@
-const CACHE = 'planner-v25';
+const CACHE = 'planner-v26';
 const FILES = ['./', './index.html', './app.js', './wisdom.js', './android.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './vendor/world.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== 'planner-state').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -18,7 +18,7 @@ async function check() {
   const now = Date.now(); const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   for (const x of s.rem || []) {
     const key = x.id + '@' + x.at;
-    if (x.at <= now && now - x.at < 6 * 3600e3 && !shown[key]) { shown[key] = now; await self.registration.showNotification(x.t, { body: x.when ? 'о ' + x.when : 'нагадування', tag: key, icon: 'icon-192.png', data: { url: './#today' } }); }
+    if (x.at <= now && now - x.at < 6 * 3600e3 && !shown[key]) { shown[key] = now; await self.registration.showNotification(x.t, { body: x.b || (x.when ? 'о ' + x.when : 'нагадування'), tag: key, icon: 'icon-192.png', data: { url: './#today' } }); }
   }
   if (s.morning && s.mornShown !== today && shown.morning !== today && s.top && s.top.length) {
     const [h, m] = s.morning.split(':'); const mins = d.getHours() * 60 + d.getMinutes();
