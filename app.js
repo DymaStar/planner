@@ -927,7 +927,7 @@ function editSection(id) {
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
 async function dataURLToBlob(u) { return await (await fetch(u)).blob(); }
 // settings worth carrying to a new phone; sign-in tokens and the Claude key stay behind on purpose
-const LS_SKIP = /^(gToken|gTokenExp|gScopes|gConnected|gLast|gCals|claudeKey|driveFileId|lastExport|lastDrive|bkSnooze)$/;
+const LS_SKIP = /^(gToken|gTokenExp|gScopes|gConnected|gLast|gCals|claudeKey|aiKey_\w+|aiChat|driveFileId|lastExport|lastDrive|bkSnooze)$/;
 async function buildBackup() {
   const audio = [];
   for (const a of await dbAll('audio')) audio.push({ id: a.id, type: a.type, duration: a.duration, created: a.created, data: await blobToDataURL(a.blob) });
@@ -1999,6 +1999,7 @@ function vBook() {
   if (k === 'wheel') return vWheel();
   if (k === 'body') return vBody();
   if (k === 'calm') return vCalm();
+  if (k === 'advisor') return vAdvisor();
   const J = XD('journal').list;
   const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length, goals: (S.extra.goals?.list || []).filter(g => !g.done).length, body: Object.keys(S.extra.body?.days || {}).length, calm: (S.extra.calm?.log || []).length }; J.forEach(x => cnt[x.kind]++);
   const pages = bookPages(), pgOf = attr => { const m = /data-(bk|plug)="([^"]*)"/.exec(attr); const i = m ? pages.findIndex(p => p.k === (m[1] === 'plug' ? 'p:' + m[2] : m[2])) : -1; return i > 0 ? i + 1 : ''; };
@@ -5293,6 +5294,247 @@ GUIDE.push(['Дуб, тваринка й Книга', `<p><b>Сцена міся
   <p><b>Під дубом</b> стоять предмети: скринька → Фінанси (сума за місяць), книга на пні → Щоденник, сувій → Цілі, глобус → Подорожі, скринька з листами → Контакти, свічка → Настрій. Вибір: кнопка вигляду дуба ▾.</p>
   <p><b>Книга:</b> «Зміст» з номерами сторінок. Торкнись розділу або свайпни вліво чи вправо, і сторінка перегорнеться. Зверху: «Зміст › розділ» і ‹ ›.</p>`]);
 
+
+/* ---------- Порадник: чат зі штучним інтелектом за власним ключем ----------
+   Ключ і листування живуть лише в localStorage цього телефона (aiKey_<провайдер>, aiChat) і не потрапляють у резервну копію.
+   Запит іде прямо з браузера до провайдера, без нашого сервера. Порадник лише радить: нічого в застосунку не змінює.
+   Новий провайдер = ще один запис в AI_PROV з полями name, free, keyUrl, steps, model, chat(key, model, system, msgs) і, за бажанням, models(key).
+   Платний Claude підготовлено нижче, але вимкнено (off: true), поки Дмитро не вирішить. */
+BK.advisor = { name: 'Порадник', hint: 'порада від ШІ з урахуванням справ, цілей і настрою', c: '#3f6f5a' };
+ui.aiBusy = false; ui.aiDraft = '';
+const aiErr = (code, msg) => Object.assign(new Error(msg), { code });
+async function aiFetch(url, opts) {
+  let r; try { r = await fetch(url, opts); } catch (e) { throw aiErr('net', navigator.onLine ? 'Не вдалося зʼєднатися з сервісом' : 'Немає інтернету'); }
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const m = (j && (j.error?.message || j.message)) || r.statusText || '';
+    if (r.status === 429) throw aiErr('limit', 'Вичерпано безкоштовний ліміт запитів. Зачекай хвилину (або до завтра) і спробуй ще.');
+    if (r.status === 401 || r.status === 403 || /api key|API_KEY|invalid.*key/i.test(m)) throw aiErr('key', 'Ключ не підходить. Перевір, що скопіював його повністю.');
+    if (r.status === 404 || /not found|does not exist|decommissioned|deprecated/i.test(m)) throw aiErr('model', 'Ця модель більше недоступна.');
+    throw aiErr('http', `Помилка ${r.status}: ${m.slice(0, 160)}`);
+  }
+  return j;
+}
+// провайдери у форматі OpenAI (Groq; так само підійдуть OpenRouter, Mistral тощо)
+const aiOpenAI = base => ({
+  async chat(key, model, system, msgs) {
+    const body = { model, messages: [{ role: 'system', content: system }, ...msgs.map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t }))], temperature: 0.6, max_tokens: 1200 };
+    if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
+    const j = await aiFetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
+    return (j.choices?.[0]?.message?.content || '').trim();
+  },
+  async models(key) {
+    const j = await aiFetch(base + '/models', { headers: { Authorization: 'Bearer ' + key } });
+    return (j.data || []).filter(m => m.active !== false && !/whisper|guard|tts|orpheus|playai|distil/i.test(m.id)).map(m => m.id).sort();
+  }
+});
+const GEM = 'https://generativelanguage.googleapis.com/v1beta';
+const AI_PROV = {
+  gemini: {
+    name: 'Gemini (Google)', free: true, model: 'gemini-flash-latest', keyUrl: 'https://aistudio.google.com/apikey', keyLike: /^AIza[\w-]{20,}$/,
+    note: 'Безкоштовно, без картки. Найкраще знає українську. На безкоштовному рівні Google може використовувати запити для покращення своїх моделей, тому не пиши Пораднику паролів і номерів карток.',
+    steps: ['Відкрий <b>aistudio.google.com/apikey</b> (кнопка нижче) і ввійди своїм Google-акаунтом.', 'Якщо попросить, прийми умови використання.', 'Натисни <b>Create API key</b> («Створити ключ»). Проєкт можна вибрати будь-який, наприклад planner-oak.', 'Скопіюй ключ: він починається з <b>AIza…</b>', 'Повернись сюди, встав ключ у поле й натисни «Зберегти».', 'Не вмикай оплату (Billing) у цьому проєкті: тоді ключ лишається безкоштовним.'],
+    async chat(key, model, system, msgs) {
+      const body = { systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(m => ({ role: m.r === 'u' ? 'user' : 'model', parts: [{ text: m.t }] })), generationConfig: { temperature: 0.6, maxOutputTokens: 4096 } };
+      const j = await aiFetch(`${GEM}/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+      const c = j.candidates?.[0];
+      if (!c) throw aiErr('block', 'Модель не відповіла на це запитання. Спробуй сформулювати інакше.');
+      return (c.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+    },
+    async models(key) {
+      const j = await aiFetch(`${GEM}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } });
+      return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini/.test(m.name) && !/image|tts|audio|live|embed|vision|computer|robotics/i.test(m.name))
+        .map(m => m.name.replace(/^models\//, '')).sort((a, b) => (/flash/.test(b) - /flash/.test(a)) || b.localeCompare(a));
+    }
+  },
+  groq: {
+    name: 'Groq', free: true, model: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys', keyLike: /^gsk_\w{20,}$/,
+    note: 'Безкоштовно, без картки, відповідає дуже швидко. Українську знає трохи гірше за Gemini. Добрий запасний варіант, коли в Gemini закінчився денний ліміт.',
+    steps: ['Відкрий <b>console.groq.com/keys</b> (кнопка нижче) і ввійди через Google або пошту.', 'Натисни <b>Create API Key</b>, назви його, наприклад, «planner».', 'Скопіюй ключ одразу: він починається з <b>gsk_…</b> і показується лише один раз.', 'Повернись сюди, встав ключ і натисни «Зберегти».'],
+    ...aiOpenAI('https://api.groq.com/openai/v1')
+  },
+  // Платний, вимкнено до розмови з Дмитром. Щоб увімкнути: прибрати off: true. Ключ той самий, що й для фото (claudeKey).
+  claude: {
+    name: 'Claude (Anthropic)', free: false, off: true, model: 'claude-haiku-5-5', keyUrl: 'https://console.anthropic.com/settings/keys', keyLike: /^sk-ant-/, keyLs: 'claudeKey',
+    note: 'Платний: оплата окремо за кожен запит з балансу API в консолі Anthropic (не з підписки Claude).', steps: [],
+    async chat(key, model, system, msgs) {
+      const j = await aiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model, max_tokens: 1200, system, messages: msgs.map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t })) }) });
+      return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+    }
+  }
+};
+const aiList = () => Object.entries(AI_PROV).filter(([, p]) => !p.off);
+const aiProvK = () => { const k = lsGet('aiProv', 'gemini'); return AI_PROV[k] && !AI_PROV[k].off ? k : 'gemini'; };
+const aiKeyLs = k => AI_PROV[k].keyLs || 'aiKey_' + k;
+const aiKey = (k = aiProvK()) => lsGet(aiKeyLs(k));
+const aiModel = (k = aiProvK()) => lsGet('aiModel_' + k) || AI_PROV[k].model;
+const aiChat = () => { try { const a = JSON.parse(lsGet('aiChat', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const aiChatSave = a => lsSet('aiChat', JSON.stringify(a.slice(-60)));
+const AI_CTX = [['tasks', 'Справи'], ['goals', 'Цілі'], ['mood', 'Настрій'], ['body', 'Тіло й сон'], ['diary', 'Щоденник']];
+const aiCtxOn = () => { try { return JSON.parse(lsGet('aiCtx', '')) || {}; } catch (e) { return {}; } };
+const aiCtxHas = k => { const o = aiCtxOn(); return k in o ? !!o[k] : k !== 'diary'; };
+
+// коротке зведення, яке бачить модель (лише текст, без фото, контактів і ключів)
+function aiContext() {
+  const t = todayS(), L = [];
+  const cut = (s, n = 90) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  L.push(`Сьогодні: ${new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${t}), ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}.`);
+  if (aiCtxHas('tasks')) {
+    const open = S.tasks.filter(x => !x.done), qn = x => (x.important ? 'важливо' : '') + (x.important && x.urgent ? ', ' : '') + (x.urgent ? 'терміново' : '');
+    const row = x => `- ${cut(x.title)}${x.date ? ' [' + x.date + (x.time ? ' ' + x.time : '') + ']' : ''}${qn(x) ? ' (' + qn(x) + ')' : ''}${x.proj ? ' (проєкт)' : ''}`;
+    const over = open.filter(x => x.date && x.date < t), tod = open.filter(x => x.date === t), wk = open.filter(x => x.date > t && x.date <= addDays(t, 7)), nod = open.filter(x => !x.date);
+    const doneW = S.tasks.filter(x => x.done && x.date && x.date >= addDays(t, -7) && x.date <= t).length;
+    L.push(`\nСПРАВИ: відкритих ${open.length}, прострочених ${over.length}, на сьогодні ${tod.length}, на 7 днів ${wk.length}, без дати ${nod.length}; зроблено за тиждень ${doneW}.`);
+    if (over.length) L.push('Прострочені:\n' + over.slice(0, 8).map(row).join('\n'));
+    if (tod.length) L.push('На сьогодні:\n' + tod.slice(0, 12).map(row).join('\n'));
+    if (wk.length) L.push('Найближчі 7 днів:\n' + wk.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 10).map(row).join('\n'));
+    const imp = nod.filter(x => x.important).slice(0, 6); if (imp.length) L.push('Важливі без дати:\n' + imp.map(row).join('\n'));
+    const ev = S.events.filter(e => e.date >= t && e.date <= addDays(t, 3)).sort(byEvent).slice(0, 6);
+    if (ev.length) L.push('Події календаря (3 дні):\n' + ev.map(e => `- ${cut(e.title, 60)} [${e.date}${e.start ? ' ' + e.start : ''}]`).join('\n'));
+  }
+  if (aiCtxHas('goals')) {
+    const G = (S.extra.goals?.list || []).filter(g => !g.done).slice(0, 6);
+    if (G.length) L.push('\nЦІЛІ:\n' + G.map(g => { const st = (g.ms || []).flatMap(m => m.steps || []), dn = st.filter(s => s.done).length, nx = st.find(s => !s.done);
+      return `- ${cut(g.title, 80)}${g.deadline ? ' до ' + g.deadline : ''}: кроків ${dn}/${st.length}${nx ? '; наступний: ' + cut(nx.title, 60) : ''}${g.why ? '; навіщо: ' + cut(g.why, 60) : ''}`; }).join('\n'));
+  }
+  if (aiCtxHas('mood')) {
+    const D = XM().days, ds = Array.from({ length: 14 }, (_, i) => addDays(t, -13 + i)).filter(d => D[d] && D[d].m);
+    if (ds.length) {
+      const avg = ds.reduce((s, d) => s + D[d].m, 0) / ds.length;
+      L.push(`\nНАСТРІЙ за 14 днів (1 важко … 5 чудово), середній ${fmtN(avg)}:\n` + ds.slice(-7).map(d => { const e = D[d], em = (e.emo || []).map(k => (EMOS.find(x => x[0] === k) || [])[2]).filter(Boolean);
+        return `- ${d}: ${e.m} (${moodOf(e.m).n})${em.length ? ', ' + em.slice(0, 4).join(', ') : ''}${e.thanks ? '; вдячний за: ' + cut(e.thanks, 60) : ''}`; }).join('\n'));
+    }
+  }
+  if (aiCtxHas('body') && S.extra.body) {
+    const B = XB(), ds = Array.from({ length: 7 }, (_, i) => addDays(t, -6 + i)), es = ds.map(d => B.days[d]).filter(Boolean);
+    if (es.length) {
+      const tr = es.filter(bTrained).length, sl = es.filter(e => e.sleep).map(e => +e.sleep), bp = es.flatMap(e => e.bp || []).slice(-3);
+      L.push(`\nТІЛО за 7 днів: тренувань ${tr}${sl.length ? `, сон у середньому ${fmtN(sl.reduce((a, b) => a + b, 0) / sl.length)} год` : ''}${bp.length ? ', тиск ' + bp.map(r => r.s + '/' + r.d).join(', ') : ''}.`);
+    }
+  }
+  if (aiCtxHas('diary')) {
+    const dl = (S.extra.diary?.list || []).filter(x => x.text && x.date >= addDays(t, -7)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+    if (dl.length) L.push('\nЩОДЕННИК (останні записи):\n' + dl.map(x => `- ${x.date}: ${cut(x.text, 140)}`).join('\n'));
+  }
+  return L.join('\n');
+}
+const AI_SYS = ctx => `Ти Порадник у застосунку-планувальнику «книга з дубом». Говориш українською, на «ти», тепло й по суті, як мудрий друг-коуч.
+Допомагаєш вирішити, що робити першим, розбити ціль на маленькі кроки, впоратися з перевантаженням і підтримати, коли важко.
+Правила: відповідай коротко (до 150 слів), якщо не просять докладніше; давай 1-3 конкретні кроки; спирайся на зведення нижче, називай справи й цілі їхніми назвами; не вигадуй справ, яких немає.
+Ти нічого не змінюєш у застосунку: якщо радиш нову справу, напиши її окремим рядком, щоб людина могла додати сама.
+Не став діагнозів. Якщо людина пише про думки нашкодити собі, мʼяко порадь звернутися по допомогу: в Україні лінія Lifeline Ukraine 7333 (безкоштовно, цілодобово), або 112.
+Зведення з планувальника:
+${ctx}`;
+
+const aiMd = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[-*•]\s+/gm, '• ').replace(/\n/g, '<br>');
+function vAdvisor() {
+  const pk = aiProvK(), P = AI_PROV[pk], key = aiKey(pk);
+  let h = bkStrip('advisor');
+  if (!key) return h + aiSetupHtml(pk);
+  const C = aiChat();
+  h += `<div class="aitop"><span class="qhint">${esc(P.name)} · безкоштовно</span><button class="chip" data-aiset>Налаштування</button></div>`;
+  h += `<div class="list aichat" id="aichat">`;
+  if (!C.length) h += `<div class="aimsg a"><p>Привіт! Я бачу коротке зведення твоїх справ, цілей і настрою (що саме, можна подивитися в налаштуваннях). Запитай, з чого почати день, як рухатися до цілі чи що робити, коли важко.</p></div>`;
+  h += C.map((m, i) => `<div class="aimsg ${m.r === 'u' ? 'u' : 'a'}${m.err ? ' err' : ''}"><p>${m.r === 'u' ? esc(m.t).replace(/\n/g, '<br>') : aiMd(m.t)}</p>${m.r === 'a' && !m.err ? `<button class="aicopy" data-aicopy="${i}" aria-label="Скопіювати">⧉</button>` : ''}</div>`).join('');
+  if (ui.aiBusy) h += `<div class="aimsg a busy"><p><i></i><i></i><i></i></p></div>`;
+  h += `</div>`;
+  const Q = ['Що зробити сьогодні першим?', 'Як мені рухатися до цілі?', 'Підсумуй мій тиждень', 'Мені важко, що робити?'];
+  h += `<div class="chips aiq">${Q.map(q => `<button class="chip" data-aiq="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
+  h += `<div class="aiin"><textarea class="in" id="aiIn" rows="2" placeholder="Напиши запитання…" enterkeyhint="send">${esc(ui.aiDraft)}</textarea>
+    ${SR_OK() ? `<button class="ib" data-aimic aria-label="Сказати голосом">${ICON.mic || '🎤'}</button>` : ''}<button class="btn pri" data-aisend${ui.aiBusy ? ' disabled' : ''}>Надіслати</button></div>`;
+  if (C.length) h += `<p style="text-align:center;margin:10px 0 0"><button class="lnk" data-aiclear>Почати розмову заново</button></p>`;
+  return h;
+}
+function aiSetupHtml(pk) {
+  const P = AI_PROV[pk];
+  return `<div class="list" style="padding:14px"><b style="font:700 21px var(--serif)">Порадник</b>
+    <p style="margin:6px 0 10px">Чат зі штучним інтелектом, який знає твої справи, цілі й настрій і підказує, що робити. Безкоштовний: потрібен лише твій особистий ключ, він зберігається тільки на цьому телефоні.</p>
+    <div class="chips">${aiList().map(([k, p]) => `<button class="chip${k === pk ? ' on' : ''}" data-aiprov="${k}">${esc(p.name)}</button>`).join('')}</div>
+    <p class="qhint" style="margin:8px 0">${esc(P.note)}</p>
+    <h2 style="margin:12px 0 6px">Як отримати ключ (2 хвилини)</h2><ol class="aisteps">${P.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+    <a class="btn" href="${P.keyUrl}" target="_blank" rel="noopener" style="display:flex;justify-content:center;margin:8px 0 12px">Відкрити сторінку ключів ↗</a>
+    <label class="fld"><span>Ключ ${esc(P.name)}</span><input class="in" id="aiKeyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="встав сюди"></label>
+    <button class="btn pri" data-aikey="${pk}" style="width:100%;margin-top:8px">Зберегти й перевірити</button></div>`;
+}
+async function aiSaveKey(pk, v) {
+  v = String(v || '').trim().replace(/\s+/g, '');
+  if (!v) { toast('Встав ключ'); return false; }
+  if (AI_PROV[pk].keyLike && !AI_PROV[pk].keyLike.test(v) && !await confirmBox('Ключ не схожий на ключ ' + AI_PROV[pk].name + '. Все одно зберегти?', 'Зберегти', false)) return false;
+  toast('Перевіряю ключ…');
+  try { await AI_PROV[pk].chat(v, aiModel(pk), 'Відповідай одним словом.', [{ r: 'u', t: 'Скажи «так».' }]); }
+  catch (e) {
+    if (e.code === 'model' && AI_PROV[pk].models) { const ok = await aiPickModel(pk, v); if (!ok) { toast(e.message); return false; } }
+    else if (e.code !== 'limit') { toast(e.message); return false; }
+  }
+  lsSet(aiKeyLs(pk), v); lsSet('aiProv', pk); toast('Ключ збережено. Можна питати!'); return true;
+}
+// якщо стандартна модель зникла, беремо першу придатну зі списку провайдера
+async function aiPickModel(pk, key) {
+  try { const L = await AI_PROV[pk].models(key); const m = L.find(x => /flash/.test(x) && !/lite|preview|exp/.test(x)) || L[0]; if (m) { lsSet('aiModel_' + pk, m); return m; } } catch (e) {}
+  return '';
+}
+async function aiAsk(q) {
+  q = String(q || '').trim(); if (!q || ui.aiBusy) return;
+  const pk = aiProvK(), key = aiKey(pk); if (!key) { render(); return; }
+  const C = aiChat().filter(m => !m.err); C.push({ r: 'u', t: q.slice(0, 2000), at: now() }); aiChatSave(C);
+  ui.aiBusy = true; ui.aiDraft = ''; render(); aiScroll();
+  const hist = C.slice(-12);
+  let ans = '', err = '';
+  try { ans = await AI_PROV[pk].chat(key, aiModel(pk), AI_SYS(aiContext()), hist); }
+  catch (e) {
+    if (e.code === 'model' && AI_PROV[pk].models && await aiPickModel(pk, key)) { try { ans = await AI_PROV[pk].chat(key, aiModel(pk), AI_SYS(aiContext()), hist); } catch (e2) { err = e2.message; } }
+    else err = e.message + (e.code === 'limit' && aiList().some(([k]) => k !== pk && aiKey(k)) ? ' Або перемкнися на інший сервіс у налаштуваннях.' : '');
+  }
+  const A = aiChat(); A.push(err || !ans ? { r: 'a', t: err || 'Відповідь порожня. Спробуй ще раз.', err: 1, at: now() } : { r: 'a', t: ans, p: pk, at: now() }); aiChatSave(A);
+  ui.aiBusy = false; if (ui.view === 'book' && ui.book === 'advisor') { render(); aiScroll(); }
+}
+function aiScroll() { const c = $('#aichat'); if (c && c.lastElementChild) c.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
+function aiSettings() {
+  const pk = aiProvK(), on = aiCtxOn();
+  const sh = openSheet(`${sheetHead('Порадник: налаштування')}<div class="sb">
+    <div class="fld"><span>Сервіс</span><div class="chips">${aiList().map(([k, p]) => `<button type="button" class="chip${k === pk ? ' on' : ''}" data-aip="${k}">${esc(p.name)}${aiKey(k) ? ' ✓' : ''}</button>`).join('')}</div></div>
+    <label class="fld"><span>Модель (${esc(AI_PROV[pk].name)})</span><select class="in" id="aiMod"><option>${esc(aiModel(pk))}</option></select></label>
+    ${AI_PROV[pk].models ? '<button type="button" class="btn" data-aimods>Завантажити список моделей</button>' : ''}
+    <div class="fld"><span>Що бачить Порадник</span><div class="chips" style="flex-wrap:wrap">${AI_CTX.map(([k, n]) => `<button type="button" class="chip${aiCtxHas(k) ? ' on' : ''}" data-aictx="${k}">${n}</button>`).join('')}</div></div>
+    <button type="button" class="btn" data-aipeek>Показати, що надсилається</button>
+    <p class="qhint" style="margin:6px 0">Надсилається лише коротке текстове зведення й твоє запитання. Фото, контакти, «Мої дані» й ключі не надсилаються ніколи.</p>
+    <button type="button" class="btn" data-aidelkey style="color:var(--acc)">Видалити ключ ${esc(AI_PROV[pk].name)}</button></div>
+    <div class="btns"><button class="btn pri" data-close>Готово</button></div>`, { onClose: () => render() });
+  bindClose(sh);
+  const sel = sh.querySelector('#aiMod'); sel.onchange = () => lsSet('aiModel_' + pk, sel.value);
+  sh.addEventListener('click', async ev => {
+    const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.aip) { lsSet('aiProv', d.aip); closeSheet(); if (aiKey(d.aip)) aiSettings(); }
+    else if (d.aictx) { const o = aiCtxOn(); o[d.aictx] = !aiCtxHas(d.aictx); lsSet('aiCtx', JSON.stringify(o)); b.classList.toggle('on'); }
+    else if ('aimods' in d) { b.disabled = true; b.textContent = 'Завантажую…'; try { const L = await AI_PROV[pk].models(aiKey(pk)); const cur = aiModel(pk); sel.innerHTML = [...new Set([cur, ...L])].map(m => `<option${m === cur ? ' selected' : ''}>${esc(m)}</option>`).join(''); b.textContent = `Моделей: ${L.length}. Обери вище`; } catch (e) { toast(e.message); b.textContent = 'Завантажити список моделей'; b.disabled = false; } }
+    else if ('aipeek' in d) { const s2 = openSheet(`${sheetHead('Що бачить Порадник')}<div class="sb"><pre class="aipeek">${esc(aiContext())}</pre></div><div class="btns"><button class="btn pri" data-close>Закрити</button></div>`, { full: true }); bindClose(s2); }
+    else if ('aidelkey' in d) { if (await confirmBox('Видалити ключ з цього телефона?', 'Видалити')) { lsSet(aiKeyLs(pk), null); closeSheet(); toast('Ключ видалено'); } }
+  });
+}
+document.addEventListener('click', async e => {
+  const el = e.target.closest('button'); if (!el || !el.closest('#view')) return;
+  const d = el.dataset;
+  if (d.aiprov) { lsSet('aiProv', d.aiprov); render(); }
+  else if (d.aikey) { el.disabled = true; const ok = await aiSaveKey(d.aikey, $('#aiKeyIn')?.value); el.disabled = false; if (ok) render(); }
+  else if ('aiset' in d) aiSettings();
+  else if (d.aiq) aiAsk(d.aiq);
+  else if ('aisend' in d) aiAsk($('#aiIn')?.value);
+  else if ('aiclear' in d) { if (await confirmBox('Стерти розмову з Порадником?', 'Стерти')) { lsSet('aiChat', null); render(); } }
+  else if (d.aicopy) { const m = aiChat()[+d.aicopy]; if (m) { try { await navigator.clipboard.writeText(m.t); toast('Скопійовано'); } catch (er) { toast('Не вдалося скопіювати'); } } }
+  else if ('aimic' in d) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition, i = $('#aiIn'); if (!SR || !i) return;
+    const r = new SR(); r.lang = 'uk-UA'; r.interimResults = false; el.classList.add('live');
+    r.onresult = ev => { i.value = (i.value ? i.value.trim() + ' ' : '') + ev.results[0][0].transcript.trim(); ui.aiDraft = i.value; };
+    r.onend = () => el.classList.remove('live'); r.onerror = ev => { el.classList.remove('live'); toast(ev.error === 'not-allowed' ? 'Немає доступу до мікрофона' : 'Не почув, спробуй ще'); };
+    try { r.start(); } catch (er) { el.classList.remove('live'); }
+  }
+});
+document.addEventListener('input', e => { if (e.target.id === 'aiIn') ui.aiDraft = e.target.value; });
+document.addEventListener('keydown', e => { if (e.target.id === 'aiIn' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches) { e.preventDefault(); aiAsk(e.target.value); } });
+GUIDE.push(['Порадник', `<p>У Книзі стрічка <b>Порадник</b>: чат зі штучним інтелектом. Він бачить коротке зведення справ, цілей, настрою (і, якщо дозволиш, щоденника) та радить, що робити.</p>
+  <p>Безкоштовно з твоїм особистим ключем <b>Gemini</b> (aistudio.google.com/apikey) або <b>Groq</b> (console.groq.com/keys). Покрокова інструкція є на самій сторінці. Ключ зберігається лише на цьому телефоні й не потрапляє в резервну копію.</p>
+  <p>Порадник нічого не змінює сам: якщо порадить справу, додай її звичайним способом.</p>`]);
 
 boot();
 }

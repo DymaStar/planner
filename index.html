@@ -584,6 +584,23 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 @keyframes leafB{0%{transform:perspective(1800px) rotateY(0)}100%{transform:perspective(1800px) rotateY(100deg);box-shadow:-30px 0 40px rgba(0,0,0,.25)}}
 @keyframes leafS{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.pet *,.uo *,.oak .mscene *{animation:none!important}}
+/* Порадник */
+.aitop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px 8px}
+.aichat{padding:12px;display:flex;flex-direction:column;gap:10px;min-height:120px}
+.aimsg{position:relative;max-width:88%;padding:10px 13px;border-radius:16px;line-height:1.45;font-size:16px}
+.aimsg p{margin:0;overflow-wrap:anywhere}
+.aimsg.a{align-self:flex-start;background:var(--soft);border-bottom-left-radius:4px}
+.aimsg.u{align-self:flex-end;background:color-mix(in srgb,#3f6f5a 22%,var(--card));border-bottom-right-radius:4px}
+.aimsg.err{border:1px dashed var(--acc);background:none;color:var(--acc)}
+.aicopy{position:absolute;right:-6px;bottom:-8px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mute);font-size:14px;padding:0}
+.aimsg.busy p{display:flex;gap:5px;padding:4px 2px}.aimsg.busy i{width:8px;height:8px;border-radius:50%;background:var(--mute);animation:aiDot 1.2s infinite}
+.aimsg.busy i:nth-child(2){animation-delay:.2s}.aimsg.busy i:nth-child(3){animation-delay:.4s}
+@keyframes aiDot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+.aiq{margin:10px 0 6px}.aiq .chip{white-space:nowrap}
+.aiin{display:flex;gap:8px;align-items:flex-end}.aiin textarea{flex:1 1 auto;min-width:0;width:auto;resize:vertical;min-height:52px}.aiin .btn{flex:0 0 auto;width:auto;padding-inline:16px}.aiin .ib{flex:none}.aiin .ib.live{color:var(--acc)}
+.aisteps{margin:0 0 6px;padding-left:22px}.aisteps li{margin:4px 0}
+.aipeek{white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;margin:0;background:var(--soft);padding:10px;border-radius:10px}
+@media(prefers-reduced-motion:reduce){.aimsg.busy i{animation:none}}
 </style>
 </head>
 <body>
