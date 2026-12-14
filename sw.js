@@ -18,7 +18,7 @@ async function check() {
   const now = Date.now(); const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   for (const x of s.rem || []) {
     const key = x.id + '@' + x.at;
-    if (x.at <= now && now - x.at < 6 * 3600e3 && !shown[key]) { shown[key] = now; await self.registration.showNotification(x.t, { body: x.when ? 'о ' + x.when : 'нагадування', tag: key, icon: 'icon-192.png', data: { url: './#today' } }); }
+    if (x.at <= now && now - x.at < 6 * 3600e3 && !shown[key]) { shown[key] = now; await self.registration.showNotification(x.t, { body: x.b || (x.when ? 'о ' + x.when : 'нагадування'), tag: key, icon: 'icon-192.png', data: { url: './#today' } }); }
   }
   if (s.morning && s.mornShown !== today && shown.morning !== today && s.top && s.top.length) {
     const [h, m] = s.morning.split(':'); const mins = d.getHours() * 60 + d.getMinutes();
