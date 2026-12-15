@@ -1,4 +1,4 @@
-const CACHE = 'planner-v31';
+const CACHE = 'planner-v32';
 // long-lived caches survive version bumps: runtime copies of big vendor files (OCR, Claude SDK) and the app state
 // bump VENDOR only when files in vendor/ocr or vendor/anthropic.min.js change
 const VENDOR = 'planner-vendor-1';

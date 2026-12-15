@@ -1976,12 +1976,63 @@ function photoData(file, max = 320) {
   });
 }
 
+/* ---------- Книга за темами: розділи (глави), у кожному свої сторінки; одна сторінка може бути в кількох розділах ---------- */
+const BGROUPS = [
+  { k: 'money', name: 'Гроші й покупки', short: 'Гроші', c: '#2f6b5a', hint: 'що купити, куди пішли гроші, авто й оплати', pages: ['p:shopping', 'p:money', 'p:car', 'p:dates'] },
+  { k: 'health', name: 'Здоровʼя і спокій', short: 'Здоровʼя', c: '#a8452f', hint: 'тіло, дихання, мандала, медитація, настрій і баланс', pages: ['body', 'calm', 'mood', 'wheel', 'p:habits'] },
+  { k: 'growth', name: 'Цілі й розвиток', short: 'Цілі', c: '#4f7a3a', hint: 'куди рухаюсь, звички, мрії, ідеї й порада', pages: ['goals', 'wheel', 'p:habits', 'wish', 'idea', 'advisor'] },
+  { k: 'life', name: 'Життя й спогади', short: 'Життя', c: '#8e4ec6', hint: 'щоденник, настрій, подорожі, сни й нотатки', pages: ['p:diary', 'mood', 'trips', 'dream', 'notes', 'p:dates'] },
+  { k: 'people', name: 'Люди й мої дані', short: 'Люди', c: '#2f6f73', hint: 'мої номери, контакти, дні народження й дати', pages: ['me', 'contacts', 'p:bdays', 'p:dates'] }
+];
+const bkAll = () => ['notes', ...Object.keys(BK), ...PLUGINS.filter(p => plugOn(p.k)).map(p => 'p:' + p.k)];
+const bkHas = k => k === 'notes' || (k.startsWith('p:') ? plugOn(k.slice(2)) : !!BK[k]);
+function bkMeta(k) {
+  if (k === 'notes') return { n: 'Нотатки', c: '#5c6b3a', h: 'текстові й голосові' };
+  if (k.startsWith('p:')) { const p = PLUGINS.find(x => x.k === k.slice(2)); return p ? { n: p.name, c: p.c, h: p.hint } : { n: k, c: '#8a7f70', h: '' }; }
+  const b = BK[k]; return b ? { n: b.name, c: b.c, h: b.hint } : { n: k, c: '#8a7f70', h: '' };
+}
+/* розділи з увімкненими сторінками; те, що не ввійшло нікуди (нова сторінка, яку ще не розклали), падає в «Інше» */
+function bkGroups() {
+  const G = BGROUPS.map(g => ({ ...g, list: g.pages.filter(bkHas) })), used = new Set(G.flatMap(g => g.list));
+  const rest = bkAll().filter(k => !used.has(k));
+  if (rest.length) G.push({ k: 'other', name: 'Інше', short: 'Інше', c: '#8a7f70', hint: 'решта сторінок книги', list: rest });
+  return G.filter(g => g.list.length);
+}
+const bkGroupOf = g => g === 'all' ? { k: 'all', name: 'Усе підряд', short: 'Усе підряд', c: '#7a5a3a', hint: 'усі сторінки й закладки одним списком, як раніше', list: bkAll() } : bkGroups().find(x => x.k === g);
+const bookTitle = k => k.startsWith('g:') ? (bkGroupOf(k.slice(2)) || { name: 'Книга' }).name : bkMeta(k).n;
+/* у якому розділі зараз читаємо: сторінку, відкриту ззовні (з «Сьогодні», пошуку), кладемо в перший розділ, де вона є */
+function bkCtx(cur) {
+  let g = ui.bgrp || '';
+  if (cur === '' || cur === null) g = '';
+  else if (cur.startsWith('g:')) g = cur.slice(2);
+  else if (g !== 'all') { const G = bkGroups(); if (!G.some(x => x.k === g && x.list.includes(cur))) g = (G.find(x => x.list.includes(cur)) || { k: 'all' }).k; }
+  ui.bgrp = g; return g;
+}
+function bkCount(k) {
+  try {
+    if (JKINDS.includes(k)) return XD('journal').list.filter(x => x.kind === k).length;
+    switch (k) {
+      case 'notes': return S.notes.length;
+      case 'contacts': return XD('contacts').list.length;
+      case 'trips': return XT().list.length;
+      case 'mood': return Object.keys(XM().days).length;
+      case 'goals': return (S.extra.goals?.list || []).filter(g => !g.done).length;
+      case 'body': return Object.keys(S.extra.body?.days || {}).length;
+      case 'calm': return (S.extra.calm?.log || []).length;
+      case 'p:shopping': return (X('shopping').list || []).filter(x => !x.done).length;
+      case 'p:diary': return DIA().list.length + Object.keys(DIA().days).length;
+      case 'p:habits': case 'p:car': case 'p:bdays': case 'p:dates': case 'p:money': return (X(k.slice(2)).list || []).length;
+    }
+  } catch (e) {}
+  return 0;
+}
+const bkAttr = k => k.startsWith('p:') ? `data-plug="${k.slice(2)}"` : `data-bk="${k}"`;
 function bkStrip(cur) {
-  const plugs = PLUGINS.filter(p => plugOn(p.k));
+  const g = bkCtx(cur), G = bkGroups(), here = bkGroupOf(g);
   const r = (attr, c, n, on) => `<button class="rib${on ? ' on' : ''}" ${attr} style="--c:${c}">${esc(n)}</button>`;
-  return `<div class="bkstrip scroll">${r('data-bk=""', '#7a5a3a', 'Зміст', cur === '')}${r('data-bk="notes"', '#5c6b3a', 'Нотатки', cur === 'notes')}` +
-    Object.entries(BK).map(([k, b]) => r(`data-bk="${k}"`, b.c, b.name, cur === k)).join('') +
-    plugs.map(p => r(`data-plug="${p.k}"`, p.c, p.name, cur === 'p:' + p.k)).join('') + '</div>';
+  const tab = (k, c, n) => `<button class="chtab${g === k ? ' on' : ''}" data-bk="g:${k}" style="--c:${c}">${esc(n)}</button>`;
+  return `<div class="bkchap scroll"><button class="chtab toc0" data-bk="" style="--c:#7a5a3a">Зміст</button>${G.map(x => tab(x.k, x.c, x.short)).join('')}${tab('all', '#7a5a3a', 'Усе підряд')}</div>` +
+    `<div class="bkstrip scroll"${here ? ` style="--gc:${here.c}"` : ''}>` + (here ? here.list : bkAll()).map(k => { const m = bkMeta(k); return r(bkAttr(k), m.c, m.n, cur === k); }).join('') + '</div>';
 }
 function vBook() {
   const k = ui.book;
@@ -1995,16 +2046,41 @@ function vBook() {
   if (k === 'body') return vBody();
   if (k === 'calm') return vCalm();
   if (k === 'advisor') return vAdvisor();
-  const J = XD('journal').list;
-  const cnt = { me: '', contacts: XD('contacts').list.length, wish: 0, idea: 0, dream: 0, trips: XT().list.length, mood: Object.keys(XM().days).length, goals: (S.extra.goals?.list || []).filter(g => !g.done).length, body: Object.keys(S.extra.body?.days || {}).length, calm: (S.extra.calm?.log || []).length }; J.forEach(x => cnt[x.kind]++);
-  const pages = bookPages(), pgOf = attr => { const m = /data-(bk|plug)="([^"]*)"/.exec(attr); const i = m ? pages.findIndex(p => p.k === (m[1] === 'plug' ? 'p:' + m[2] : m[2])) : -1; return i > 0 ? i + 1 : ''; };
-  const line = (attr, c, n, h, num) => `<button class="row toc" ${attr}><i class="tocrib" style="--c:${c}"></i><span class="main"><span class="t">${esc(n)}${num ? ` <small class="tocn">· ${num}</small>` : ''}</span><span class="s"><span>${esc(h)}</span></span></span>${pgOf(attr) ? `<i class="tocdots"></i><span class="tocpg">${pgOf(attr)}</span>` : ''}</button>`;
-  return `<div class="tochead"><b>Зміст</b><span>торкнись розділу, і книга перегорнеться на його сторінку; свайп вліво чи вправо гортає далі</span></div><h2 class="tocpart">Сторінки</h2><div class="list">` +
-    line('data-bk="notes"', '#5c6b3a', 'Нотатки', 'текстові й голосові', S.notes.length) +
-    Object.entries(BK).map(([key, b]) => line(`data-bk="${key}"`, b.c, b.name, b.hint, cnt[key])).join('') + `</div>` +
-    `<h2 class="tocpart">Закладки</h2><div class="list">` + PLUGINS.filter(p => plugOn(p.k)).map(p => line(`data-plug="${p.k}"`, p.c, p.name, p.hint, '')).join('') +
-    line('data-bkplugs', '#8a7f70', 'Налаштувати закладки', 'увімкнути чи сховати', '') + line('data-bksecs', '#8a7f70', 'Розділи', 'Робота, Дім, Родина…', S.sections.length) + `</div>` +
-    `<h2>Обмін</h2><div class="list"><button class="row" data-bkrecv><span class="main"><span class="t">Отримати від друга</span><span class="s"><span>відкрити посилання чи файл зі списком або контактом</span></span></span>${IC.inbox.replace('<svg', '<svg width="24" height="24"')}</button></div>`;
+  if (k === 'g:all') return vBookAll();
+  if (k && k.startsWith('g:') && bkGroupOf(k.slice(2))) return vChapter(k.slice(2));
+  return vContents();
+}
+const bkSetup = () => `<h2 class="tocpart">Налаштування</h2><div class="list">` +
+  `<button class="row toc" data-bkplugs><i class="tocrib" style="--c:#8a7f70"></i><span class="main"><span class="t">Налаштувати закладки</span><span class="s"><span>увімкнути чи сховати</span></span></span></button>` +
+  `<button class="row toc" data-bksecs><i class="tocrib" style="--c:#8a7f70"></i><span class="main"><span class="t">Розділи справ${S.sections.length ? ` <small class="tocn">· ${S.sections.length}</small>` : ''}</span><span class="s"><span>Робота, Дім, Родина…</span></span></span></button></div>` +
+  `<h2>Обмін</h2><div class="list"><button class="row" data-bkrecv><span class="main"><span class="t">Отримати від друга</span><span class="s"><span>відкрити посилання чи файл зі списком або контактом</span></span></span>${IC.inbox.replace('<svg', '<svg width="24" height="24"')}</button></div>`;
+/* «Зміст»: розділи книги великими картками, у кожній видно, що в ній лежить */
+function vContents() {
+  bkCtx('');
+  const P = bookPages(), pg = k => P.findIndex(p => p.k === k) + 1;
+  const card = (G, sub) => `<button class="chcard" data-bk="g:${G.k}" style="--c:${G.c}"><span class="chc-t"><b>${esc(G.name)}</b><i class="tocdots"></i><span class="tocpg">${sub ? '' : pg('g:' + G.k)}</span></span>` +
+    `<span class="chc-h">${esc(G.hint)}</span><span class="chc-l">${G.list.map(k => `<span style="--c:${bkMeta(k).c}">${esc(bkMeta(k).n)}</span>`).join('')}</span></button>`;
+  return `<div class="tochead"><b>Зміст</b><span>книга поділена на розділи за темами: відкрий розділ і гортай його сторінки, як у справжній книзі</span></div>` +
+    `<div class="chlist">${bkGroups().map(G => card(G)).join('')}${card(bkGroupOf('all'), 1)}</div>` + bkSetup();
+}
+/* сторінка-вступ розділу: що в нього входить, плитки переходу */
+function vChapter(g) {
+  const G = bkGroupOf(g), all = bkGroups(), n = all.findIndex(x => x.k === g) + 1;
+  const tile = k => {
+    const m = bkMeta(k), c = bkCount(k), also = all.filter(x => x.k !== g && x.list.includes(k)).map(x => x.short);
+    return `<button class="chtile" ${bkAttr(k)} style="--c:${m.c}"><b>${esc(m.n)}${c ? ` <small>${c}</small>` : ''}</b><span>${esc(m.h)}</span>${also.length ? `<em>також у: ${esc(also.join(', '))}</em>` : ''}</button>`;
+  };
+  return bkStrip('g:' + g) + `<div class="chhead" style="--c:${G.c}"><small>Розділ ${n}</small><b>${esc(G.name)}</b><span>${esc(G.hint)}</span></div>` +
+    `<p class="chnote">У цьому розділі ${G.list.length} ${G.list.length === 1 ? 'сторінка' : G.list.length < 5 ? 'сторінки' : 'сторінок'}. Торкнись плитки або гортай свайпом.</p>` +
+    `<div class="chgrid">${G.list.map(tile).join('')}</div>`;
+}
+/* «Усе підряд»: старий повний список сторінок і закладок */
+function vBookAll() {
+  const pages = bookPages(), pgOf = k => { const i = pages.findIndex(p => p.k === k); return i > 0 ? i + 1 : ''; };
+  const line = k => { const m = bkMeta(k), num = bkCount(k); return `<button class="row toc" ${bkAttr(k)}><i class="tocrib" style="--c:${m.c}"></i><span class="main"><span class="t">${esc(m.n)}${num ? ` <small class="tocn">· ${num}</small>` : ''}</span><span class="s"><span>${esc(m.h)}</span></span></span><i class="tocdots"></i><span class="tocpg">${pgOf(k)}</span></button>`; };
+  const L = bkAll();
+  return bkStrip('g:all') + `<div class="tochead"><b>Усе підряд</b><span>усі сторінки й закладки одним списком, без розділів</span></div><h2 class="tocpart">Сторінки</h2><div class="list">` +
+    L.filter(k => !k.startsWith('p:')).map(line).join('') + `</div><h2 class="tocpart">Закладки</h2><div class="list">` + L.filter(k => k.startsWith('p:')).map(line).join('') + `</div>` + bkSetup();
 }
 
 /* my data */
@@ -2302,7 +2378,7 @@ const TAB_OF = { quick: 'today', matrix: 'tasks', notes: 'book', sections: 'book
 function afterRender(v) {
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (TAB_OF[v] || v)));
   const vEl = $('#view');
-  if (v === 'book' && ui.book) $('#ttl').textContent = BK[ui.book].name;
+  if (v === 'book' && ui.book) $('#ttl').textContent = bookTitle(ui.book);
   if ((v === 'tasks' && !ui.proj) || v === 'matrix') vEl.insertAdjacentHTML('afterbegin', `<div class="seg"><button class="${v === 'tasks' ? 'on' : ''}" data-tview="tasks">Список</button><button class="${v === 'matrix' ? 'on' : ''}" data-tview="matrix">Матриця</button><button class="segshare" data-tshare aria-label="Поділитися справами">${IC.share}</button></div>`);
   if (v === 'notes') vEl.insertAdjacentHTML('afterbegin', bkStrip('notes'));
   if (v === 'bookmarks' && ui.plug) vEl.insertAdjacentHTML('afterbegin', bkStrip('p:' + ui.plug));
@@ -5293,16 +5369,20 @@ document.addEventListener('click', e => {
 
 /* ---------- «Зміст» книги: сторінки по порядку, номери, хлібні крихти, перегортання ---------- */
 function bookPages() {
-  const L = [{ k: '', n: 'Зміст' }, { k: 'notes', n: 'Нотатки' }];
-  Object.entries(BK).forEach(([k, b]) => L.push({ k, n: b.name }));
-  PLUGINS.filter(p => plugOn(p.k)).forEach(p => L.push({ k: 'p:' + p.k, n: p.name }));
+  if (ui.bgrp === 'all') return [{ k: '', n: 'Зміст', g: 'all' }, { k: 'g:all', n: 'Усе підряд', g: 'all' }, ...bkAll().map(k => ({ k, n: bkMeta(k).n, g: 'all' }))];
+  const L = [{ k: '', n: 'Зміст', g: '' }];
+  bkGroups().forEach(G => { L.push({ k: 'g:' + G.k, n: G.name, g: G.k }); G.list.forEach(k => L.push({ k, n: bkMeta(k).n, g: G.k })); });
   return L;
 }
+/* та сама сторінка може стояти в кількох розділах: шукаємо її в поточному */
+const bookIdx = (P, k) => { const i = P.findIndex(p => p.k === k && p.g === (ui.bgrp || '')); return i >= 0 ? i : P.findIndex(p => p.k === k); };
 function bookCur() {
-  if (ui.view === 'book') return ui.book || '';
-  if (ui.view === 'notes') return 'notes';
-  if (ui.view === 'bookmarks' && ui.plug) return 'p:' + ui.plug;
-  return null;
+  let c = null;
+  if (ui.view === 'book') c = ui.book || '';
+  else if (ui.view === 'notes') c = 'notes';
+  else if (ui.view === 'bookmarks' && ui.plug) c = 'p:' + ui.plug;
+  if (c !== null) bkCtx(c);
+  return c;
 }
 function bookOpen(k) {
   ui.goal = null; ui.jtag = '';
@@ -5326,28 +5406,32 @@ function leafTurn(dir) {
 }
 function bookStep(n) {
   const cur = bookCur(); if (cur === null) return false;
-  const P = bookPages(), i = P.findIndex(p => p.k === cur), j = i + n;
+  const P = bookPages(), i = bookIdx(P, cur), j = i + n;
   if (i < 0 || j < 0 || j >= P.length) return false;
-  leafTurn(n); bookOpen(P[j].k); return true;
+  leafTurn(n); ui.bgrp = P[j].g; bookOpen(P[j].k); return true;
 }
 function bookAfter(v) {
   const cur = bookCur(); if (cur === null || cur === '') return;
-  const P = bookPages(), i = P.findIndex(p => p.k === cur); if (i < 0) return;
+  const P = bookPages(), i = bookIdx(P, cur); if (i < 0) return;
   let sub = '';
+  const G = !cur.startsWith('g:') && bkGroupOf(ui.bgrp), chap = G ? `<button data-bkgo="g:${G.k}" style="color:${G.c}">${esc(G.name)}</button><i>›</i>` : '';
   if (cur === 'goals' && ui.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === ui.goal); if (g) sub = g.title; }
-  $('#view').insertAdjacentHTML('afterbegin', `<div class="crumbs"><button data-bkgo="">Зміст</button><i>›</i>${sub ? `<button data-bkgo="${esc(cur)}">${esc(P[i].n)}</button><i>›</i><b>${esc(sub)}</b>` : `<b>${esc(P[i].n)}</b>`}
+  $('#view').insertAdjacentHTML('afterbegin', `<div class="crumbs"><button data-bkgo="">Зміст</button><i>›</i>${chap}${sub ? `<button data-bkgo="${esc(cur)}">${esc(P[i].n)}</button><i>›</i><b>${esc(sub)}</b>` : `<b>${esc(P[i].n)}</b>`}
     <span class="pgn"><button data-bkstep="-1" aria-label="Попередня сторінка">‹</button><span>с. ${i + 1} з ${P.length}</span><button data-bkstep="1" aria-label="Наступна сторінка"${i + 1 >= P.length ? ' disabled' : ''}>›</button></span></div>`);
 }
 document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('[data-bkgo],[data-bkstep],[data-bk],[data-plug]'); if (!el) return;
   const d = el.dataset, cur = bookCur();
   if (d.bkstep) { e.stopPropagation(); bookStep(Number(d.bkstep)); return; }
-  const P = bookPages(), idx = k => P.findIndex(p => p.k === k);
+  const to0 = d.plug ? 'p:' + d.plug : d.bk;
+  const P = bookPages(), idx = k => bookIdx(P, k);
   if (d.bkgo !== undefined) { e.stopPropagation(); if (cur !== null) leafTurn(Math.sign(idx(d.bkgo) - idx(cur)) || (d.bkgo === cur ? -1 : 0)); bookOpen(d.bkgo); return; }
+  const turn = () => { if (to0 && to0.startsWith('g:')) ui.bgrp = to0.slice(2); };
   // ribbons and contents lines keep their own handlers; only add the page turn
-  if (cur === null) return;
-  const to = d.plug ? 'p:' + d.plug : d.bk; const a = idx(cur), b = idx(to);
+  if (cur === null) { turn(); return; }
+  const to = to0; const a = idx(cur), b = idx(to);
   if (a >= 0 && b >= 0 && a !== b) leafTurn(Math.sign(b - a));
+  turn();
 }, true);
 /* swipe left / right inside the Book turns pages (outside the Book it still switches tabs) */
 { let bs = null;
@@ -5364,7 +5448,8 @@ document.addEventListener('click', e => {
 GUIDE.push(['Дуб, тваринка й Книга', `<p><b>Сцена місяця:</b> дуб щомісяця інший: сніг і снігурі взимку, проліски в березні, цвіт у квітні, ромашки й маки влітку, жолуді в серпні, листопад восени, вогники в грудні.</p>
   <p><b>Тваринка</b> (білка, сова чи лисиця) радіє зробленим справам, підстрибує, коли закреслиш справу, засинає вночі, підбадьорює, якщо настрій «важко». Торкнись її.</p>
   <p><b>Під дубом</b> стоять предмети: скринька → Фінанси (сума за місяць), книга на пні → Щоденник, сувій → Цілі, глобус → Подорожі, скринька з листами → Контакти, свічка → Настрій. Вибір: кнопка вигляду дуба ▾.</p>
-  <p><b>Книга:</b> «Зміст» з номерами сторінок. Торкнись розділу або свайпни вліво чи вправо, і сторінка перегорнеться. Зверху: «Зміст › розділ» і ‹ ›.</p>`]);
+  <p><b>Книга</b> поділена на розділи: Гроші й покупки, Здоровʼя і спокій, Цілі й розвиток, Життя й спогади, Люди. У кожного розділу своя сторінка-вступ із плитками. Одна сторінка може бути в кількох розділах (Настрій і в Здоровʼї, і в Житті). Вкладки над стрічками перемикають розділи, «Усе підряд» показує все одним списком, як раніше.</p>
+  <p>«Зміст» з номерами сторінок. Торкнись розділу або свайпни вліво чи вправо, і сторінка перегорнеться. Зверху: «Зміст › розділ» і ‹ ›.</p>`]);
 
 
 /* ---------- Порадник: чат зі штучним інтелектом за власним ключем ----------
