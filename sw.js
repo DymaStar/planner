@@ -1,9 +1,9 @@
-const CACHE = 'planner-v33';
+const CACHE = 'planner-v34';
 // long-lived caches survive version bumps: runtime copies of big vendor files (OCR, Claude SDK) and the app state
 // bump VENDOR only when files in vendor/ocr or vendor/anthropic.min.js change
 const VENDOR = 'planner-vendor-1';
 const KEEP = [CACHE, 'planner-state', VENDOR];
-const FILES = ['./', './app.js', './wisdom.js', './android.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './fonts/tektur-cyr.woff2', './fonts/tektur-lat.woff2', './fonts/manrope-cyr.woff2', './fonts/manrope-lat.woff2', './vendor/world.js'];
+const FILES = ['./', './app.js', './wisdom.js', './android.js', './i18n/i18n.js', './i18n/ru.js', './i18n/en.js', './i18n/de.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './fonts/tektur-cyr.woff2', './fonts/tektur-lat.woff2', './fonts/manrope-cyr.woff2', './fonts/manrope-lat.woff2', './vendor/world.js'];
 // cache:'reload' so a new version is stored fresh, not from the browser's HTTP cache
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !KEEP.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -66,11 +66,11 @@ async function check() {
   const now = Date.now(); const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   for (const x of s.rem || []) {
     const key = x.id + '@' + x.at;
-    if (x.at <= now && now - x.at < 6 * 3600e3 && !shown[key]) { shown[key] = now; await self.registration.showNotification(x.t, { body: x.b || (x.when ? 'о ' + x.when : 'нагадування'), tag: key, icon: 'icon-192.png', data: { url: './#today' } }); }
+    if (x.at <= now && now - x.at < 6 * 3600e3 && !shown[key]) { shown[key] = now; await self.registration.showNotification(x.t, { body: x.b || (x.when ? ((s.tx && s.tx.at) || 'о ') + x.when : ((s.tx && s.tx.rem) || 'нагадування')), tag: key, icon: 'icon-192.png', data: { url: './#today' } }); }
   }
   if (s.morning && s.mornShown !== today && shown.morning !== today && s.top && s.top.length) {
     const [h, m] = s.morning.split(':'); const mins = d.getHours() * 60 + d.getMinutes();
-    if (mins >= +h * 60 + +m && d.getHours() < 12) { shown.morning = today; await self.registration.showNotification('Ранковий сувій', { body: s.top.map((t, i) => (i + 1) + '. ' + t).join('\n'), tag: 'morning', icon: 'icon-192.png', data: { url: './#today' } }); }
+    if (mins >= +h * 60 + +m && d.getHours() < 12) { shown.morning = today; await self.registration.showNotification((s.tx && s.tx.morning) || 'Ранковий сувій', { body: s.top.map((t, i) => (i + 1) + '. ' + t).join('\n'), tag: 'morning', icon: 'icon-192.png', data: { url: './#today' } }); }
   }
   await c.put('./__shown', new Response(JSON.stringify(shown)));
 }

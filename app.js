@@ -1,5 +1,6 @@
 {
 'use strict';
+document.title = _t(document.title); _tDom(document.body);
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -10,13 +11,14 @@ const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.get
 const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const todayS = () => ymd(new Date());
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return ymd(d); };
-const MONTHS = ['січень','лютий','березень','квітень','травень','червень','липень','серпень','вересень','жовтень','листопад','грудень'];
-const MONTHS_G = ['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];
-const WD = ['Пн','Вт','Ср','Чт','Пт','Сб','Нд'];
-const WDL = ['неділя','понеділок','вівторок','середа','четвер','пʼятниця','субота'];
+const MONTHS = [_t('січень'),_t('лютий'),_t('березень'),_t('квітень'),_t('травень'),_t('червень'),_t('липень'),_t('серпень'),_t('вересень'),_t('жовтень'),_t('листопад'),_t('грудень')];
+const MONTHS_G = [_t('січня'),_t('лютого'),_t('березня'),_t('квітня'),_t('травня'),_t('червня'),_t('липня'),_t('серпня'),_t('вересня'),_t('жовтня'),_t('листопада'),_t('грудня')];
+const WD = [_t('Пн'),_t('Вт'),_t('Ср'),_t('Чт'),_t('Пт'),_t('Сб'),_t('Нд')];
+const WDL = [_t('неділя'),_t('понеділок'),_t('вівторок'),_t('середа'),_t('четвер'),_t('пʼятниця'),_t('субота')];
 const fmtDate = s => { if (!s) return ''; const d = parseD(s); const t = todayS();
-  if (s === t) return 'сьогодні'; if (s === addDays(t, 1)) return 'завтра'; if (s === addDays(t, -1)) return 'вчора';
-  return d.getDate() + ' ' + MONTHS_G[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
+  if (s === t) return _t('сьогодні'); if (s === addDays(t, 1)) return _t('завтра'); if (s === addDays(t, -1)) return _t('вчора');
+  return dayMon(d) + (d.getFullYear() !== new Date().getFullYear() ? (LANG === 'en' ? ', ' : ' ') + d.getFullYear() : ''); };
+const dayMon = d => LANG === 'en' ? MONTHS_G[d.getMonth()] + ' ' + d.getDate() : d.getDate() + (LANG === 'de' ? '. ' : ' ') + MONTHS_G[d.getMonth()];
 const fmtDur = s => Math.floor(s / 60) + ':' + pad(Math.floor(s % 60));
 const ICON = {
   task: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
@@ -62,7 +64,7 @@ const dbClear = async s => { if (idb) await tx(s, 'readwrite', st => st.clear())
 /* ---------- state ---------- */
 const S = { sections: [], tasks: [], events: [], notes: [], extra: {} };
 const ui = { plug: null, view: 'today', calMonth: null, calSel: todayS(), taskSec: 'all', showDone: false, noteSec: 'all', secOpen: null };
-const DEFAULT_SECTIONS = [['Робота', '#3e63dd'], ['Авто', '#d98a00'], ['Дім', '#2f9e5b'], ['Родина', '#e5484d'], ['Довгострокові', '#8e4ec6']];
+const DEFAULT_SECTIONS = [[_t('Робота'), '#3e63dd'], [_t('Авто'), '#d98a00'], [_t('Дім'), '#2f9e5b'], [_t('Родина'), '#e5484d'], [_t('Довгострокові'), '#8e4ec6']];
 const SEC_COLORS = ['#3e63dd', '#d98a00', '#2f9e5b', '#e5484d', '#8e4ec6', '#0f9fb5', '#d6409f', '#6b6f76'];
 const secById = id => S.sections.find(s => s.id === id);
 const secPill = id => { const s = secById(id); return s ? `<span class="secpill"><i class="dot" style="background:${esc(s.color)}"></i>${esc(s.name)}</span>` : ''; };
@@ -97,24 +99,24 @@ function closeSheet() {
   const s = sheetStack.pop(); if (!s) return;
   if (s.onClose) s.onClose(); s.el.remove();
 }
-const sheetHead = t => `<div class="sh"><b>${esc(t)}</b><button class="ib" data-close aria-label="Закрити">${ICON.x}</button></div>`;
-function confirmBox(text, yes = 'Так', danger = true) {
+const sheetHead = t => _t`<div class="sh"><b>${esc(t)}</b><button class="ib" data-close aria-label="Закрити">${ICON.x}</button></div>`;
+function confirmBox(text, yes = _t('Так'), danger = true) {
   return new Promise(res => {
-    const sh = openSheet(`${sheetHead('Підтвердження')}<div class="sb"><p style="margin:0">${esc(text)}</p></div>
+    const sh = openSheet(_t`${sheetHead(_t('Підтвердження'))}<div class="sb"><p style="margin:0">${esc(text)}</p></div>
       <div class="btns"><button class="btn" data-no>Скасувати</button><button class="btn pri" data-yes style="${danger ? 'background:var(--acc);color:#fff' : ''}">${esc(yes)}</button></div>`, { onClose: () => res(false) });
     sh.querySelector('[data-close]').onclick = closeSheet;
     sh.querySelector('[data-no]').onclick = closeSheet;
     sh.querySelector('[data-yes]').onclick = () => { sheetStack[sheetStack.length - 1].onClose = null; closeSheet(); res(true); };
   });
 }
-const secOptions = sel => `<option value="">Без розділу</option>` + S.sections.slice().sort((a, b) => a.order - b.order).map(s => `<option value="${esc(s.id)}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+const secOptions = sel => _t`<option value="">Без розділу</option>` + S.sections.slice().sort((a, b) => a.order - b.order).map(s => `<option value="${esc(s.id)}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
 
 /* ---------- quadrant ---------- */
 const QUADS = [
-  { k: 1, i: true, u: true, name: 'Зробити зараз', hint: 'важливо і терміново', c: 'var(--q1)' },
-  { k: 2, i: true, u: false, name: 'Запланувати', hint: 'важливо, не терміново', c: 'var(--q2)' },
-  { k: 3, i: false, u: true, name: 'Делегувати чи швидко закрити', hint: 'терміново, не важливо', c: 'var(--q3)' },
-  { k: 4, i: false, u: false, name: 'Відкинути', hint: 'не важливо і не терміново', c: 'var(--q4)' }
+  { k: 1, i: true, u: true, name: _t('Зробити зараз'), hint: _t('важливо і терміново'), c: 'var(--q1)' },
+  { k: 2, i: true, u: false, name: _t('Запланувати'), hint: _t('важливо, не терміново'), c: 'var(--q2)' },
+  { k: 3, i: false, u: true, name: _t('Делегувати чи швидко закрити'), hint: _t('терміново, не важливо'), c: 'var(--q3)' },
+  { k: 4, i: false, u: false, name: _t('Відкинути'), hint: _t('не важливо і не терміново'), c: 'var(--q4)' }
 ];
 const quadOf = t => QUADS.find(q => q.i === !!t.important && q.u === !!t.urgent);
 
@@ -127,31 +129,31 @@ function taskRow(t, opts = {}) {
   else if (t.time) meta.push(esc(t.time));
   if (t.parent && !opts.noProj) meta.push(projPill(t.parent));
   if (!opts.noSec && t.section) meta.push(secPill(t.section));
-  if (t.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === t.goal); if (g) meta.push(`<span class="glpill">ціль: ${esc(g.title)}</span>`); }
-  if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
-  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ` data-rid="${esc(t.id)}"` : ''}>${opts.drag ? '<span class="grip" aria-label="Перетягни, щоб змінити чергу" title="Перетягни вгору-вниз або в інший квадрат">⠿</span>' : ''}
-    <button class="chk" data-toggle="${esc(t.id)}" aria-label="${t.done ? 'Повернути' : 'Виконано'}"><i></i></button>
+  if (t.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === t.goal); if (g) meta.push(_t`<span class="glpill">ціль: ${esc(g.title)}</span>`); }
+  if (!opts.noFlags) { if (t.important) meta.push(_t('<span class="flag f-i">важливо</span>')); if (t.urgent) meta.push(_t('<span class="flag f-u">терміново</span>')); }
+  return `<div class="row${t.done ? ' done' : ''}" data-task="${esc(t.id)}"${opts.drag ? ` data-rid="${esc(t.id)}"` : ''}>${opts.drag ? _t('<span class="grip" aria-label="Перетягни, щоб змінити чергу" title="Перетягни вгору-вниз або в інший квадрат">⠿</span>') : ''}
+    <button class="chk" data-toggle="${esc(t.id)}" aria-label="${t.done ? _t('Повернути') : _t('Виконано')}"><i></i></button>
     <div class="main" data-open-task="${esc(t.id)}" role="button" tabindex="0"><span class="t">${esc(t.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</div></div>`;
 }
 function eventRow(e, opts = {}) {
   const meta = [];
   if (!opts.noDate) meta.push(esc(fmtDate(e.date)));
-  if (e.end) meta.push('до ' + esc(e.end));
-  if (e.endDate) meta.push('до ' + esc(fmtDate(e.endDate)));
-  if (e.src) meta.push((e.gTask ? 'Завдання Google: ' : 'Google: ') + esc(e.src) + (e.ro && !e.gTask ? ' · лише перегляд' : ''));
+  if (e.end) meta.push(_t('до ') + esc(e.end));
+  if (e.endDate) meta.push(_t('до ') + esc(fmtDate(e.endDate)));
+  if (e.src) meta.push((e.gTask ? _t('Завдання Google: ') : 'Google: ') + esc(e.src) + (e.ro && !e.gTask ? _t(' · лише перегляд') : ''));
   if (e.place) meta.push(esc(e.place));
   if (e.section) meta.push(secPill(e.section));
-  return `<button class="row" data-open-event="${esc(e.id)}"><span class="time">${esc(e.start || 'весь день').replace('весь день', '<small>весь<br>день</small>')}</span>
+  return `<button class="row" data-open-event="${esc(e.id)}"><span class="time">${esc(e.start || _t('весь день')).replace(_t('весь день'), _t('<small>весь<br>день</small>'))}</span>
     <span class="main"><span class="t">${e.gTask ? '✓ ' : ''}${esc(e.title)}</span>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</span><i class="dot" style="background:${esc(e.gColor || 'var(--q2)')}"></i></button>`;
 }
 function noteRow(n) {
   const meta = [];
   if (n.date) meta.push(esc(fmtDate(n.date)));
   if (n.section) meta.push(secPill(n.section));
-  if (n.audio) meta.push('голосова · ' + fmtDur(n.duration || 0));
+  if (n.audio) meta.push(_t('голосова · ') + fmtDur(n.duration || 0));
   const pv = (n.text || '').trim().slice(0, 200);
-  return `<div class="row nrow">${n.audio ? `<button class="play" data-play="${esc(n.audio)}" aria-label="Слухати">${ICON.play}</button>` : ''}
-    <div class="main" data-open-note="${esc(n.id)}" role="button" tabindex="0"><span class="t">${esc(n.title || (pv ? pv.split('\n')[0].slice(0, 60) : 'Голосова нотатка'))}</span>
+  return `<div class="row nrow">${n.audio ? _t`<button class="play" data-play="${esc(n.audio)}" aria-label="Слухати">${ICON.play}</button>` : ''}
+    <div class="main" data-open-note="${esc(n.id)}" role="button" tabindex="0"><span class="t">${esc(n.title || (pv ? pv.split('\n')[0].slice(0, 60) : _t('Голосова нотатка')))}</span>
     ${pv && n.title ? `<span class="pv">${esc(pv)}</span>` : ''}${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}</div></div>`;
 }
 const listOr = (items, empty) => `<div class="list">${items.length ? items.join('') : `<div class="empty">${esc(empty)}</div>`}</div>`;
@@ -223,7 +225,7 @@ function oakSvg() {
   const flies = dark && (se === 'summer' || se === 'spring') && !(wx && /rain|snow|storm/.test(wx.kind)) ? Array.from({ length: 9 }, () => `<circle class="ff" cx="${40 + R() * 320}" cy="${60 + R() * 160}" r="${1.6 + R() * 1.4}" fill="#ffe28a" style="--t:${5 + R() * 5}s;--x:${(R() - .5) * 60}px;--y:${(R() - .5) * 50}px;animation-delay:${-R() * 8}s;filter:drop-shadow(0 0 4px #ffd75a)"/>`).join('') : '';
   const [back, front] = weatherLayers(wx, night, R);
   const ground = snowy ? `<path d="M20 246q90-10 180-6t180 4v8H20z" fill="#fbfbf7" opacity=".9"/>` : `<path d="M30 244q60-8 120-3t120 2 100-1" stroke="var(--leaf)" stroke-width="2" fill="none" opacity=".5"/>`;
-  return `<svg class="oak" id="oak" viewBox="-20 -6 ${W + 40} ${H + 6}" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Дуб. Торкнись, щоб подув вітер">
+  return _t`<svg class="oak" id="oak" viewBox="-20 -6 ${W + 40} ${H + 6}" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Дуб. Торкнись, щоб подув вітер">
     ${back}<ellipse cx="200" cy="244" rx="150" ry="12" fill="#3a2a14" opacity=".16"/>${ground}
     <path d="M186 240q-14 4-28 4M214 240q16 4 30 3M196 241q-4 6-12 8" stroke="#5a3a1c" stroke-width="5" stroke-linecap="round" fill="none"/>
     <g fill="none" stroke="#5a3a1c" stroke-linecap="round">${tree}</g><g id="falls"></g>${front}${flies}</svg>`;
@@ -250,7 +252,7 @@ function oakPhoto() {
   back = back.replace(/<circle cx="385" cy="15" r="13" fill="var\(--card\)"[^>]*\/>/, '');
   const sc = night ? '#b8c0cc' : '#f4f6f8';
   const snow = snowy ? `<path d="M0 ${P.ground - 6}q100-10 200-4t200 2V320H0z" fill="url(#snowg)"/>` : '';
-  return `<div class="oakph${night ? ' night' : ''}" role="button" aria-label="Дуб. Торкнись, щоб подув вітер"><img src="${P.src}" alt="" style="filter:${f}" decoding="async">
+  return _t`<div class="oakph${night ? ' night' : ''}" role="button" aria-label="Дуб. Торкнись, щоб подув вітер"><img src="${P.src}" alt="" style="filter:${f}" decoding="async">
     <svg class="oak photo" id="oak" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><radialGradient id="oglow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
     <linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sc}" stop-opacity="0"/><stop offset=".5" stop-color="${sc}" stop-opacity="${night ? .2 : .32}"/><stop offset="1" stop-color="${sc}" stop-opacity="${night ? .28 : .45}"/></linearGradient></defs>
@@ -262,11 +264,11 @@ function oakPhoto() {
 /* schematic «tree of life»: one-tone symbol (crown above, mirrored roots below), colour from the theme.
    variants: ring (коло), knot (вузол-стрічка), bare (просте, без кола). Grows with done tasks, follows seasons. */
 const OAK_MODES = [
-  ['ring', 'Коло життя', 'крона й коріння вростають у коло'],
-  ['knot', 'Вузол', 'стрічкове плетиво, як старовинний оберіг'],
-  ['bare', 'Просте дерево', 'кругла крона й коріння, без кола'],
-  ['photo', 'Фото', 'справжній дуб, ранок і вечір'],
-  ['drawn', 'Малюнок', 'перший намальований дуб']
+  ['ring', _t('Коло життя'), _t('крона й коріння вростають у коло')],
+  ['knot', _t('Вузол'), _t('стрічкове плетиво, як старовинний оберіг')],
+  ['bare', _t('Просте дерево'), _t('кругла крона й коріння, без кола')],
+  ['photo', _t('Фото'), _t('справжній дуб, ранок і вечір')],
+  ['drawn', _t('Малюнок'), _t('перший намальований дуб')]
 ];
 const oakMode = () => { const m = lsGet('oakMode', 'photo'); return OAK_MODES.some(x => x[0] === m) ? m : 'photo'; };
 function oakSchema(v, opt = {}) {
@@ -372,7 +374,7 @@ function oakSchema(v, opt = {}) {
   if (!opt.mini) { OAK.tips = tips.flatMap(([x, y]) => [[cx + (x - cx) * .8, ccy + (y - ccy) * .8], [cx - (x - cx) * .8, ccy + (y - ccy) * .8]]); OAK.season = se; OAK.ground = bot; OAK.mono = true; }
   const dots = ring && !knot ? Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return `<circle cx="${P(cx + Math.cos(a) * (RING + 7))}" cy="${P(cy + Math.sin(a) * (RING + 7))}" r="1.8"/>`; }).join('') : '';
   const snow = se === 'winter' && !opt.mini ? Array.from({ length: 14 }, () => `<circle class="flake" cx="${(cx - 130 + R() * 260).toFixed(0)}" cy="10" r="${(1.2 + R() * 1.4).toFixed(1)}" style="--t:${(7 + R() * 5).toFixed(1)}s;--x:${((R() - .5) * 30).toFixed(0)}px;animation-delay:${(-R() * 9).toFixed(1)}s"/>`).join('') : '';
-  return `<svg class="oak schema${opt.mini ? ' mini' : ''}"${opt.mini ? '' : ' id="oak" role="button" aria-label="Дерево життя. Торкнись, щоб подув вітер"'} viewBox="0 0 400 320" preserveAspectRatio="xMidYMid meet">
+  return `<svg class="oak schema${opt.mini ? ' mini' : ''}"${opt.mini ? '' : _t(' id="oak" role="button" aria-label="Дерево життя. Торкнись, щоб подув вітер"')} viewBox="0 0 400 320" preserveAspectRatio="xMidYMid meet">
     ${opt.mini ? '' : `<ellipse class="aura" cx="${cx}" cy="${ccy}" rx="${(90 + 60 * grow).toFixed(0)}" ry="${(70 + 40 * grow).toFixed(0)}" opacity="${(.06 + .1 * grow).toFixed(2)}"/>`}
     ${body}<g fill="currentColor" stroke="none"><g mask="url(#${id}c)">${dots}</g>${mirror(lv)}</g><g fill="currentColor" stroke="currentColor">${mirror(bud)}</g>
     ${hollow.replace('<g class="owl"', '<g class="owl" fill="var(--gold)"')}
@@ -386,7 +388,7 @@ function wxKind(code) {
   if (code === 0 || code === 1) return 'clear'; if (code <= 3) return 'clouds'; if (code === 45 || code === 48) return 'fog';
   if (code >= 95) return 'storm'; if (code >= 71 && code <= 77 || code === 85 || code === 86) return 'snow'; return 'rain';
 }
-const WX_NAME = { clear: 'ясно', clouds: 'хмарно', fog: 'туман', rain: 'дощ', snow: 'сніг', storm: 'гроза' };
+const WX_NAME = { clear: _t('ясно'), clouds: _t('хмарно'), fog: _t('туман'), rain: _t('дощ'), snow: _t('сніг'), storm: _t('гроза') };
 async function fetchWeather(force) {
   const loc = lsGet('wxLoc'); if (!loc || !navigator.onLine) return;
   const w = weatherNow(); if (!force && w && Date.now() - w.at < 30 * 60e3) return;
@@ -399,10 +401,10 @@ async function fetchWeather(force) {
   } catch (e) {}
 }
 function askWeather() {
-  if (!navigator.geolocation) { toast('Браузер не дає визначити місце'); return; }
+  if (!navigator.geolocation) { toast(_t('Браузер не дає визначити місце')); return; }
   navigator.geolocation.getCurrentPosition(p => {
     lsSet('wxLoc', p.coords.latitude.toFixed(2) + ',' + p.coords.longitude.toFixed(2)); fetchWeather(true);
-  }, () => toast('Без доступу до місця погоду не показати'), { timeout: 15000, maximumAge: 3600e3 });
+  }, () => toast(_t('Без доступу до місця погоду не показати')), { timeout: 15000, maximumAge: 3600e3 });
 }
 function weatherLayers(wx, night, R) {
   if (!wx) return ['', ''];
@@ -468,35 +470,35 @@ function spark(el) {
 
 /* ---------- bookmarks (plugins): habits, shopping, car, birthdays, diary ---------- */
 const PLUGINS = [
-  { k: 'habits', name: 'Звички', hint: 'щоденні позначки і серії', c: '#4f6b2e' },
-  { k: 'shopping', name: 'Покупки', hint: 'на сьогодні й довгострокові', c: '#b07a12' },
-  { k: 'money', name: 'Фінанси', hint: 'чеки й витрати по категоріях', c: '#2f6b5a' },
-  { k: 'car', name: 'Авто', hint: 'витрати, пробіг, пальне', c: '#35577a' },
-  { k: 'bdays', name: 'Дні народження', hint: 'родина й друзі', c: '#a8322a' },
-  { k: 'dates', name: 'Важливі дати', hint: 'річниці, оплати, техогляд: нагадаю завчасно', c: '#6b4a8a' },
-  { k: 'diary', name: 'Щоденник', hint: 'один рядок на день', c: '#8e4ec6' }
+  { k: 'habits', name: _t('Звички'), hint: _t('щоденні позначки і серії'), c: '#4f6b2e' },
+  { k: 'shopping', name: _t('Покупки'), hint: _t('на сьогодні й довгострокові'), c: '#b07a12' },
+  { k: 'money', name: _t('Фінанси'), hint: _t('чеки й витрати по категоріях'), c: '#2f6b5a' },
+  { k: 'car', name: _t('Авто'), hint: _t('витрати, пробіг, пальне'), c: '#35577a' },
+  { k: 'bdays', name: _t('Дні народження'), hint: _t('родина й друзі'), c: '#a8322a' },
+  { k: 'dates', name: _t('Важливі дати'), hint: _t('річниці, оплати, техогляд: нагадаю завчасно'), c: '#6b4a8a' },
+  { k: 'diary', name: _t('Щоденник'), hint: _t('один рядок на день'), c: '#8e4ec6' }
 ];
 const X = k => (S.extra[k] = S.extra[k] || ({ habits: { list: [] }, shopping: { list: [] }, car: { list: [] }, bdays: { list: [] }, dates: { list: [] }, diary: { days: {} }, money: { cats: [], list: [] }, plugins: { on: ['habits', 'shopping', 'money', 'car', 'bdays', 'diary'], money: 1 } })[k] || {});
 const saveX = async k => { await dbPut('extra', { id: k, data: X(k) }); };
 const plugOn = k => X('plugins').on.includes(k);
-const UAH = n => (Math.round(n * 100) / 100).toLocaleString('uk-UA') + ' грн';
+const UAH = n => (Math.round(n * 100) / 100).toLocaleString(LOC) + _t(' грн');
 function habitStreak(h) { let n = 0, d = todayS(); if (!h.days.includes(d)) d = addDays(d, -1); while (h.days.includes(d)) { n++; d = addDays(d, -1); } return n; }
 function nextBday(b) {
   const t = parseD(todayS()); let d = new Date(t.getFullYear(), b.m - 1, b.d); if (d < t) d = new Date(t.getFullYear() + 1, b.m - 1, b.d);
   return { date: ymd(d), days: Math.round((d - t) / 864e5), age: b.y ? d.getFullYear() - b.y : null };
 }
-const bdayWord = n => n === 0 ? 'сьогодні' : n === 1 ? 'завтра' : `через ${n} дн.`;
+const bdayWord = n => n === 0 ? _t('сьогодні') : n === 1 ? _t('завтра') : _t`через ${n} дн.`;
 function todayPlugins() {
   let h = '';
   const on = X('plugins').on;
   if (on.includes('bdays')) {
     const soon = X('bdays').list.map(b => ({ b, n: nextBday(b) })).filter(x => x.n.days <= 7).sort((a, b) => a.n.days - b.n.days);
-    if (soon.length) h += `<h2>Дні народження</h2><div class="list">${soon.map(({ b, n }) => `<button class="row" data-plug="bdays"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span${n.days === 0 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? `<span>виповнюється ${n.age}</span>` : ''}</span></span></button>`).join('')}</div>`;
+    if (soon.length) h += _t`<h2>Дні народження</h2><div class="list">${soon.map(({ b, n }) => `<button class="row" data-plug="bdays"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span${n.days === 0 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? _t`<span>виповнюється ${n.age}</span>` : ''}</span></span></button>`).join('')}</div>`;
   }
   h += todayDates();
   if (on.includes('habits') && X('habits').list.length) {
     const t = todayS();
-    h += `<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => `<div class="row${x.days.includes(t) ? ' done' : ''}" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
+    h += _t`<h2>Звички сьогодні</h2><div class="list">${X('habits').list.map(x => _t`<div class="row${x.days.includes(t) ? ' done' : ''}" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-habit="${esc(x.id)}" aria-label="Позначити"><i></i></button><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)}</span></span></span></div>`).join('')}</div>`;
   }
   if (on.includes('shopping')) {
     const L = X('shopping').list.filter(x => !x.done && (x.when || 'today') === 'today');
@@ -505,11 +507,11 @@ function todayPlugins() {
   if (on.includes('diary')) {
     const dd = X('diary').days; const t = todayS();
     const yr = addDays(t, -365), mo = ymd(new Date(new Date().getFullYear(), new Date().getMonth() - 1, new Date().getDate()));
-    const mem = [[yr, 'рік тому'], [mo, 'місяць тому'], [addDays(t, -7), 'тиждень тому']].filter(([d]) => dd[d]);
-    h += `<h2>Рядок про сьогодні</h2><div class="list"><div class="row" style="flex-wrap:wrap"><input class="in" id="diaryIn" value="${esc(dd[t] || '')}" placeholder="Що сьогодні було головним?" enterkeyhint="done" style="border:0;background:none;padding:6px 0;flex:1"><button class="ib dmic" data-dtoday aria-label="Надиктувати рядок">${ICON.mic}</button><button class="btn" data-diarysave style="min-height:40px">Записати</button></div>
+    const mem = [[yr, _t('рік тому')], [mo, _t('місяць тому')], [addDays(t, -7), _t('тиждень тому')]].filter(([d]) => dd[d]);
+    h += _t`<h2>Рядок про сьогодні</h2><div class="list"><div class="row" style="flex-wrap:wrap"><input class="in" id="diaryIn" value="${esc(dd[t] || '')}" placeholder="Що сьогодні було головним?" enterkeyhint="done" style="border:0;background:none;padding:6px 0;flex:1"><button class="ib dmic" data-dtoday aria-label="Надиктувати рядок">${ICON.mic}</button><button class="btn" data-diarysave style="min-height:40px">Записати</button></div>
       <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-dnew="text" style="flex:1">Довгий запис</button><button class="btn" data-dnew="voice" style="flex:1">Голосова замітка</button></div>
       ${(DIA().list.filter(x => x.date === t)).sort((a, b) => (a.created || '').localeCompare(b.created || '')).map(diaryRow).join('')}
-      ${mem.map(([d, w]) => `<div class="row"><span class="main"><span class="s"><span>Цей день ${w}</span></span><span class="t" style="font:italic 600 19px/1.3 var(--serif)">${esc(dd[d])}</span></span></div>`).join('')}</div>`;
+      ${mem.map(([d, w]) => _t`<div class="row"><span class="main"><span class="s"><span>Цей день ${w}</span></span><span class="t" style="font:italic 600 19px/1.3 var(--serif)">${esc(dd[d])}</span></span></div>`).join('')}</div>`;
   }
   const marks = PLUGINS.filter(p => on.includes(p.k) && p.k !== 'diary');
   if (marks.length) h += `<div class="ribbons">${marks.map(p => `<button class="ribbon" data-plug="${p.k}" style="--c:${p.c}">${esc(p.name)}</button>`).join('')}</div>`;
@@ -519,17 +521,17 @@ function vBookmarks() {
   const p = ui.plug && PLUGINS.find(x => x.k === ui.plug);
   if (!p) {
     const on = X('plugins').on;
-    return `<p class="qhint" style="margin:0 0 10px">Закладки це маленькі додатки всередині книги. Вмикай потрібні, і вони зʼявляться на сторінці «Сьогодні».</p><div class="list">${PLUGINS.map(x => `<div class="row"><i class="dot" style="background:${x.c};width:14px;height:14px"></i><button class="main" data-plug="${x.k}" style="border:0;background:none;text-align:left;padding:0"><span class="t">${esc(x.name)}</span><span class="s"><span>${esc(x.hint)}</span></span></button>
+    return _t`<p class="qhint" style="margin:0 0 10px">Закладки це маленькі додатки всередині книги. Вмикай потрібні, і вони зʼявляться на сторінці «Сьогодні».</p><div class="list">${PLUGINS.map(x => _t`<div class="row"><i class="dot" style="background:${x.c};width:14px;height:14px"></i><button class="main" data-plug="${x.k}" style="border:0;background:none;text-align:left;padding:0"><span class="t">${esc(x.name)}</span><span class="s"><span>${esc(x.hint)}</span></span></button>
       <label class="sw-tog"><input type="checkbox" data-plugon="${x.k}" ${on.includes(x.k) ? 'checked' : ''} aria-label="Увімкнути ${esc(x.name)}"><span></span></label></div>`).join('')}</div>`;
   }
-  const back = `<div class="chips"><button class="chip" data-plugback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі закладки</button></div>`;
-  const form = (inner, btn = 'Додати') => `<form class="list addf" data-addf="${p.k}" style="padding:10px;display:grid;gap:8px">${inner}<button class="btn pri">${btn}</button></form>`;
+  const back = _t`<div class="chips"><button class="chip" data-plugback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі закладки</button></div>`;
+  const form = (inner, btn = _t('Додати')) => `<form class="list addf" data-addf="${p.k}" style="padding:10px;display:grid;gap:8px">${inner}<button class="btn pri">${btn}</button></form>`;
   if (p.k === 'habits') {
     const t = todayS(); const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
-    return back + form(`<input class="in" name="name" placeholder="Нова звичка: зарядка, вода, читання…" required>`) + `<h2>Мої звички</h2>` +
-      listOr(X('habits').list.map(x => `<div class="row" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)} · всього: ${x.days.length}</span></span>
+    return back + form(_t`<input class="in" name="name" placeholder="Нова звичка: зарядка, вода, читання…" required>`) + _t`<h2>Мої звички</h2>` +
+      listOr(X('habits').list.map(x => _t`<div class="row" data-rx="habits:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><span class="main"><span class="t">${esc(x.name)}</span><span class="s"><span>серія: ${habitStreak(x)} · всього: ${x.days.length}</span></span>
       <span style="display:flex;gap:4px;margin-top:6px">${days.map(d => `<button class="hd${x.days.includes(d) ? ' on' : ''}" data-habit="${esc(x.id)}" data-hday="${d}" aria-label="${esc(fmtDate(d))}">${WD[(parseD(d).getDay() + 6) % 7]}</button>`).join('')}</span></span>
-      <button class="ib" data-xdel="habits:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай першу звичку.');
+      <button class="ib" data-xdel="habits:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), _t('Додай першу звичку.'));
   }
   if (p.k === 'shopping') return back + shopView();
   if (p.k === 'money') return back + finView();
@@ -537,21 +539,21 @@ function vBookmarks() {
     const L = X('car').list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.odo || 0) - (a.odo || 0));
     const y = String(new Date().getFullYear()), mth = todayS().slice(0, 7);
     const sum = f => L.filter(f).reduce((s, x) => s + (+x.amount || 0), 0);
-    const fills = L.filter(x => x.kind === 'Пальне' && x.odo && x.liters).sort((a, b) => a.odo - b.odo);
+    const fills = L.filter(x => (x.kind === 'Пальне' || x.kind === _t('Пальне')) && x.odo && x.liters).sort((a, b) => a.odo - b.odo);
     let cons = '';
-    if (fills.length >= 2) { const km = fills[fills.length - 1].odo - fills[0].odo, l = fills.slice(1).reduce((s, x) => s + +x.liters, 0); if (km > 0) cons = (l / km * 100).toFixed(1) + ' л/100 км'; }
+    if (fills.length >= 2) { const km = fills[fills.length - 1].odo - fills[0].odo, l = fills.slice(1).reduce((s, x) => s + +x.liters, 0); if (km > 0) cons = (l / km * 100).toFixed(1) + _t(' л/100 км'); }
     const lastOdo = L.find(x => x.odo);
-    return back + `<div class="two" style="margin-bottom:10px"><div class="list" style="padding:12px"><div class="qhint">Цей місяць</div><b style="font:700 26px/1.1 var(--serif)">${UAH(sum(x => x.date.startsWith(mth)))}</b></div><div class="list" style="padding:12px"><div class="qhint">Цей рік</div><b style="font:700 26px/1.1 var(--serif)">${UAH(sum(x => x.date.startsWith(y)))}</b></div></div>
-      <p class="qhint" style="margin:0 0 10px">${lastOdo ? 'Пробіг: ' + (+lastOdo.odo).toLocaleString('uk-UA') + ' км. ' : ''}${cons ? 'Середня витрата: ' + cons + '.' : 'Для розрахунку витрати пального вказуй пробіг і літри при заправці.'}</p>` +
-      form(`<div class="two"><select class="in" name="kind"><option>Пальне</option><option>Сервіс</option><option>Запчастини</option><option>Мийка</option><option>Страховка</option><option>Інше</option></select><input class="in" name="amount" type="number" inputmode="decimal" step="0.01" placeholder="Сума, грн" required></div>
+    return back + _t`<div class="two" style="margin-bottom:10px"><div class="list" style="padding:12px"><div class="qhint">Цей місяць</div><b style="font:700 26px/1.1 var(--serif)">${UAH(sum(x => x.date.startsWith(mth)))}</b></div><div class="list" style="padding:12px"><div class="qhint">Цей рік</div><b style="font:700 26px/1.1 var(--serif)">${UAH(sum(x => x.date.startsWith(y)))}</b></div></div>
+      <p class="qhint" style="margin:0 0 10px">${lastOdo ? _t('Пробіг: ') + (+lastOdo.odo).toLocaleString(LOC) + _t(' км. ') : ''}${cons ? _t('Середня витрата: ') + cons + '.' : _t('Для розрахунку витрати пального вказуй пробіг і літри при заправці.')}</p>` +
+      form(_t`<div class="two"><select class="in" name="kind"><option>Пальне</option><option>Сервіс</option><option>Запчастини</option><option>Мийка</option><option>Страховка</option><option>Інше</option></select><input class="in" name="amount" type="number" inputmode="decimal" step="0.01" placeholder="Сума, грн" required></div>
       <div class="two"><input class="in" name="odo" type="number" inputmode="numeric" placeholder="Пробіг, км"><input class="in" name="liters" type="number" inputmode="decimal" step="0.01" placeholder="Літри"></div>
       <div class="two"><input class="in" name="date" type="date" value="${todayS()}"><input class="in" name="note" placeholder="Нотатка"></div>`) +
-      `<h2>Історія</h2>` + listOr(L.slice(0, 200).map(x => `<div class="row"><span class="main"><span class="t">${esc(x.kind)} · ${UAH(+x.amount)}</span><span class="s"><span>${esc(fmtDate(x.date))}</span>${x.odo ? `<span>${(+x.odo).toLocaleString('uk-UA')} км</span>` : ''}${x.liters ? `<span>${esc(x.liters)} л</span>` : ''}${x.note ? `<span>${esc(x.note)}</span>` : ''}</span></span><button class="ib" data-xdel="car:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Записів ще немає.');
+      _t`<h2>Історія</h2>` + listOr(L.slice(0, 200).map(x => _t`<div class="row"><span class="main"><span class="t">${esc(x.kind)} · ${UAH(+x.amount)}</span><span class="s"><span>${esc(fmtDate(x.date))}</span>${x.odo ? _t`<span>${(+x.odo).toLocaleString(LOC)} км</span>` : ''}${x.liters ? _t`<span>${esc(x.liters)} л</span>` : ''}${x.note ? `<span>${esc(x.note)}</span>` : ''}</span></span><button class="ib" data-xdel="car:${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`), _t('Записів ще немає.'));
   }
   if (p.k === 'bdays') {
     const L = X('bdays').list.map(b => ({ b, n: nextBday(b) })).sort((a, b) => a.n.days - b.n.days);
-    return back + form(`<input class="in" name="name" placeholder="Імʼя" required><div class="two"><input class="in" name="date" type="date" required><input class="in" name="noyear" type="hidden"></div><p class="qhint" style="margin:0">Рік народження необовʼязковий: якщо невідомий, вибери будь-який рік і зніми галочку.</p><label class="row" style="min-height:40px;padding:0"><input type="checkbox" name="hasyear" checked style="width:22px;height:22px"><span class="main">Рік народження відомий</span></label>`) +
-      `<h2>Найближчі</h2>` + listOr(L.map(({ b, n }) => `<div class="row"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span>${b.d} ${MONTHS_G[b.m - 1]}</span><span${n.days <= 7 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? `<span>виповнюється ${n.age}</span>` : ''}</span></span><button class="ib" data-xdel="bdays:${esc(b.id)}" aria-label="Видалити">${ICON.x}</button></div>`), 'Додай дні народження родини й друзів.');
+    return back + form(_t`<input class="in" name="name" placeholder="Імʼя" required><div class="two"><input class="in" name="date" type="date" required><input class="in" name="noyear" type="hidden"></div><p class="qhint" style="margin:0">Рік народження необовʼязковий: якщо невідомий, вибери будь-який рік і зніми галочку.</p><label class="row" style="min-height:40px;padding:0"><input type="checkbox" name="hasyear" checked style="width:22px;height:22px"><span class="main">Рік народження відомий</span></label>`) +
+      _t`<h2>Найближчі</h2>` + listOr(L.map(({ b, n }) => _t`<div class="row"><span class="main"><span class="t">${esc(b.name)}</span><span class="s"><span>${b.d} ${MONTHS_G[b.m - 1]}</span><span${n.days <= 7 ? ' class="over"' : ''}>${bdayWord(n.days)}</span>${n.age ? _t`<span>виповнюється ${n.age}</span>` : ''}</span></span><button class="ib" data-xdel="bdays:${esc(b.id)}" aria-label="Видалити">${ICON.x}</button></div>`), _t('Додай дні народження родини й друзів.'));
   }
   if (p.k === 'dates') return back + datesView();
   if (p.k === 'diary') return back + vDiary();
@@ -563,7 +565,7 @@ async function plugSubmit(f) {
   if (k === 'shopping') String(fd.get('name')).split(/[,\n]/).map(s => s.trim()).filter(Boolean).forEach(n => X('shopping').list.push({ id: uid(), name: n, done: false, when: ui.shopTab || 'today', cat: shopGuess(n) }));
   if (k === 'car') X('car').list.push({ id: uid(), kind: fd.get('kind'), amount: +fd.get('amount'), odo: +fd.get('odo') || 0, liters: +fd.get('liters') || 0, date: fd.get('date') || todayS(), note: String(fd.get('note') || '').trim() });
   if (k === 'bdays') { const d = parseD(fd.get('date')); X('bdays').list.push({ id: uid(), name: String(fd.get('name')).trim(), d: d.getDate(), m: d.getMonth() + 1, y: fd.get('hasyear') ? d.getFullYear() : 0 }); }
-  await saveX(k); render(); toast('Додано');
+  await saveX(k); render(); toast(_t('Додано'));
 }
 async function plugClick(d, el) {
   if (await finClick(d, el)) return true;
@@ -573,8 +575,8 @@ async function plugClick(d, el) {
   if (d.habit) { const h = X('habits').list.find(x => x.id === d.habit); if (!h) return true; const day = d.hday || todayS(); const i = h.days.indexOf(day); if (i >= 0) h.days.splice(i, 1); else { h.days.push(day); spark(el); } await saveX('habits'); render(); return true; }
   if (d.shop) { const x = X('shopping').list.find(x => x.id === d.shop); if (x) { x.done = !x.done; await saveX('shopping'); render(); } return true; }
   if ('shopclear' in d) { X('shopping').list = X('shopping').list.filter(x => !x.done); await saveX('shopping'); render(); return true; }
-  if (d.xdel) { const [k, id] = d.xdel.split(':'); if (!await confirmBox('Видалити запис?', 'Видалити')) return true; X(k).list = X(k).list.filter(x => x.id !== id); await saveX(k); render(); return true; }
-  if ('diarysave' in d) { const v = $('#diaryIn').value.trim(); const dd = X('diary').days; if (v) dd[todayS()] = v; else delete dd[todayS()]; await saveX('diary'); toast('Записано'); return true; }
+  if (d.xdel) { const [k, id] = d.xdel.split(':'); if (!await confirmBox(_t('Видалити запис?'), _t('Видалити'))) return true; X(k).list = X(k).list.filter(x => x.id !== id); await saveX(k); render(); return true; }
+  if ('diarysave' in d) { const v = $('#diaryIn').value.trim(); const dd = X('diary').days; if (v) dd[todayS()] = v; else delete dd[todayS()]; await saveX('diary'); toast(_t('Записано')); return true; }
   return false;
 }
 
@@ -585,14 +587,14 @@ function turn(el, dir) {
   el.classList.remove('turnF', 'turnB'); void el.offsetWidth; el.classList.add(dir > 0 ? 'turnF' : 'turnB');
   el.addEventListener('animationend', () => el.classList.remove('turnF', 'turnB'), { once: true });
 }
-const TITLES = { quick: 'На сьогодні', today: 'Сьогодні', calendar: 'Календар', tasks: 'Справи', matrix: 'Матриця', notes: 'Нотатки', sections: 'Розділи', bookmarks: 'Закладки' };
+const TITLES = { quick: _t('На сьогодні'), today: _t('Сьогодні'), calendar: _t('Календар'), tasks: _t('Справи'), matrix: _t('Матриця'), notes: _t('Нотатки'), sections: _t('Розділи'), bookmarks: _t('Закладки') };
 function render() {
   const v = ui.view;
-  $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || 'Розділ') : v === 'bookmarks' && ui.plug ? PLUGINS.find(p => p.k === ui.plug).name : TITLES[v];
+  $('#ttl').textContent = v === 'sections' && ui.secOpen ? (secById(ui.secOpen)?.name || _t('Розділ')) : v === 'bookmarks' && ui.plug ? PLUGINS.find(p => p.k === ui.plug).name : TITLES[v];
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   const html = ({ quick: vQuick, today: vToday, calendar: vCalendar, tasks: vTasks, matrix: vMatrix, notes: vNotes, sections: vSections, bookmarks: vBookmarks, book: vBook })[v]();
   const vEl = $('#view'); qkKeep();
-  vEl.innerHTML = (memOnly ? `<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
+  vEl.innerHTML = (memOnly ? _t`<div class="warn" style="margin-bottom:12px">Цей браузер не дає зберігати дані (IndexedDB недоступний). Зміни зникнуть після закриття. Відкрий застосунок за звичайним посиланням у Safari чи Chrome.</div>` : '') + html;
   if (v === 'today') { startOak(); fetchWeather(false); }
   afterRender(v);
   clearTimeout(render.t); render.t = setTimeout(syncSwState, 800);
@@ -607,16 +609,16 @@ function vToday() {
   const notes = S.notes.filter(n => n.date === t);
   const left = todays.filter(x => !x.done).length + overdue.length;
   const doneToday = todays.filter(x => x.done).length;
-  return `<div class="page"><div class="hero"><div><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
-    <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
-    <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
+  return _t`<div class="page"><div class="hero"><div><b>${dayMon(d)}</b><span>${WDL[d.getDay()]}</span></div>
+    <div class="tally">${left ? _t`залишилось: ${left}` : todays.length ? _t('усе зроблено') : _t('тиха сторінка')}${doneToday ? _t`<br>виконано: ${doneToday}` : ''}
+    <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : _t('погода?'))(weatherNow())}</button></div></div>
     <div class="oakwrap">${oakDecor(oakSvg())}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дерева">${treeLabel()} ▾</button></div>${underOak()}</div>
     ${quickToday()}
     ${typeof wisdomToday === 'function' ? wisdomToday() : ''}
-    ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
-    <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), 'Немає інших важливих і термінових справ.')}
-    <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), 'Подій на тиждень немає.')}
-    ${notes.length ? `<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
+    ${overdue.length ? _t`<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
+    <h2>Найважливіше: зробити зараз</h2>${listOr(q1.map(x => taskRow(x, { noFlags: true })), _t('Немає інших важливих і термінових справ.'))}
+    <h2>Найближчі події</h2>${listOr(evs.map(e => eventRow(e)), _t('Подій на тиждень немає.'))}
+    ${notes.length ? _t`<h2>Нотатки на сьогодні</h2>${listOr(notes.map(noteRow), '')}` : ''}
     ${tripsToday()}${typeof goalsToday === 'function' ? goalsToday() : ''}${moodToday()}${typeof bodyToday === 'function' ? bodyToday() : ''}${todayPlugins()}${backupNudge()}`;
 }
 function vCalendar() {
@@ -635,25 +637,25 @@ function vCalendar() {
   for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i); const s = ymd(d);
     const mk = mark[s] ? [...mark[s]].sort().slice(0, 5).map(k => k[0] === 'e' && k.length > 1 ? `<i class="e" style="background:${esc(k.slice(1))}"></i>` : `<i class="${k}"></i>`).join('') : '';
-    cells += `<button class="day${d.getMonth() !== m - 1 ? ' out' : ''}${s === t ? ' today' : ''}${s === ui.calSel ? ' sel' : ''}" data-day="${s}" aria-label="${d.getDate()} ${MONTHS_G[d.getMonth()]}">${d.getDate()}<span class="ds">${mk}</span></button>`;
+    cells += `<button class="day${d.getMonth() !== m - 1 ? ' out' : ''}${s === t ? ' today' : ''}${s === ui.calSel ? ' sel' : ''}" data-day="${s}" aria-label="${dayMon(d)}">${d.getDate()}<span class="ds">${mk}</span></button>`;
   }
   const sel = ui.calSel;
   const evs = S.events.filter(e => e.date === sel || (e.endDate && e.date <= sel && sel <= e.endDate)).sort(byEvent);
   const tks = S.tasks.filter(x => x.date === sel).sort((a, b) => a.done - b.done || byTaskOrder(a, b));
   const nts = S.notes.filter(n => n.date === sel);
   const sd = parseD(sel);
-  return `<div class="calhead"><button class="ib" data-mon="-1" aria-label="Попередній місяць">${ICON.l}</button><b>${MONTHS[m - 1]} ${y}</b>
+  return _t`<div class="calhead"><button class="ib" data-mon="-1" aria-label="Попередній місяць">${ICON.l}</button><b>${MONTHS[m - 1]} ${y}</b>
     <button class="chip" data-gotoday>Сьогодні</button><button class="ib" id="syncBtn" data-gsyncbtn data-st="${esc(G.badge || '')}" aria-label="Оновити з Google Календаря">↻</button><button class="ib" data-mon="1" aria-label="Наступний місяць">${ICON.r}</button></div>
     <div class="grid">${cells}</div>
-    <h2 style="color:var(--ink);font-size:18px">${sd.getDate()} ${MONTHS_G[sd.getMonth()]}, ${WDL[sd.getDay()]}</h2>
-    <h2>Події</h2>${listOr(evs.map(e => eventRow(e, { noDate: true })), 'Подій немає.')}
-    <h2>Справи</h2>${listOr(tks.map(x => taskRow(x, { noDate: true })), 'Справ немає.')}
-    ${nts.length ? `<h2>Нотатки</h2>${listOr(nts.map(noteRow), '')}` : ''}`;
+    <h2 style="color:var(--ink);font-size:18px">${dayMon(sd)}, ${WDL[sd.getDay()]}</h2>
+    <h2>Події</h2>${listOr(evs.map(e => eventRow(e, { noDate: true })), _t('Подій немає.'))}
+    <h2>Справи</h2>${listOr(tks.map(x => taskRow(x, { noDate: true })), _t('Справ немає.'))}
+    ${nts.length ? _t`<h2>Нотатки</h2>${listOr(nts.map(noteRow), '')}` : ''}`;
 }
 function secChips(cur, attr) {
-  return `<div class="chips"><button class="chip${cur === 'all' ? ' on' : ''}" ${attr}="all">Усі</button>` +
+  return _t`<div class="chips"><button class="chip${cur === 'all' ? ' on' : ''}" ${attr}="all">Усі</button>` +
     S.sections.slice().sort((a, b) => a.order - b.order).map(s => `<button class="chip${cur === s.id ? ' on' : ''}" ${attr}="${esc(s.id)}"><i class="dot" style="background:${esc(s.color)}"></i>${esc(s.name)}</button>`).join('') +
-    `<button class="chip${cur === 'none' ? ' on' : ''}" ${attr}="none">Без розділу</button></div>`;
+    _t`<button class="chip${cur === 'none' ? ' on' : ''}" ${attr}="none">Без розділу</button></div>`;
 }
 const secFilter = (arr, cur) => cur === 'all' ? arr : cur === 'none' ? arr.filter(x => !x.section) : arr.filter(x => x.section === cur);
 function vTasks() {
@@ -663,32 +665,32 @@ function vTasks() {
   const projs = list.filter(x => x.proj && !x.done).sort(byProj);
   const open = list.filter(x => !x.done && !x.proj && !(x.parent && !x.date && projById(x.parent)));
   const groups = [
-    ['Проєкти', projs],
-    ['Прострочені', open.filter(x => x.date && x.date < t)],
-    ['Сьогодні', open.filter(x => x.date === t)],
-    ['Заплановані', open.filter(x => x.date && x.date > t)],
-    ['Без дати', open.filter(x => !x.date)]
+    [_t('Проєкти'), projs],
+    [_t('Прострочені'), open.filter(x => x.date && x.date < t)],
+    [_t('Сьогодні'), open.filter(x => x.date === t)],
+    [_t('Заплановані'), open.filter(x => x.date && x.date > t)],
+    [_t('Без дати'), open.filter(x => !x.date)]
   ];
   const done = list.filter(x => x.done).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   let h = secChips(ui.taskSec, 'data-tsec');
-  if (!open.length && !projs.length) h += listOr([], 'Відкритих справ немає. Натисни +, щоб додати.');
-  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === 'Прострочені' ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr((n === 'Проєкти' ? a : a.sort(byDateRank)).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
-  if (done.length) h += `<h2><button class="chip" data-showdone>${ui.showDone ? 'Сховати' : 'Показати'} виконані · ${done.length}</button></h2>` + (ui.showDone ? listOr(done.slice(0, 100).map(x => taskRow(x)), '') : '');
+  if (!open.length && !projs.length) h += listOr([], _t('Відкритих справ немає. Натисни +, щоб додати.'));
+  groups.forEach(([n, a]) => { if (a.length) h += `<h2${n === _t('Прострочені') ? ' style="color:var(--acc)"' : ''}>${n} · ${a.length}</h2>` + listOr((n === _t('Проєкти') ? a : a.sort(byDateRank)).map(x => taskRow(x, { noSec: ui.taskSec !== 'all' })), ''); });
+  if (done.length) h += _t`<h2><button class="chip" data-showdone>${ui.showDone ? _t('Сховати') : _t('Показати')} виконані · ${done.length}</button></h2>` + (ui.showDone ? listOr(done.slice(0, 100).map(x => taskRow(x)), '') : '');
   return h;
 }
 function vMatrix() {
   const open = S.tasks.filter(x => !x.done && !x.proj && !(x.parent && !x.important && !x.urgent && projById(x.parent)));
-  return `<div class="axis"><span>↑ важливо</span><span>терміново →</span></div><div class="mx">` + QUADS.map(q => {
+  return _t`<div class="axis"><span>↑ важливо</span><span>терміново →</span></div><div class="mx">` + QUADS.map(q => {
     const items = open.filter(x => quadOf(x) === q).sort(byRank);
-    return `<section class="q" data-q="${q.k}" style="--c:${q.c}"><header><div><b>${q.name}</b><small>${q.hint} · ${items.length}</small></div>
+    return _t`<section class="q" data-q="${q.k}" style="--c:${q.c}"><header><div><b>${q.name}</b><small>${q.hint} · ${items.length}</small></div>
       <button class="ib" data-addq="${q.k}" aria-label="Додати в «${q.name}»">${ICON.plus}</button></header>
-      ${items.map(x => taskRow(x, { noFlags: true, noSec: true, drag: true })).join('') || '<div class="empty" style="padding:8px 12px 14px;font-size:14px">Порожньо</div>'}</section>`;
-  }).join('') + `</div><p class="qhint" style="margin-top:12px">Підсправи проєктів потрапляють сюди, лише коли позначені «важливо» чи «терміново». Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Тягни справу за ручку ⠿ зліва: вгору-вниз змінюєш чергу (що робити спершу), а в інший квадрат міняєш важливість. Ця ж черга у «Справах», на «Сьогодні» і в швидкому списку.</p>`;
+      ${items.map(x => taskRow(x, { noFlags: true, noSec: true, drag: true })).join('') || _t('<div class="empty" style="padding:8px 12px 14px;font-size:14px">Порожньо</div>')}</section>`;
+  }).join('') + _t`</div><p class="qhint" style="margin-top:12px">Підсправи проєктів потрапляють сюди, лише коли позначені «важливо» чи «терміново». Познач справу «важливо» і «терміново» в її картці, і вона потрапить у потрібний квадрат. Справи без позначок опиняються у «Відкинути». Тягни справу за ручку ⠿ зліва: вгору-вниз змінюєш чергу (що робити спершу), а в інший квадрат міняєш важливість. Ця ж черга у «Справах», на «Сьогодні» і в швидкому списку.</p>`;
 }
 function vNotes() {
   const list = secFilter(S.notes, ui.noteSec).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
-  return secChips(ui.noteSec, 'data-nsec') + `<div class="two" style="margin-bottom:12px"><button class="btn" data-new="note">${ICON.note.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Текстова</button><button class="btn" data-new="voice">${ICON.mic.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Голосова</button></div>` +
-    listOr(list.map(noteRow), 'Нотаток поки немає.');
+  return secChips(ui.noteSec, 'data-nsec') + _t`<div class="two" style="margin-bottom:12px"><button class="btn" data-new="note">${ICON.note.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Текстова</button><button class="btn" data-new="voice">${ICON.mic.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Голосова</button></div>` +
+    listOr(list.map(noteRow), _t('Нотаток поки немає.'));
 }
 function vSections() {
   if (ui.secOpen) {
@@ -696,16 +698,16 @@ function vSections() {
     const tks = S.tasks.filter(x => x.section === s.id && !x.done).sort(byTaskOrder);
     const evs = S.events.filter(x => x.section === s.id && x.date >= todayS()).sort(byEvent);
     const nts = S.notes.filter(x => x.section === s.id).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
-    return `<div class="chips"><button class="chip" data-secback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі розділи</button><button class="chip" data-secedit="${esc(s.id)}">Перейменувати</button></div>
-      <h2>Справи</h2>${listOr(tks.map(x => taskRow(x, { noSec: true })), 'Відкритих справ немає.')}
-      ${evs.length ? `<h2>Події</h2>${listOr(evs.map(e => eventRow(e)), '')}` : ''}
-      <h2>Нотатки</h2>${listOr(nts.map(noteRow), 'Нотаток немає.')}`;
+    return _t`<div class="chips"><button class="chip" data-secback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі розділи</button><button class="chip" data-secedit="${esc(s.id)}">Перейменувати</button></div>
+      <h2>Справи</h2>${listOr(tks.map(x => taskRow(x, { noSec: true })), _t('Відкритих справ немає.'))}
+      ${evs.length ? _t`<h2>Події</h2>${listOr(evs.map(e => eventRow(e)), '')}` : ''}
+      <h2>Нотатки</h2>${listOr(nts.map(noteRow), _t('Нотаток немає.'))}`;
   }
   const rows = S.sections.slice().sort((a, b) => a.order - b.order).map(s => {
     const nt = S.tasks.filter(x => x.section === s.id && !x.done).length, nn = S.notes.filter(x => x.section === s.id).length;
-    return `<button class="row" data-sec="${esc(s.id)}"><i class="dot" style="background:${esc(s.color)};width:14px;height:14px"></i><span class="main"><span class="t">${esc(s.name)}</span><span class="s">справ: ${nt} · нотаток: ${nn}</span></span>${ICON.r.replace('<svg', '<svg width="20" height="20"')}</button>`;
+    return _t`<button class="row" data-sec="${esc(s.id)}"><i class="dot" style="background:${esc(s.color)};width:14px;height:14px"></i><span class="main"><span class="t">${esc(s.name)}</span><span class="s">справ: ${nt} · нотаток: ${nn}</span></span>${ICON.r.replace('<svg', '<svg width="20" height="20"')}</button>`;
   });
-  return listOr(rows, 'Розділів немає.') + `<div style="margin-top:12px"><button class="btn" data-secadd style="width:100%">+ Новий розділ</button></div>`;
+  return listOr(rows, _t('Розділів немає.')) + _t`<div style="margin-top:12px"><button class="btn" data-secadd style="width:100%">+ Новий розділ</button></div>`;
 }
 
 /* ---------- editors ---------- */
@@ -713,7 +715,7 @@ function bindClose(sh) { sh.querySelectorAll('[data-close]').forEach(b => b.oncl
 function editTask(id, preset = {}) {
   const t = id ? { ...S.tasks.find(x => x.id === id) } : { id: uid(), title: '', notes: '', section: '', date: '', time: '', important: false, urgent: false, done: false, created: now(), ...preset };
   const kids = id ? projKids(id) : [];
-  const sh = openSheet(`${sheetHead(t.proj ? (id ? 'Проєкт' : 'Новий проєкт') : id ? 'Справа' : 'Нова справа')}<form class="sb" id="f">
+  const sh = openSheet(_t`${sheetHead(t.proj ? (id ? _t('Проєкт') : _t('Новий проєкт')) : id ? _t('Справа') : _t('Нова справа'))}<form class="sb" id="f">
     <label class="fld"><span>Назва</span><input class="in" name="title" value="${esc(t.title)}" placeholder="Що треба зробити?" required autofocus enterkeyhint="done"></label>
     <div class="tog"><button type="button" class="tg i${t.important ? ' on' : ''}" data-flag="important">★ Важливо</button><button type="button" class="tg u${t.urgent ? ' on' : ''}" data-flag="urgent">⏱ Терміново</button></div>
     <div class="qhint" id="qh"></div>
@@ -723,44 +725,44 @@ function editTask(id, preset = {}) {
     <label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(t.section)}</select></label>
     ${projFields(t, kids)}
     <label class="fld"><span>Подробиці</span><textarea class="in" name="notes" rows="3">${esc(t.notes)}</textarea></label>
-    ${gConnected() ? `<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" name="toG" ${(id ? t.gOn : lsGet('gTaskPushDefault') === '1') ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Показати в Google Календарі</span><span class="s"><span>коли є дата; видно на всіх твоїх пристроях і тим, з ким ділишся календарем</span></span></span></label>` : ''}
-  </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
+    ${gConnected() ? _t`<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" name="toG" ${(id ? t.gOn : lsGet('gTaskPushDefault') === '1') ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Показати в Google Календарі</span><span class="s"><span>коли є дата; видно на всіх твоїх пристроях і тим, з ким ділишся календарем</span></span></span></label>` : ''}
+  </form><div class="btns">${id ? _t('<button class="btn del" data-del>Видалити</button>') : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
   bindClose(sh);
-  const qh = () => { const q = quadOf(t); sh.querySelector('#qh').innerHTML = `У матриці: <b style="color:${q.c}">${q.name}</b>`; };
+  const qh = () => { const q = quadOf(t); sh.querySelector('#qh').innerHTML = _t`У матриці: <b style="color:${q.c}">${q.name}</b>`; };
   qh(); projFieldsBind(sh, t);
   sh.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => { const k = b.dataset.flag; t[k] = !t[k]; b.classList.toggle('on', t[k]); qh(); });
   const f = sh.querySelector('#f');
   const doSave = async () => {
     const fd = new FormData(f); const title = String(fd.get('title')).trim();
-    if (!title) { f.title.focus(); toast('Додай назву'); return; }
+    if (!title) { f.title.focus(); toast(_t('Додай назву')); return; }
     Object.assign(t, { title, date: fd.get('date'), time: fd.get('time'), section: fd.get('section'), notes: fd.get('notes'), remind: fd.get('remind') });
     if (!await projFieldsSave(t, fd, kids)) return;
-    if (t.remind !== '' && !t.date) { toast('Для нагадування вибери дату'); return; }
+    if (t.remind !== '' && !t.date) { toast(_t('Для нагадування вибери дату')); return; }
     if (t.remind !== '' && 'Notification' in window && Notification.permission === 'default') askNotify();
-    if (gConnected()) { t.gOn = !!fd.get('toG'); if (!id) lsSet('gTaskPushDefault', t.gOn ? '1' : '0'); if (t.gOn && !t.date) toast('У Google справа піде, коли буде дата'); }
-    await save('tasks', t); await projAfter(t); closeSheet(); if (t.proj && !id) { ui.proj = t.id; go('tasks'); } render(); toast('Збережено');
+    if (gConnected()) { t.gOn = !!fd.get('toG'); if (!id) lsSet('gTaskPushDefault', t.gOn ? '1' : '0'); if (t.gOn && !t.date) toast(_t('У Google справа піде, коли буде дата')); }
+    await save('tasks', t); await projAfter(t); closeSheet(); if (t.proj && !id) { ui.proj = t.id; go('tasks'); } render(); toast(_t('Збережено'));
     if (t.gOn || t.gEvId) gPushTask(S.tasks.find(x => x.id === t.id) || t, true);
   };
   f.onsubmit = e => { e.preventDefault(); doSave(); };
   sh.querySelector('[data-save]').onclick = doSave;
   const del = sh.querySelector('[data-del]');
-  if (del) del.onclick = async () => { if (t.proj && projKids(t.id).length) { await projDelete(t); return; } if (await confirmBox('Видалити справу «' + t.title + '»?', 'Видалити')) { await gTaskRemoved(t); await remove('tasks', t.id); const pr = t.parent && projById(t.parent); if (pr) await projAfter({ parent: pr.id }); closeSheet(); render(); } };
+  if (del) del.onclick = async () => { if (t.proj && projKids(t.id).length) { await projDelete(t); return; } if (await confirmBox(_t('Видалити справу «') + t.title + '»?', _t('Видалити'))) { await gTaskRemoved(t); await remove('tasks', t.id); const pr = t.parent && projById(t.parent); if (pr) await projAfter({ parent: pr.id }); closeSheet(); render(); } };
 }
 function viewEventRO(e) {
-  const when = [fmtDate(e.date), e.start ? e.start + (e.end ? '–' + e.end : '') : 'весь день', e.endDate ? 'до ' + fmtDate(e.endDate) : ''].filter(Boolean).join(' · ');
-  const sh = openSheet(`${sheetHead(e.gTask ? 'Завдання Google' : 'Подія')}<div class="sb">
+  const when = [fmtDate(e.date), e.start ? e.start + (e.end ? '–' + e.end : '') : _t('весь день'), e.endDate ? _t('до ') + fmtDate(e.endDate) : ''].filter(Boolean).join(' · ');
+  const sh = openSheet(_t`${sheetHead(e.gTask ? _t('Завдання Google') : _t('Подія'))}<div class="sb">
     <p style="margin:0;font-size:20px"><i class="dot" style="background:${esc(e.gColor || 'var(--q2)')};display:inline-block;margin-right:8px"></i>${esc(e.title)}</p>
     <p style="margin:0">${esc(when)}</p>
     ${e.place ? `<p style="margin:0"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place)}" target="_blank" rel="noopener" style="color:var(--ink)">${esc(e.place)}</a></p>` : ''}
     ${e.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(e.notes)}</p>` : ''}
-    <p class="qhint" style="margin:0">${e.gTask ? `Зі списку завдань «${esc(e.src)}». Позначити виконаним можна в Google Календарі чи Google Tasks.` : `З календаря «${esc(e.src)}», у тебе до нього доступ лише для перегляду. Змінити подію може власник календаря.`}</p>
-  </div><div class="btns">${e.gLink ? `<a class="btn" href="${esc(e.gLink)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Відкрити в Google</a>` : ''}<button class="btn pri" data-close>Закрити</button></div>`);
+    <p class="qhint" style="margin:0">${e.gTask ? _t`Зі списку завдань «${esc(e.src)}». Позначити виконаним можна в Google Календарі чи Google Tasks.` : _t`З календаря «${esc(e.src)}», у тебе до нього доступ лише для перегляду. Змінити подію може власник календаря.`}</p>
+  </div><div class="btns">${e.gLink ? _t`<a class="btn" href="${esc(e.gLink)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Відкрити в Google</a>` : ''}<button class="btn pri" data-close>Закрити</button></div>`);
   bindClose(sh);
 }
 function editEvent(id, preset = {}) {
   if (id) { const ro = S.events.find(x => x.id === id); if (ro && ro.ro) return viewEventRO(ro); }
   const e = id ? { ...S.events.find(x => x.id === id) } : { id: uid(), title: '', date: ui.view === 'calendar' ? ui.calSel : todayS(), start: '', end: '', place: '', section: '', notes: '', created: now(), ...preset };
-  const sh = openSheet(`${sheetHead(id ? 'Подія' : 'Нова подія')}<form class="sb" id="f">
+  const sh = openSheet(_t`${sheetHead(id ? _t('Подія') : _t('Нова подія'))}<form class="sb" id="f">
     <label class="fld"><span>Назва</span><input class="in" name="title" value="${esc(e.title)}" placeholder="Зустріч, візит, поїздка…" required autofocus enterkeyhint="done"></label>
     <label class="fld"><span>Дата</span><input class="in" type="date" name="date" value="${esc(e.date)}" required></label>
     <div class="two"><label class="fld"><span>Початок</span><input class="in" type="time" name="start" value="${esc(e.start)}"></label>
@@ -769,25 +771,25 @@ function editEvent(id, preset = {}) {
     <label class="fld"><span>Місце</span><input class="in" name="place" value="${esc(e.place)}"></label>
     <label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(e.section)}</select></label>
     <label class="fld"><span>Опис</span><textarea class="in" name="notes" rows="3">${esc(e.notes)}</textarea></label>
-    ${gConnected() && !e.gId ? `<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" name="toG" ${lsGet('gPushDefault', '1') === '1' ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Додати також у Google Календар</span></label>` : ''}
-    ${e.gId ? `<p class="qhint" style="margin:0">Подія з Google Календаря «${esc(e.src)}». Зміни підуть і в Google.</p>` : ''}
-  </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
+    ${gConnected() && !e.gId ? _t`<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" name="toG" ${lsGet('gPushDefault', '1') === '1' ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Додати також у Google Календар</span></label>` : ''}
+    ${e.gId ? _t`<p class="qhint" style="margin:0">Подія з Google Календаря «${esc(e.src)}». Зміни підуть і в Google.</p>` : ''}
+  </form><div class="btns">${id ? _t('<button class="btn del" data-del>Видалити</button>') : ''}<button class="btn pri" data-save>Зберегти</button></div>`, { noFocus: !!id });
   bindClose(sh);
   const f = sh.querySelector('#f');
   const doSave = async () => {
     const fd = new FormData(f); const title = String(fd.get('title')).trim();
-    if (!title) { toast('Додай назву'); return; } if (!fd.get('date')) { toast('Вибери дату'); return; }
+    if (!title) { toast(_t('Додай назву')); return; } if (!fd.get('date')) { toast(_t('Вибери дату')); return; }
     Object.assign(e, { title, date: fd.get('date'), start: fd.get('start'), end: fd.get('end'), place: fd.get('place'), section: fd.get('section'), notes: fd.get('notes'), remind: fd.get('remind') });
     if (e.remind !== '' && 'Notification' in window && Notification.permission === 'default') askNotify();
     const toG = !!fd.get('toG'); if (gConnected() && !e.gId) lsSet('gPushDefault', toG ? '1' : '0');
     closeSheet();
     await gPushEvent(e, toG);
-    await save('events', e); render(); toast('Збережено');
+    await save('events', e); render(); toast(_t('Збережено'));
   };
   f.onsubmit = ev => { ev.preventDefault(); doSave(); };
   sh.querySelector('[data-save]').onclick = doSave;
   const del = sh.querySelector('[data-del]');
-  if (del) del.onclick = async () => { if (await confirmBox('Видалити подію «' + e.title + '»?', 'Видалити')) { await gDeleteEvent(e); await remove('events', e.id); closeSheet(); render(); } };
+  if (del) del.onclick = async () => { if (await confirmBox(_t('Видалити подію «') + e.title + '»?', _t('Видалити'))) { await gDeleteEvent(e); await remove('events', e.id); closeSheet(); render(); } };
 }
 
 /* audio */
@@ -801,23 +803,23 @@ let player = null, playingId = null;
 async function togglePlay(aid, btn) {
   if (player && playingId === aid) { player.pause(); player = null; playingId = null; btn.innerHTML = ICON.play; return; }
   if (player) { player.pause(); document.querySelectorAll('[data-play]').forEach(b => b.innerHTML = ICON.play); }
-  const u = await audioUrl(aid); if (!u) { toast('Аудіо не знайдено'); return; }
+  const u = await audioUrl(aid); if (!u) { toast(_t('Аудіо не знайдено')); return; }
   player = new Audio(u); playingId = aid; btn.innerHTML = ICON.pause;
   player.onended = () => { btn.innerHTML = ICON.play; player = null; playingId = null; };
-  try { await player.play(); } catch (e) { toast('Не вдалося відтворити'); btn.innerHTML = ICON.play; }
+  try { await player.play(); } catch (e) { toast(_t('Не вдалося відтворити')); btn.innerHTML = ICON.play; }
 }
 
 function editNote(id, presetIn = {}) {
   const { startRec, ...preset } = presetIn;
   const n = id ? { ...S.notes.find(x => x.id === id) } : { id: uid(), title: '', text: '', section: '', date: '', audio: '', duration: 0, created: now(), ...preset };
   let pending = null; // {blob,type,duration}
-  const sh = openSheet(`${sheetHead(id ? 'Нотатка' : 'Нова нотатка')}<form class="sb" id="f">
+  const sh = openSheet(_t`${sheetHead(id ? _t('Нотатка') : _t('Нова нотатка'))}<form class="sb" id="f">
     <input class="in" name="title" value="${esc(n.title)}" placeholder="Заголовок (необовʼязково)" style="font-weight:700;font-size:18px">
     <div id="aud"></div>
     <textarea class="in big" name="text" placeholder="Текст нотатки…" ${id || startRec ? '' : 'autofocus'}>${esc(n.text)}</textarea>
     <div class="two"><label class="fld"><span>Розділ</span><select class="in" name="section">${secOptions(n.section)}</select></label>
     <label class="fld"><span>Дата</span><input class="in" type="date" name="date" value="${esc(n.date)}"></label></div>
-  </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn" data-rec>${n.audio ? 'Перезаписати' : 'Додати голос'}</button><button class="btn pri" data-save>Зберегти</button></div>`, { full: true, noFocus: !!id, sticky: true });
+  </form><div class="btns">${id ? _t('<button class="btn del" data-del>Видалити</button>') : ''}<button class="btn" data-rec>${n.audio ? _t('Перезаписати') : _t('Додати голос')}</button><button class="btn pri" data-save>Зберегти</button></div>`, { full: true, noFocus: !!id, sticky: true });
   bindClose(sh);
   const audBox = sh.querySelector('#aud');
   const showAudio = async () => {
@@ -826,23 +828,23 @@ function editNote(id, presetIn = {}) {
     audBox.innerHTML = u ? `<audio controls preload="metadata" src="${u}"></audio>` : '';
   };
   showAudio();
-  sh.querySelector('[data-rec]').onclick = () => recorder(r => { pending = r; showAudio(); sh.querySelector('[data-rec]').textContent = 'Перезаписати'; });
+  sh.querySelector('[data-rec]').onclick = () => recorder(r => { pending = r; showAudio(); sh.querySelector('[data-rec]').textContent = _t('Перезаписати'); });
   const f = sh.querySelector('#f');
   sh.querySelector('[data-save]').onclick = async () => {
     const fd = new FormData(f);
     Object.assign(n, { title: String(fd.get('title')).trim(), text: fd.get('text'), section: fd.get('section'), date: fd.get('date') });
-    if (!n.title && !n.text.trim() && !pending && !n.audio) { toast('Нотатка порожня'); return; }
+    if (!n.title && !n.text.trim() && !pending && !n.audio) { toast(_t('Нотатка порожня')); return; }
     if (pending) {
       const old = n.audio; const aid = uid();
       await dbPut('audio', { id: aid, blob: pending.blob, type: pending.type, duration: pending.duration, created: now() });
       n.audio = aid; n.duration = pending.duration;
       if (old) { await dbDel('audio', old); urls.delete(old); }
     }
-    await save('notes', n); closeSheet(); render(); toast('Збережено');
+    await save('notes', n); closeSheet(); render(); toast(_t('Збережено'));
   };
   const del = sh.querySelector('[data-del]');
-  if (del) del.onclick = async () => { if (await confirmBox('Видалити нотатку?', 'Видалити')) { if (n.audio) await dbDel('audio', n.audio); await remove('notes', n.id); closeSheet(); render(); } };
-  if (startRec) recorder(r => { pending = r; showAudio(); sh.querySelector('[data-rec]').textContent = 'Перезаписати'; });
+  if (del) del.onclick = async () => { if (await confirmBox(_t('Видалити нотатку?'), _t('Видалити'))) { if (n.audio) await dbDel('audio', n.audio); await remove('notes', n.id); closeSheet(); render(); } };
+  if (startRec) recorder(r => { pending = r; showAudio(); sh.querySelector('[data-rec]').textContent = _t('Перезаписати'); });
 }
 
 function pickMime() {
@@ -854,8 +856,8 @@ function recorder(done) {
   const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   let stream = null, mr = null, chunks = [], t0 = 0, timer = null, result = null;
   const stopAll = () => { clearInterval(timer); if (mr && mr.state !== 'inactive') try { mr.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); };
-  const sh = openSheet(`${sheetHead('Голосовий запис')}<div class="sb"><div class="rec">
-      ${canRec ? `<div class="rt" id="rt">0:00</div><button class="recbtn" id="rb" aria-label="Почати запис">${ICON.mic}</button><div id="rs" style="color:var(--mute)">Натисни, щоб почати запис</div>` : `<div class="warn">Запис з мікрофона в цьому браузері недоступний. Можна додати готовий аудіофайл (на Android відкриється диктофон).</div>`}
+  const sh = openSheet(_t`${sheetHead(_t('Голосовий запис'))}<div class="sb"><div class="rec">
+      ${canRec ? _t`<div class="rt" id="rt">0:00</div><button class="recbtn" id="rb" aria-label="Почати запис">${ICON.mic}</button><div id="rs" style="color:var(--mute)">Натисни, щоб почати запис</div>` : _t`<div class="warn">Запис з мікрофона в цьому браузері недоступний. Можна додати готовий аудіофайл (на Android відкриється диктофон).</div>`}
       <button class="btn" id="fileRec">${ICON.file.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Додати аудіофайл</button>
     </div><div id="prev"></div></div>
     <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" id="use" disabled>Готово</button></div>`, { onClose: stopAll, sticky: true });
@@ -878,7 +880,7 @@ function recorder(done) {
   rb.onclick = async () => {
     if (mr && mr.state === 'recording') { mr.stop(); return; }
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { rs.textContent = 'Немає доступу до мікрофона. Дозволь його в налаштуваннях браузера або додай аудіофайл.'; return; }
+    catch (e) { rs.textContent = _t('Немає доступу до мікрофона. Дозволь його в налаштуваннях браузера або додай аудіофайл.'); return; }
     const mime = pickMime(); chunks = [];
     try { mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); } catch (e) { mr = new MediaRecorder(stream); }
     mr.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
@@ -886,11 +888,11 @@ function recorder(done) {
       clearInterval(timer); stream.getTracks().forEach(t => t.stop());
       const type = (mr.mimeType || mime || 'audio/webm').split(';')[0];
       const dur = (Date.now() - t0) / 1000;
-      rb.classList.remove('live'); rb.innerHTML = ICON.mic; rs.textContent = 'Записано. Можна записати ще раз або натиснути «Готово».';
+      rb.classList.remove('live'); rb.innerHTML = ICON.mic; rs.textContent = _t('Записано. Можна записати ще раз або натиснути «Готово».');
       if (chunks.length) setResult({ blob: new Blob(chunks, { type }), type, duration: dur });
     };
     mr.start(1000); t0 = Date.now();
-    rb.classList.add('live'); rb.innerHTML = ICON.stop; rs.textContent = 'Іде запис… натисни, щоб зупинити';
+    rb.classList.add('live'); rb.innerHTML = ICON.stop; rs.textContent = _t('Іде запис… натисни, щоб зупинити');
     timer = setInterval(() => rt.textContent = fmtDur((Date.now() - t0) / 1000), 250);
   };
 }
@@ -898,19 +900,19 @@ function recorder(done) {
 /* ---------- sections ---------- */
 function editSection(id) {
   const s = id ? { ...secById(id) } : { id: uid(), name: '', color: SEC_COLORS[S.sections.length % SEC_COLORS.length], order: S.sections.length };
-  const sh = openSheet(`${sheetHead(id ? 'Розділ' : 'Новий розділ')}<form class="sb" id="f">
+  const sh = openSheet(_t`${sheetHead(id ? _t('Розділ') : _t('Новий розділ'))}<form class="sb" id="f">
     <label class="fld"><span>Назва</span><input class="in" name="name" value="${esc(s.name)}" required autofocus></label>
-    <div class="fld"><span>Колір</span><div class="chips">${SEC_COLORS.map(c => `<button type="button" class="chip${c === s.color ? ' on' : ''}" data-c="${c}" aria-label="Колір"><i class="dot" style="background:${c};width:18px;height:18px"></i></button>`).join('')}</div></div>
-  </form><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-save>Зберегти</button></div>`);
+    <div class="fld"><span>Колір</span><div class="chips">${SEC_COLORS.map(c => _t`<button type="button" class="chip${c === s.color ? ' on' : ''}" data-c="${c}" aria-label="Колір"><i class="dot" style="background:${c};width:18px;height:18px"></i></button>`).join('')}</div></div>
+  </form><div class="btns">${id ? _t('<button class="btn del" data-del>Видалити</button>') : ''}<button class="btn pri" data-save>Зберегти</button></div>`);
   bindClose(sh);
   sh.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { s.color = b.dataset.c; sh.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); });
   const f = sh.querySelector('#f');
-  const doSave = async () => { const name = f.name.value.trim(); if (!name) { toast('Додай назву'); return; } s.name = name; await save('sections', s); closeSheet(); render(); };
+  const doSave = async () => { const name = f.name.value.trim(); if (!name) { toast(_t('Додай назву')); return; } s.name = name; await save('sections', s); closeSheet(); render(); };
   f.onsubmit = e => { e.preventDefault(); doSave(); };
   sh.querySelector('[data-save]').onclick = doSave;
   const del = sh.querySelector('[data-del]');
   if (del) del.onclick = async () => {
-    if (!await confirmBox(`Видалити розділ «${s.name}»? Справи, події й нотатки залишаться, але без розділу.`, 'Видалити')) return;
+    if (!await confirmBox(_t`Видалити розділ «${s.name}»? Справи, події й нотатки залишаться, але без розділу.`, _t('Видалити'))) return;
     for (const st of ['tasks', 'events', 'notes']) for (const x of S[st].filter(x => x.section === s.id)) { x.section = ''; await save(st, x); }
     await remove('sections', s.id); ui.secOpen = null; closeSheet(); render();
   };
@@ -930,17 +932,17 @@ async function buildBackup() {
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!LS_SKIP.test(k)) settings[k] = localStorage.getItem(k); } } catch (e) {}
   return { app: 'planner', version: 2, exported: now(), sections: S.sections, tasks: S.tasks, events: S.events, notes: S.notes, extra: Object.entries(S.extra).map(([id, data]) => ({ id, data })), audio, photos, settings };
 }
-const bkSummary = d => `справ ${(d.tasks || []).length}, подій ${(d.events || []).length}, нотаток ${(d.notes || []).length}, голосових ${(d.audio || []).length}, фото ${(d.photos || []).length}`;
+const bkSummary = d => _t`справ ${(d.tasks || []).length}, подій ${(d.events || []).length}, нотаток ${(d.notes || []).length}, голосових ${(d.audio || []).length}, фото ${(d.photos || []).length}`;
 async function restoreBackup(data) {
-  if (!data || data.app !== 'planner') { toast('Це не резервна копія планувальника'); return false; }
-  if (!await confirmBox(`Замінити всі поточні дані копією від ${String(data.exported || '').slice(0, 10)} (${bkSummary(data)})? Поточні дані буде видалено.`, 'Замінити')) return false;
+  if (!data || data.app !== 'planner') { toast(_t('Це не резервна копія планувальника')); return false; }
+  if (!await confirmBox(_t`Замінити всі поточні дані копією від ${String(data.exported || '').slice(0, 10)} (${bkSummary(data)})? Поточні дані буде видалено.`, _t('Замінити'))) return false;
   for (const s of STORES) await dbClear(s);
   for (const s of ['sections', 'tasks', 'events', 'notes', 'extra']) for (const x of (data[s] || [])) await dbPut(s, x);
   for (const a of (data.audio || [])) await dbPut('audio', { id: a.id, type: a.type, duration: a.duration, created: a.created, blob: await dataURLToBlob(a.data) });
   for (const a of (data.photos || [])) await dbPut('photos', { id: a.id, type: a.type, created: a.created, blob: await dataURLToBlob(a.data) });
   for (const [k, v] of Object.entries(data.settings || {})) if (!LS_SKIP.test(k)) lsSet(k, v);
   try { applyTheme(); } catch (e) {}
-  urls.clear(); await load(); while (sheetStack.length) closeSheet(); render(); toast('Дані відновлено');
+  urls.clear(); await load(); while (sheetStack.length) closeSheet(); render(); toast(_t('Дані відновлено'));
   return true;
 }
 async function exportAll() {
@@ -953,20 +955,20 @@ async function exportAll() {
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  toast('Файл резервної копії збережено');
+  toast(_t('Файл резервної копії збережено'));
 }
 function importAll() {
   const fi = $('#fileIn'); fi.accept = '.json,application/json'; fi.removeAttribute('capture'); fi.multiple = false; fi.value = '';
   fi.onchange = async () => {
     const file = fi.files[0]; if (!file) return;
-    let data; try { data = JSON.parse(await file.text()); } catch (e) { toast('Це не файл резервної копії'); return; }
+    let data; try { data = JSON.parse(await file.text()); } catch (e) { toast(_t('Це не файл резервної копії')); return; }
     await restoreBackup(data);
   };
   fi.click();
 }
 /* Google Drive: one file «Планувальник — резервна копія.json» in the user's Drive (scope drive.file: the app sees only files it created).
    Overwritten in place; Drive keeps earlier versions in the file's history. */
-const DRIVE_NAME = 'Планувальник — резервна копія.json';
+const DRIVE_NAME = 'Планувальник — резервна копія.json'; // не перекладати: за цією назвою шукаємо копію в Drive
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files', DRIVE_UP = 'https://www.googleapis.com/upload/drive/v3/files';
 async function driveReady(interactive) {
   if (gToken() && gHas(G.drive)) return true;
@@ -986,7 +988,7 @@ async function driveUpload(body, id) {
   const r = await fetch(id ? `${DRIVE_UP}/${encodeURIComponent(id)}?uploadType=resumable` : `${DRIVE_UP}?uploadType=resumable`, {
     method: id ? 'PATCH' : 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/json' }, body: JSON.stringify(meta) });
   if (r.status === 404 && id) return null;
-  if (!r.ok) { if (r.status === 403) throw Object.assign(new Error('Google Drive недоступний: у Google Cloud треба увімкнути Drive API'), { disabled: true }); throw new Error('Google Drive: ' + r.status); }
+  if (!r.ok) { if (r.status === 403) throw Object.assign(new Error(_t('Google Drive недоступний: у Google Cloud треба увімкнути Drive API')), { disabled: true }); throw new Error('Google Drive: ' + r.status); }
   const loc = r.headers.get('Location');
   if (loc) {
     const u = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
@@ -1009,21 +1011,21 @@ async function driveBackup(interactive) {
     let nid = await driveUpload(body, id);
     if (!nid && id) nid = await driveUpload(body, '');
     lsSet('driveFileId', nid); lsSet('lastDrive', new Date().toISOString());
-    if (interactive) toast(`Копію збережено в Google Drive (${Math.max(1, Math.round(body.length / 1048576))} МБ)`);
-  } catch (e) { if (interactive) toast(e.auth ? 'Потрібно увійти в Google ще раз' : e.message); }
+    if (interactive) toast(_t`Копію збережено в Google Drive (${Math.max(1, Math.round(body.length / 1048576))} МБ)`);
+  } catch (e) { if (interactive) toast(e.auth ? _t('Потрібно увійти в Google ще раз') : e.message); }
   finally { G.driveBusy = false; }
 }
 async function driveRestore() {
   try {
     if (!await driveReady(true)) return;
-    toast('Шукаю копію в Google Drive…');
+    toast(_t('Шукаю копію в Google Drive…'));
     const f = await driveFind();
-    if (!f) { toast('У Google Drive копії ще немає'); return; }
+    if (!f) { toast(_t('У Google Drive копії ще немає')); return; }
     const r = await gFetch(`${DRIVE_API}/${encodeURIComponent(f.id)}?alt=media`, { blob: true });
     const data = await r.json();
     lsSet('driveFileId', f.id);
     await restoreBackup(data);
-  } catch (e) { toast(e.auth ? 'Потрібно увійти в Google ще раз' : e.message); }
+  } catch (e) { toast(e.auth ? _t('Потрібно увійти в Google ще раз') : e.message); }
 }
 // quietly refresh the Drive copy once a day whenever a Google sign-in is fresh
 function driveAuto() {
@@ -1039,26 +1041,26 @@ function backupNudge() {
   if (!has) return '';
   const d = daysSinceBackup(), every = +lsGet('bkEvery', '7');
   if (!every || d < every || Date.now() < +lsGet('bkSnooze', '0')) return '';
-  return `<div class="warn" style="margin:14px 0;display:flex;flex-direction:column;gap:8px"><span>${d === Infinity ? 'Резервної копії ще не було.' : `Остання резервна копія ${d} дн. тому.`} Якщо телефон загубиться чи дані браузера очистяться, записи зникнуть.</span>
+  return _t`<div class="warn" style="margin:14px 0;display:flex;flex-direction:column;gap:8px"><span>${d === Infinity ? _t('Резервної копії ще не було.') : _t`Остання резервна копія ${d} дн. тому.`} Якщо телефон загубиться чи дані браузера очистяться, записи зникнуть.</span>
     <div class="two"><button class="btn pri" data-bkn="drive">У Google Drive</button><button class="btn" data-bkn="later">Пізніше</button></div></div>`;
 }
 function backupSheet() {
   const lf = lsGet('lastExport'), ld = lsGet('lastDrive'), every = lsGet('bkEvery', '7');
-  const sh = openSheet(`${sheetHead('Резервна копія')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(_t('Резервна копія'))}<div class="sb">
     <p style="margin:0">Усе зберігається на цьому телефоні, у браузері Chrome для сайту застосунку. Тому записи <b>не зникають</b>, якщо оновити застосунок чи прибрати й знову додати його ярлик. Зникають, якщо очистити дані Chrome, змінити телефон або перейти в інший браузер. Від цього рятує копія.</p>
     <p class="qhint" style="margin:0">У копії: справи, події, нотатки й голосові, щоденник (з аудіо), настрій, закладки, фінанси з фото чеків, подорожі з фото, мої дані й контакти, розділи та налаштування. Без паролів і входу в Google.</p>
-    <div class="fld"><span>Google Drive${ld ? ' · остання: ' + esc(new Date(ld).toLocaleString('uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) : ''}</span>
+    <div class="fld"><span>Google Drive${ld ? _t(' · остання: ') + esc(new Date(ld).toLocaleString(LOC, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) : ''}</span>
       <div class="two"><button class="btn pri" data-bkd="save">Зберегти зараз</button><button class="btn" data-bkd="restore">Відновити</button></div></div>
     <label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" data-bkauto ${lsGet('driveAuto') === '1' ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Оновлювати копію в Drive самостійно</span><span class="s"><span>раз на день, коли застосунок увійшов у Google</span></span></span></label>
-    <div class="fld"><span>Файл на телефоні${lf ? ' · останній: ' + esc(fmtDate(lf)) : ''}</span>
+    <div class="fld"><span>Файл на телефоні${lf ? _t(' · останній: ') + esc(fmtDate(lf)) : ''}</span>
       <div class="two"><button class="btn" data-bkf="export">Зберегти у файл</button><button class="btn" data-bkf="import">Відновити з файлу</button></div></div>
-    <div class="fld"><span>Нагадувати про копію раз на</span><div class="chips">${[['3', '3 дні'], ['7', 'тиждень'], ['30', 'місяць'], ['0', 'ніколи']].map(([k, n]) => `<button class="chip${every === k ? ' on' : ''}" data-bkevery="${k}">${n}</button>`).join('')}</div></div>
+    <div class="fld"><span>Нагадувати про копію раз на</span><div class="chips">${[['3', _t('3 дні')], ['7', _t('тиждень')], ['30', _t('місяць')], ['0', _t('ніколи')]].map(([k, n]) => `<button class="chip${every === k ? ' on' : ''}" data-bkevery="${k}">${n}</button>`).join('')}</div></div>
     <p class="qhint" style="margin:0">Новий телефон: відкрий застосунок → Меню → Резервна копія → «Відновити» (з Drive чи з файлу).</p>
   </div>`);
   bindClose(sh);
   sh.querySelector('[data-bkd=save]').onclick = async () => { await driveBackup(true); if (lsGet('lastDrive')) { closeSheet(); backupSheet(); } };
   sh.querySelector('[data-bkd=restore]').onclick = () => driveRestore();
-  sh.querySelector('[data-bkf=export]').onclick = () => exportAll().catch(e => toast('Помилка експорту: ' + e.message));
+  sh.querySelector('[data-bkf=export]').onclick = () => exportAll().catch(e => toast(_t('Помилка експорту: ') + e.message));
   sh.querySelector('[data-bkf=import]').onclick = importAll;
   sh.querySelector('[data-bkauto]').onchange = async ev => {
     const on = ev.target.checked; lsSet('driveAuto', on ? '1' : null);
@@ -1168,7 +1170,7 @@ async function importIcsFiles(files) {
         let endDate = '';
         if (ev.e && !ev.s.time) { const last = addDays(ev.e.date, -1); if (last > ev.s.date) endDate = addDays(d, Math.round((parseD(last) - parseD(ev.s.date)) / 864e5)); }
         const old = S.events.find(x => x.id === id);
-        const obj = { id, title: ev.title || '(без назви)', date: d, start: ev.s.time, end: ev.e && ev.e.time && ev.e.date === ev.s.date ? ev.e.time : '', endDate,
+        const obj = { id, title: ev.title || _t('(без назви)'), date: d, start: ev.s.time, end: ev.e && ev.e.time && ev.e.date === ev.s.date ? ev.e.time : '', endDate,
           place: ev.place || '', notes: (ev.notes || '').trim(), section: old ? old.section : '', src: cal, created: old ? old.created : now() };
         keep.add(id); await save('events', obj); if (!old) added++;
       }
@@ -1187,35 +1189,35 @@ function importIcs() {
         if (/\.zip$/i.test(f.name) || f.type.includes('zip')) files.push(...await unzipIcs(await f.arrayBuffer()));
         else files.push({ name: f.name, text: await f.text() });
       }
-      if (!files.length) { toast('У файлі немає календарів (.ics)'); return; }
+      if (!files.length) { toast(_t('У файлі немає календарів (.ics)')); return; }
       const r = await importIcsFiles(files);
       closeSheet(); render();
-      toast(`Календарі: ${r.cals.length}. Подій: ${r.total} (нових ${r.added}${r.removed ? ', прибрано ' + r.removed : ''})`);
+      toast(_t`Календарі: ${r.cals.length}. Подій: ${r.total} (нових ${r.added}${r.removed ? _t(', прибрано ') + r.removed : ''})`);
     } catch (e) {
       console.error(e);
-      toast(e.message === 'nodecomp' ? 'Браузер не вміє розпаковувати zip. Розпакуй архів і вибери файл .ics' : 'Не вдалося прочитати файл календаря');
+      toast(e.message === 'nodecomp' ? _t('Браузер не вміє розпаковувати zip. Розпакуй архів і вибери файл .ics') : _t('Не вдалося прочитати файл календаря'));
     }
   };
   fi.click();
 }
 function icsHelp() {
   const cals = [...new Set(S.events.filter(x => x.src).map(x => x.src))];
-  const sh = openSheet(`${sheetHead('Google Календар')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(_t('Google Календар'))}<div class="sb">
     <ol style="margin:0;padding-left:20px;display:grid;gap:6px">
       <li>На компʼютері відкрий <b>calendar.google.com</b> → ⚙ Налаштування → <b>Імпорт і експорт</b> → <b>Експортувати</b>. Завантажиться архів .zip.</li>
       <li>Перекинь архів на телефон (Telegram «Збережене», Google Диск чи пошта).</li>
       <li>Натисни кнопку нижче і вибери цей .zip (або окремий файл .ics).</li>
     </ol>
     <p class="qhint" style="margin:0">Події за останній рік і на два роки вперед, повторювані теж. Повторний імпорт оновлює події без дублів, а видалені в Google прибирає. Правки імпортованих подій у планувальнику перезапишуться при наступному імпорті, крім розділу.</p>
-    ${cals.length ? `<p class="qhint" style="margin:0">Уже імпортовано: ${cals.map(esc).join(', ')}</p>` : ''}
-  </div><div class="btns">${cals.length ? '<button class="btn del" data-icsdel>Прибрати імпортовані</button>' : ''}<button class="btn pri" data-icsgo>Вибрати файл</button></div>`);
+    ${cals.length ? _t`<p class="qhint" style="margin:0">Уже імпортовано: ${cals.map(esc).join(', ')}</p>` : ''}
+  </div><div class="btns">${cals.length ? _t('<button class="btn del" data-icsdel>Прибрати імпортовані</button>') : ''}<button class="btn pri" data-icsgo>Вибрати файл</button></div>`);
   bindClose(sh);
   sh.querySelector('[data-icsgo]').onclick = importIcs;
   const d = sh.querySelector('[data-icsdel]');
   if (d) d.onclick = async () => {
-    if (!await confirmBox('Прибрати всі події, імпортовані з Google Календаря? Твої власні події залишаться.', 'Прибрати')) return;
+    if (!await confirmBox(_t('Прибрати всі події, імпортовані з Google Календаря? Твої власні події залишаться.'), _t('Прибрати'))) return;
     for (const x of S.events.filter(x => x.src)) await remove('events', x.id);
-    closeSheet(); render(); toast('Імпортовані події прибрано');
+    closeSheet(); render(); toast(_t('Імпортовані події прибрано'));
   };
 }
 
@@ -1240,12 +1242,12 @@ function loadGis() {
   return new Promise((res, rej) => {
     if (window.google && google.accounts && google.accounts.oauth2) return res();
     const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-    s.onload = () => res(); s.onerror = () => rej(new Error('Немає звʼязку з Google')); document.head.appendChild(s);
+    s.onload = () => res(); s.onerror = () => rej(new Error(_t('Немає звʼязку з Google'))); document.head.appendChild(s);
   });
 }
 // scope: what to ask for now; Google adds what was granted before (include_granted_scopes)
 async function gAuth(prompt, scope = G.scope) {
-  if (!gClientId()) throw new Error('Не вказано Client ID');
+  if (!gClientId()) throw new Error(_t('Не вказано Client ID'));
   await loadGis();
   return new Promise((res, rej) => {
     const tc = google.accounts.oauth2.initTokenClient({
@@ -1257,7 +1259,7 @@ async function gAuth(prompt, scope = G.scope) {
         if (scope.includes('/calendar')) lsSet('gConnected', '1');
         res(r.access_token);
       },
-      error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Вікно входу закрито' : 'Не вдалося увійти в Google'))
+      error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? _t('Вікно входу закрито') : _t('Не вдалося увійти в Google')))
     });
     tc.requestAccessToken({ prompt });
   });
@@ -1272,8 +1274,8 @@ async function gFetch(path, opts = {}) {
     let j = null; try { j = await r.json(); } catch (e) {}
     const reason = j && j.error && (j.error.errors && j.error.errors[0] && j.error.errors[0].reason || j.error.status) || '';
     const msg = j && j.error && j.error.message || '';
-    if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED/i.test(reason + msg)) throw Object.assign(new Error('У проєкті Google Cloud не увімкнено потрібний API'), { disabled: true, status: 403 });
-    if (r.status === 403 && /insufficient/i.test(reason + msg)) throw Object.assign(new Error('Google не дав дозволу на цю дію'), { scope: true, status: 403 });
+    if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED/i.test(reason + msg)) throw Object.assign(new Error(_t('У проєкті Google Cloud не увімкнено потрібний API')), { disabled: true, status: 403 });
+    if (r.status === 403 && /insufficient/i.test(reason + msg)) throw Object.assign(new Error(_t('Google не дав дозволу на цю дію')), { scope: true, status: 403 });
     throw Object.assign(new Error('Google: ' + r.status), { status: r.status });
   }
   if (opts.blob) return r;
@@ -1286,7 +1288,7 @@ const gLocalFromApi = (t) => {
 };
 async function gSync(interactive) {
   if (G.busy || !gConnected() && !interactive) return;
-  if (!navigator.onLine) { if (interactive) toast('Немає інтернету'); return; }
+  if (!navigator.onLine) { if (interactive) toast(_t('Немає інтернету')); return; }
   G.busy = true; setSyncBadge('…');
   try {
     if (!gToken()) { if (!interactive) { setSyncBadge('↻'); return; } await gAuth(gConnected() ? '' : 'consent', G.scope + (lsGet('gTasksOn') === '1' ? ' ' + G.tasks : '')); }
@@ -1317,7 +1319,7 @@ async function gSync(interactive) {
           if (old && old.gEtag === ge.etag && old.gColor === color && !!old.ro === ro && old.src === name) continue;
           let endDate = '';
           if (!s.time && e && e.date) { const last = addDays(e.date, -1); if (last > s.date) endDate = last; }
-          await save('events', { id, title: ge.summary || '(без назви)', date: s.date, start: s.time, end: e && e.time && e.date === s.date ? e.time : '', endDate,
+          await save('events', { id, title: ge.summary || _t('(без назви)'), date: s.date, start: s.time, end: e && e.time && e.date === s.date ? e.time : '', endDate,
             place: ge.location || '', notes: (ge.description || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim(), section: old ? old.section : '',
             src: name, gCal: c.id, gId: ge.id, gEtag: ge.etag, gColor: color, ro, gLink: ge.htmlLink || '', remind: old ? old.remind : undefined, created: old ? old.created : now() });
           n++;
@@ -1329,12 +1331,12 @@ async function gSync(interactive) {
     for (const x of S.events.filter(x => x.id.startsWith('g-') && (!calIds.has(x.gCal) || !seen.has(x.id)) && x.date >= ymd(from))) await remove('events', x.id);
     n += await gSyncTasks(interactive);
     lsSet('gLast', new Date().toISOString()); setSyncBadge('');
-    if (interactive) toast(n ? `Google Календар: оновлено подій ${n}` : 'Google Календар: усе актуально');
+    if (interactive) toast(n ? _t`Google Календар: оновлено подій ${n}` : _t('Google Календар: усе актуально'));
     driveAuto();
     if (!sheetStack.length) render();
   } catch (e) {
     setSyncBadge(e.auth ? '↻' : '!');
-    if (interactive) toast(e.auth ? 'Потрібно увійти в Google ще раз' : e.message);
+    if (interactive) toast(e.auth ? _t('Потрібно увійти в Google ще раз') : e.message);
   } finally { G.busy = false; }
 }
 /* Google Tasks (the ✓ items in Google Calendar): read-only, shown as all-day items on their due date */
@@ -1344,7 +1346,7 @@ async function gSyncTasks(interactive) {
   if (!on || !gHas(G.tasks)) return drop();
   let lists;
   try { lists = await gFetch('https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=100'); }
-  catch (e) { if (e.auth) throw e; if (interactive) toast(e.disabled ? 'Завдання Google: у Google Cloud треба увімкнути Tasks API' : 'Завдання Google: ' + e.message); return 0; }
+  catch (e) { if (e.auth) throw e; if (interactive) toast(e.disabled ? _t('Завдання Google: у Google Cloud треба увімкнути Tasks API') : _t('Завдання Google: ') + e.message); return 0; }
   const seen = new Set(); let n = 0;
   const from = new Date(); from.setDate(from.getDate() - 60);
   for (const L of lists.items || []) {
@@ -1358,8 +1360,8 @@ async function gSyncTasks(interactive) {
         const id = 'gt-' + L.id + '-' + t.id; seen.add(id);
         const old = S.events.find(x => x.id === id);
         if (old && old.gEtag === t.etag) continue;
-        await save('events', { id, title: t.title || '(без назви)', date: t.due.slice(0, 10), start: '', end: '', endDate: '', place: '', notes: t.notes || '', section: old ? old.section : '',
-          src: L.title || 'Завдання', gTask: true, ro: true, gColor: '#7986CB', gEtag: t.etag, gLink: t.webViewLink || '', created: old ? old.created : now() });
+        await save('events', { id, title: t.title || _t('(без назви)'), date: t.due.slice(0, 10), start: '', end: '', endDate: '', place: '', notes: t.notes || '', section: old ? old.section : '',
+          src: L.title || _t('Завдання'), gTask: true, ro: true, gColor: '#7986CB', gEtag: t.etag, gLink: t.webViewLink || '', created: old ? old.created : now() });
         n++;
       }
       pt = r.nextPageToken || '';
@@ -1372,7 +1374,7 @@ async function gPushEvent(ev, toGoogle) {
   if (!gConnected()) return ev;
   if (!ev.gId && !toGoogle) return ev;
   if (ev.ro) return ev;
-  if (!gToken()) { try { await gAuth(''); } catch (e) { toast('Подію збережено лише тут: ' + e.message); return ev; } }
+  if (!gToken()) { try { await gAuth(''); } catch (e) { toast(_t('Подію збережено лише тут: ') + e.message); return ev; } }
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const body = { summary: ev.title, location: ev.place || '', description: ev.notes || '' };
   if (ev.start) {
@@ -1392,19 +1394,19 @@ async function gPushEvent(ev, toGoogle) {
       await remove('events', ev.id);
       Object.assign(ev, { id: 'g-' + calId + '-' + r.id, gCal: calId, gId: r.id, gEtag: r.etag, src: prim ? prim.name : 'Google', gColor: prim ? prim.color : '' });
     }
-  } catch (e) { toast('У Google не збережено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
+  } catch (e) { toast(_t('У Google не збережено: ') + (e.auth ? _t('потрібен вхід') : e.message)); }
   return ev;
 }
 async function gDeleteEvent(ev) {
   if (!ev.gId || !gConnected() || ev.ro) return;
   try { if (!gToken()) await gAuth(''); await gFetch(`/calendars/${encodeURIComponent(ev.gCal)}/events/${encodeURIComponent(ev.gId)}`, { method: 'DELETE' }); }
-  catch (e) { toast('У Google не видалено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
+  catch (e) { toast(_t('У Google не видалено: ') + (e.auth ? _t('потрібен вхід') : e.message)); }
 }
 /* Справи → Google Calendar (only when the task's «Показати в Google Календарі» is on).
    The copy is an event in the main calendar, tagged with extendedProperties.private.plannerTask so sync never pulls it back as a second item. */
 function gTaskBody(t) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const b = { summary: (t.done ? '✓ ' : '') + t.title, description: (t.notes || '') + (t.notes ? '\n\n' : '') + 'Справа з планувальника', extendedProperties: { private: { plannerTask: t.id } }, transparency: 'transparent' };
+  const b = { summary: (t.done ? '✓ ' : '') + t.title, description: (t.notes || '') + (t.notes ? '\n\n' : '') + _t('Справа з планувальника'), extendedProperties: { private: { plannerTask: t.id } }, transparency: 'transparent' };
   if (t.time) { const st = parseD(t.date); const [h, m] = t.time.split(':'); st.setHours(+h, +m); const en = new Date(st.getTime() + 30 * 60000); b.start = { dateTime: st.toISOString(), timeZone: tz }; b.end = { dateTime: en.toISOString(), timeZone: tz }; }
   else { b.start = { date: t.date }; b.end = { date: addDays(t.date, 1) }; }
   return b;
@@ -1414,7 +1416,7 @@ async function gPushTask(t, interactive) {
   const want = !!(t.gOn && t.date);
   if (!want && !t.gEvId) { if (t.gDirty) { delete t.gDirty; await save('tasks', t); } return; }
   if (!gToken()) {
-    if (interactive) { try { await gAuth(''); } catch (e) { t.gDirty = 1; await save('tasks', t); toast('Справу збережено, у Google піде пізніше'); return; } }
+    if (interactive) { try { await gAuth(''); } catch (e) { t.gDirty = 1; await save('tasks', t); toast(_t('Справу збережено, у Google піде пізніше')); return; } }
     else { t.gDirty = 1; await save('tasks', t); return; }
   }
   try {
@@ -1424,7 +1426,7 @@ async function gPushTask(t, interactive) {
       if (!t.gEvId) { const r = await gFetch('/calendars/primary/events', { method: 'POST', body: JSON.stringify(gTaskBody(t)) }); t.gEvId = r.id; }
     }
     delete t.gDirty;
-  } catch (e) { t.gDirty = 1; if (interactive) toast('У Google не збережено: ' + (e.auth ? 'потрібен вхід' : e.message)); }
+  } catch (e) { t.gDirty = 1; if (interactive) toast(_t('У Google не збережено: ') + (e.auth ? _t('потрібен вхід') : e.message)); }
   await save('tasks', t);
 }
 async function gTaskRemoved(t) {
@@ -1440,20 +1442,20 @@ async function gFlushTasks() {
   for (const t of S.tasks.filter(x => x.gDirty)) await gPushTask(t, false);
 }
 function setSyncBadge(t) { G.badge = t; const b = document.getElementById('syncBtn'); if (b) b.dataset.st = t; }
-const roleName = r => G_RW.includes(r) ? 'можна змінювати' : 'лише перегляд';
+const roleName = r => G_RW.includes(r) ? _t('можна змінювати') : _t('лише перегляд');
 function gSettings() {
   const cals = lsJ('gCals', []); const hidden = lsJ('gHidden', []);
   const last = lsGet('gLast');
-  const sh = openSheet(`${sheetHead('Google Календар')}<div class="sb">
-    ${gConnected() ? `<p style="margin:0">Синхронізація увімкнена.${last ? ' Остання: ' + esc(new Date(last).toLocaleString('uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>` :
-    `<p style="margin:0">Увійди в Google, і події з усіх календарів твого акаунта зʼявляться тут: твої, спільні, календар дружини, якщо вона ним поділилася. Оновлення: під час відкриття, кожні 15 хвилин і кнопкою ↻ у календарі.</p>`}
-    ${cals.length ? `<div class="fld"><span>Які календарі показувати</span>${cals.map(c => `<label class="row" style="border:1px solid var(--line);border-radius:12px;margin-top:6px"><input type="checkbox" data-gcal="${esc(c.id)}" ${hidden.includes(c.id) ? '' : 'checked'} style="width:22px;height:22px"><i class="dot" style="background:${esc(c.color || '#888')}"></i><span class="main"><span class="t">${esc(c.name)}${c.primary ? ' (мій)' : ''}</span><span class="s"><span>${roleName(c.role)}</span></span></span></label>`).join('')}</div>` : ''}
-    ${gConnected() ? `<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" data-gtasks ${lsGet('gTasksOn') === '1' ? 'checked' : ''} style="width:22px;height:22px"><i class="dot" style="background:#7986CB"></i><span class="main"><span class="t">Завдання Google (✓ у Google Календарі)</span><span class="s"><span>лише перегляд, на день терміну</span></span></span></label>` : ''}
+  const sh = openSheet(_t`${sheetHead(_t('Google Календар'))}<div class="sb">
+    ${gConnected() ? _t`<p style="margin:0">Синхронізація увімкнена.${last ? _t(' Остання: ') + esc(new Date(last).toLocaleString(LOC, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '.' : ''}</p>` :
+    _t`<p style="margin:0">Увійди в Google, і події з усіх календарів твого акаунта зʼявляться тут: твої, спільні, календар дружини, якщо вона ним поділилася. Оновлення: під час відкриття, кожні 15 хвилин і кнопкою ↻ у календарі.</p>`}
+    ${cals.length ? _t`<div class="fld"><span>Які календарі показувати</span>${cals.map(c => `<label class="row" style="border:1px solid var(--line);border-radius:12px;margin-top:6px"><input type="checkbox" data-gcal="${esc(c.id)}" ${hidden.includes(c.id) ? '' : 'checked'} style="width:22px;height:22px"><i class="dot" style="background:${esc(c.color || '#888')}"></i><span class="main"><span class="t">${esc(c.name)}${c.primary ? _t(' (мій)') : ''}</span><span class="s"><span>${roleName(c.role)}</span></span></span></label>`).join('')}</div>` : ''}
+    ${gConnected() ? _t`<label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" data-gtasks ${lsGet('gTasksOn') === '1' ? 'checked' : ''} style="width:22px;height:22px"><i class="dot" style="background:#7986CB"></i><span class="main"><span class="t">Завдання Google (✓ у Google Календарі)</span><span class="s"><span>лише перегляд, на день терміну</span></span></span></label>` : ''}
     <details><summary class="qhint" style="cursor:pointer">Не бачиш календар дружини?</summary><p class="qhint" style="margin:8px 0 0">Тут видно все, що є у твоєму акаунті Google. Якщо її календар бачиш лише в додатку Google Календар на телефоні, бо там додано обидва акаунти, попроси її поділитися: calendar.google.com → її календар → ⋮ → Налаштування й спільний доступ → «Надати доступ певним людям» → твоя пошта. Після цього натисни «Оновити зараз», і календар зʼявиться в списку вище.</p></details>
     <details><summary class="qhint" style="cursor:pointer">Що з планувальника потрапляє в Google?</summary><div class="qhint" style="margin:8px 0 0">${gWhatGoes()}</div></details>
     <details><summary class="qhint" style="cursor:pointer">Технічне: Client ID</summary><input class="in" id="gcid" value="${esc(gClientId())}" placeholder="…apps.googleusercontent.com" style="margin-top:8px"></details>
     <p class="qhint" style="margin:0">Дані йдуть напряму між цим пристроєм і Google, без проміжних серверів. Імпорт файлом .ics теж лишається.</p>
-  </div><div class="btns">${gConnected() ? '<button class="btn del" data-gout>Відʼєднати</button>' : '<button class="btn" data-ics>Імпорт .ics</button>'}<button class="btn pri" data-gsync>${gConnected() ? 'Оновити зараз' : 'Увійти в Google'}</button></div>`);
+  </div><div class="btns">${gConnected() ? _t('<button class="btn del" data-gout>Відʼєднати</button>') : _t('<button class="btn" data-ics>Імпорт .ics</button>')}<button class="btn pri" data-gsync>${gConnected() ? _t('Оновити зараз') : _t('Увійти в Google')}</button></div>`);
   bindClose(sh);
   const saveCid = () => { const v = sh.querySelector('#gcid').value.trim(); if (v !== gClientId()) lsSet('gClientId', v || null); };
   sh.querySelectorAll('[data-gcal]').forEach(cb => cb.onchange = () => {
@@ -1466,36 +1468,36 @@ function gSettings() {
     if (gt.checked && !gHas(G.tasks)) { try { await gAuth('', G.scope + ' ' + G.tasks); } catch (e) { gt.checked = false; lsSet('gTasksOn', null); toast(e.message); return; } }
     gSync(true);
   };
-  sh.querySelector('[data-gsync]').onclick = async () => { saveCid(); if (!gClientId()) { toast('Спершу встав Client ID (розділ «Технічне»)'); sh.querySelector('details:last-of-type').open = true; return; } closeSheet(); await gSync(true); };
+  sh.querySelector('[data-gsync]').onclick = async () => { saveCid(); if (!gClientId()) { toast(_t('Спершу встав Client ID (розділ «Технічне»)')); sh.querySelector('details:last-of-type').open = true; return; } closeSheet(); await gSync(true); };
   const ics = sh.querySelector('[data-ics]'); if (ics) ics.onclick = () => { closeSheet(); icsHelp(); };
   const out = sh.querySelector('[data-gout]');
   if (out) out.onclick = async () => {
-    if (!await confirmBox('Відʼєднати Google Календар? Події з Google буде прибрано з планувальника (у самому Google нічого не зміниться).', 'Відʼєднати')) return;
+    if (!await confirmBox(_t('Відʼєднати Google Календар? Події з Google буде прибрано з планувальника (у самому Google нічого не зміниться).'), _t('Відʼєднати'))) return;
     try { const t = lsGet('gToken'); if (t && window.google) google.accounts.oauth2.revoke(t, () => {}); } catch (e) {}
     ['gToken', 'gTokenExp', 'gConnected', 'gCals', 'gLast', 'gScopes', 'gTasksOn'].forEach(k => lsSet(k, null));
     for (const x of S.events.filter(x => x.id.startsWith('g-') || x.id.startsWith('gt-'))) await remove('events', x.id);
-    closeSheet(); render(); toast('Google Календар відʼєднано');
+    closeSheet(); render(); toast(_t('Google Календар відʼєднано'));
   };
 }
-const gWhatGoes = () => `<b>Іде в Google:</b> події (вкладка «Календар» → + → Подія), якщо при створенні стоїть галочка «Додати також у Google Календар»; зміни й видалення подій, що прийшли з Google (крім календарів «лише перегляд»); справи, у яких увімкнено «Показати в Google Календарі» (у Google зʼявляться як подія в твоєму календарі, виконані з ✓).<br><b>Лишається тільки тут:</b> решта справ, нотатки, голосові, щоденник, настрій, закладки (звички, покупки, фінанси, авто, дні народження), подорожі, мої дані й контакти. Їх зберігає резервна копія.`;
+const gWhatGoes = () => _t`<b>Іде в Google:</b> події (вкладка «Календар» → + → Подія), якщо при створенні стоїть галочка «Додати також у Google Календар»; зміни й видалення подій, що прийшли з Google (крім календарів «лише перегляд»); справи, у яких увімкнено «Показати в Google Календарі» (у Google зʼявляться як подія в твоєму календарі, виконані з ✓).<br><b>Лишається тільки тут:</b> решта справ, нотатки, голосові, щоденник, настрій, закладки (звички, покупки, фінанси, авто, дні народження), подорожі, мої дані й контакти. Їх зберігає резервна копія.`;
 
 /* ---------- menu ---------- */
 function applyTheme() { const t = localStorage.getItem('theme') || ''; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
 function moreMenu() {
   const th = localStorage.getItem('theme') || '';
   const last = lastBackup();
-  const sh = openSheet(`${sheetHead('Меню')}<div class="menu">
+  const sh = openSheet(_t`${sheetHead(_t('Меню'))}<div class="menu">
     <button data-m="guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.6 2.5c-.6.3-1 .8-1 1.5v.7"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>Як користуватися</button>
     <button data-m="notif">${ICON.bell}Нагадування і ранковий сувій</button>
     <button data-m="alarm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5l3-2.5M20 5l-3-2.5"/></svg>Будильник${(n => n ? ' · ' + n : '')(almNextTxt().split(',')[0])}</button>
     <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, фінанси, авто, дні народження, важливі дати, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
     <button data-m="tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-6M7 15a5 5 0 0 1-1-9.6A5 5 0 0 1 15 4a5 5 0 0 1 3 9 4 4 0 0 1-6 2 4 4 0 0 1-5 0z"/></svg>Вигляд дерева: дуб чи ялинка, прикраси, тваринка</button>
-    <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
+    <div class="fld"><span>Тема</span><div class="chips">${[['', _t('Як у системі')], ['light', _t('Світла')], ['dark', _t('Темна')]].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
     <button data-m="photo">${ICON.cam}Справи з фото: розпізнавання${phMode() === 'claude' ? ' · Claude' : ''}</button>
-    <button data-m="gcal">${ICON.event}Google Календар${gConnected() ? ' · увімкнено' : ''}</button>
+    <button data-m="gcal">${ICON.event}Google Календар${gConnected() ? _t(' · увімкнено') : ''}</button>
     <button data-m="backup">${ICON.file}Резервна копія: Google Drive і файл</button>
-    <p class="qhint" style="margin:4px 2px">${last ? 'Остання копія: ' + esc(new Date(last).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })) + '. ' : ''}Усі дані зберігаються лише на цьому пристрої. Копія в Google Drive переносить їх на новий телефон.</p>
+    <p class="qhint" style="margin:4px 2px">${last ? _t('Остання копія: ') + esc(new Date(last).toLocaleDateString(LOC, { day: 'numeric', month: 'long' })) + '. ' : ''}Усі дані зберігаються лише на цьому пристрої. Копія в Google Drive переносить їх на новий телефон.</p>
   </div>`);
   bindClose(sh);
   sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { if (b.dataset.th) localStorage.setItem('theme', b.dataset.th); else localStorage.removeItem('theme'); applyTheme(); sh.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -1511,24 +1513,24 @@ function moreMenu() {
 }
 /* ---------- guide «Як користуватися» (text; interactive hints come later) ---------- */
 const GUIDE = [
-  ['Встановити', `<p>На телефоні відкрий <b>${location.host + location.pathname.replace(/[^/]*$/, '')}</b> у Chrome → ⋮ → <b>Додати на головний екран</b>. ${location.host.endsWith('github.io') ? 'Або встанови APK (Android): <a href="https://github.com/DymaStar/planner/releases/latest/download/planner.apk">завантажити</a>.' : 'Для Android є й APK: попроси файл у того, хто дав тобі доступ.'} Працює й без інтернету.</p>`],
-  ['Сьогодні', `<p>Дата, що залишилось, погода (торкнись «погода?» і дозволь місце). Під ними живий дуб: торкнись, і подує вітер. Кнопка в куті дерева (або Меню → Вигляд дерева) відкриває <b>вигляд</b>: дуб (фото, малюнок, «дерево життя») чи ялинка, і <b>чисте дерево</b> або <b>з прикрасами</b> (тваринка, сцена місяця, предмети під деревом, на ялинці на свята іграшки й гірлянда). Дуб росте від виконаних справ, міняється з порою року, а кожна справа, виконана сьогодні, додає золоте зерно на крону.</p><p>Нижче: прострочені, справи на сьогодні, найважливіше, події на тиждень, нотатки, настрій і закладки.</p>`],
-  ['Справи', `<p><b>+</b> → Справа, або <b>Справа голосом</b>: скажи «завтра о 9 зателефонувати мамі». Свайп рядка вправо = виконано (перо викреслює), вліво = на завтра. Важлива/термінова справа потрапляє в <b>матрицю</b> (перемикач у «Справах»), там справи можна перетягувати між квадратами.</p><p><b>Проєкти</b> (+ → Проєкт): справа з підсправами, наприклад «Ремонт авто» → олива, EGR. У списку проєкт займає один рядок з прогресом 3/5, стрілка розгортає підсправи. На екрані проєкту підсправи додаються списком чи голосом (пауза = нова підсправа). Підсправа з датою чи позначками видна в «Сьогодні», календарі й матриці з кольоровою міткою проєкту. Викреслиш усі, і проєкт закриється. У картці будь-якої справи можна зробити її проєктом або вкласти в проєкт.</p><p><b>Справи з фото</b>: сфотографуй список на папері, текст розпізнається прямо на телефоні.</p>`],
-  ['Календар', `<p>Місяць, свайп для гортання, торкнись день, щоб побачити справи й події. Імпорт файлу .ics з Google. <b>Google Календар</b> (Меню → Google Календар → Увійти): синхронізація в обидва боки. Поки застосунок у тестовому режимі Google, увійти можуть лише додані тестові користувачі.</p>`],
-  ['Книга', `<p>Стрічки-закладки: нотатки (текст і голос), мої дані й контакти, мрії, ідеї, сни, подорожі зі скретч-мапою, настрій. Закладки: звички, покупки, фінанси (фото чеків), авто, дні народження, щоденник. Зайві закладки можна сховати.</p><p><b>Обмін</b>: список чи контакт можна надіслати посиланням або файлом, друг відкриває його в «Отримати від друга».</p>`],
-  ['Нагадування', `<p>Меню → Нагадування і ранковий сувій. Нагадування приходять, коли браузер може їх показати; з вимкненим екраном Android інколи затримує їх. Для важливого краще ще й системний будильник.</p><p><b>Важливі дати</b> (Книга → Закладки → Важливі дати): річниці, дні памʼяті, оплати, техогляд, страховка, документи. Повтор щороку, щомісяця чи раз, нагадування за місяць, 2 тижні, тиждень, 3 дні, день і в сам день. Дні народження теж нагадують: напередодні й зранку.</p>`],
-  ['Будильник', `<p>Меню → <b>Будильник</b>: час, дні, мелодія, анімація (дуб струшується й сиплеться листя, сова прокидається, позіхає й потягується). Спрацьовує, лише коли планувальник відкритий: браузер не може дзвонити з вимкненим екраном. Тому в картці будильника є кнопка <b>«У будильник телефона»</b>: в APK вона відкриває системний Годинник з уже виставленим часом.</p>`],
-  ['Покупки за групами', `<p>Покупки самі розходяться по групах (продукти, побутові, аптека, електроніка, одяг, для дому, інше) за словами в назві. Кольорова крапка біля покупки = група, торкнись, щоб змінити, і застосунок запамʼятає. Перемикач «За групами / Мій порядок», фільтр за групою, ⚙ для своїх груп, кольорів і слів. Ручкою ⠿ покупку можна перетягнути в іншу групу.</p>`],
-  ['Резервна копія', `<p>Усе зберігається лише на цьому пристрої. Меню → <b>Експорт</b> раз на тиждень, файл зберегти в хмару. На новому телефоні: Меню → Імпорт з файлу.</p>`],
-  ['Заставка й віджет', `<p>Тільки в APK: Меню → Встановити живу заставку з годинником (дуб і годинник: старовинний, сова або цифри), а також віджет годинника на головний екран.</p>`],
-  ['Анімації пера', `<p>Якщо в Android увімкнено «Вимкнути анімацію» (Спеціальні можливості), перо, вітер і листопад вимикаються навмисно.</p>`]
+  [_t('Встановити'), _t`<p>На телефоні відкрий <b>${location.host + location.pathname.replace(/[^/]*$/, '')}</b> у Chrome → ⋮ → <b>Додати на головний екран</b>. ${location.host.endsWith('github.io') ? _t('Або встанови APK (Android): <a href="https://github.com/DymaStar/planner/releases/latest/download/planner.apk">завантажити</a>.') : _t('Для Android є й APK: попроси файл у того, хто дав тобі доступ.')} Працює й без інтернету.</p>`],
+  [_t('Сьогодні'), _t`<p>Дата, що залишилось, погода (торкнись «погода?» і дозволь місце). Під ними живий дуб: торкнись, і подує вітер. Кнопка в куті дерева (або Меню → Вигляд дерева) відкриває <b>вигляд</b>: дуб (фото, малюнок, «дерево життя») чи ялинка, і <b>чисте дерево</b> або <b>з прикрасами</b> (тваринка, сцена місяця, предмети під деревом, на ялинці на свята іграшки й гірлянда). Дуб росте від виконаних справ, міняється з порою року, а кожна справа, виконана сьогодні, додає золоте зерно на крону.</p><p>Нижче: прострочені, справи на сьогодні, найважливіше, події на тиждень, нотатки, настрій і закладки.</p>`],
+  [_t('Справи'), _t`<p><b>+</b> → Справа, або <b>Справа голосом</b>: скажи «завтра о 9 зателефонувати мамі». Свайп рядка вправо = виконано (перо викреслює), вліво = на завтра. Важлива/термінова справа потрапляє в <b>матрицю</b> (перемикач у «Справах»), там справи можна перетягувати між квадратами.</p><p><b>Проєкти</b> (+ → Проєкт): справа з підсправами, наприклад «Ремонт авто» → олива, EGR. У списку проєкт займає один рядок з прогресом 3/5, стрілка розгортає підсправи. На екрані проєкту підсправи додаються списком чи голосом (пауза = нова підсправа). Підсправа з датою чи позначками видна в «Сьогодні», календарі й матриці з кольоровою міткою проєкту. Викреслиш усі, і проєкт закриється. У картці будь-якої справи можна зробити її проєктом або вкласти в проєкт.</p><p><b>Справи з фото</b>: сфотографуй список на папері, текст розпізнається прямо на телефоні.</p>`],
+  [_t('Календар'), _t`<p>Місяць, свайп для гортання, торкнись день, щоб побачити справи й події. Імпорт файлу .ics з Google. <b>Google Календар</b> (Меню → Google Календар → Увійти): синхронізація в обидва боки. Поки застосунок у тестовому режимі Google, увійти можуть лише додані тестові користувачі.</p>`],
+  [_t('Книга'), _t`<p>Стрічки-закладки: нотатки (текст і голос), мої дані й контакти, мрії, ідеї, сни, подорожі зі скретч-мапою, настрій. Закладки: звички, покупки, фінанси (фото чеків), авто, дні народження, щоденник. Зайві закладки можна сховати.</p><p><b>Обмін</b>: список чи контакт можна надіслати посиланням або файлом, друг відкриває його в «Отримати від друга».</p>`],
+  [_t('Нагадування'), _t`<p>Меню → Нагадування і ранковий сувій. Нагадування приходять, коли браузер може їх показати; з вимкненим екраном Android інколи затримує їх. Для важливого краще ще й системний будильник.</p><p><b>Важливі дати</b> (Книга → Закладки → Важливі дати): річниці, дні памʼяті, оплати, техогляд, страховка, документи. Повтор щороку, щомісяця чи раз, нагадування за місяць, 2 тижні, тиждень, 3 дні, день і в сам день. Дні народження теж нагадують: напередодні й зранку.</p>`],
+  [_t('Будильник'), _t`<p>Меню → <b>Будильник</b>: час, дні, мелодія, анімація (дуб струшується й сиплеться листя, сова прокидається, позіхає й потягується). Спрацьовує, лише коли планувальник відкритий: браузер не може дзвонити з вимкненим екраном. Тому в картці будильника є кнопка <b>«У будильник телефона»</b>: в APK вона відкриває системний Годинник з уже виставленим часом.</p>`],
+  [_t('Покупки за групами'), _t`<p>Покупки самі розходяться по групах (продукти, побутові, аптека, електроніка, одяг, для дому, інше) за словами в назві. Кольорова крапка біля покупки = група, торкнись, щоб змінити, і застосунок запамʼятає. Перемикач «За групами / Мій порядок», фільтр за групою, ⚙ для своїх груп, кольорів і слів. Ручкою ⠿ покупку можна перетягнути в іншу групу.</p>`],
+  [_t('Резервна копія'), _t`<p>Усе зберігається лише на цьому пристрої. Меню → <b>Експорт</b> раз на тиждень, файл зберегти в хмару. На новому телефоні: Меню → Імпорт з файлу.</p>`],
+  [_t('Заставка й віджет'), _t`<p>Тільки в APK: Меню → Встановити живу заставку з годинником (дуб і годинник: старовинний, сова або цифри), а також віджет годинника на головний екран.</p>`],
+  [_t('Анімації пера'), _t`<p>Якщо в Android увімкнено «Вимкнути анімацію» (Спеціальні можливості), перо, вітер і листопад вимикаються навмисно.</p>`]
 ];
 function guideSheet() {
-  const sh = openSheet(`${sheetHead('Як користуватися')}<div class="sb guide">${GUIDE.map(([t, h], i) => `<details${i === 1 ? ' open' : ''}><summary>${t}</summary>${h}</details>`).join('')}</div>`, { full: true });
+  const sh = openSheet(`${sheetHead(_t('Як користуватися'))}<div class="sb guide">${GUIDE.map(([t, h], i) => `<details${i === 1 ? ' open' : ''}><summary>${t}</summary>${h}</details>`).join('')}</div>`, { full: true });
   bindClose(sh);
 }
 function addMenu() {
-  const sh = openSheet(`${sheetHead('Додати')}<div class="menu">
+  const sh = openSheet(_t`${sheetHead(_t('Додати'))}<div class="menu">
     <button data-a="qlist">${ICON.task}Список на сьогодні</button><button data-a="qshop">${ICON.coin}Покупки на сьогодні</button>
     <button data-a="quick">${ICON.mic}Справа голосом</button>
     <button data-a="photo">${ICON.cam}Справи з фото записів</button>
@@ -1583,7 +1585,7 @@ document.addEventListener('click', async e => {
   else if (d.play) togglePlay(d.play, el);
   else if (d.day) { ui.calSel = d.day; if (d.day.slice(0, 7) !== ui.calMonth) ui.calMonth = d.day.slice(0, 7); render(); }
   else if (d.mon) { const [y, m] = ui.calMonth.split('-').map(Number); const n = new Date(y, m - 1 + Number(d.mon), 1); ui.calMonth = ymd(n).slice(0, 7); render(); turn($('.grid'), Number(d.mon)); }
-  else if ('wx' in d) { if (lsGet('wxLoc')) fetchWeather(true).then(() => toast('Погоду оновлено')); else askWeather(); }
+  else if ('wx' in d) { if (lsGet('wxLoc')) fetchWeather(true).then(() => toast(_t('Погоду оновлено'))); else askWeather(); }
   else if ('gsyncbtn' in d) { if (!gConnected()) gSettings(); else gSync(true); }
   else if (d.bkn) { if (d.bkn === 'drive') { await driveBackup(true); } else lsSet('bkSnooze', String(Date.now() + 3 * 864e5)); render(); }
   else if ('gotoday' in d) { ui.calSel = todayS(); ui.calMonth = ui.calSel.slice(0, 7); render(); }
@@ -1648,8 +1650,8 @@ function parseQuick(raw) {
     let h = NUMW[m[1].toLowerCase()]; if (h) { if (/вечора|дня/i.test(m[2] || '') && h < 12) h += 12; out.time = pad(h) + ':00'; }
   }
   for (const sec of S.sections) {
-    const re = new RegExp('\\s(?:(?:в|у|до)\\s)?(?:розділ\\S*\\s)?' + sec.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\S*', 'i');
-    if (re.test(s) && (new RegExp('розділ\\S*\\s' + sec.name, 'i').test(s) || new RegExp(sec.name + '\\S*\\s*$', 'i').test(s.trim()))) { s = s.replace(re, ' '); out.section = sec.id; break; }
+    const re = new RegExp(_t('\\s(?:(?:в|у|до)\\s)?(?:розділ\\S*\\s)?') + sec.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\S*', 'i');
+    if (re.test(s) && (new RegExp(_t('розділ\\S*\\s') + sec.name, 'i').test(s) || new RegExp(sec.name + '\\S*\\s*$', 'i').test(s.trim()))) { s = s.replace(re, ' '); out.section = sec.id; break; }
   }
   if (out.time && !out.date) out.date = out.time < pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()) ? addDays(t, 1) : t;
   let title = s.replace(/\s+/g, ' ').replace(/^[\s,.\-–]+|[\s,.\-–]+$/g, '').replace(/\s,/g, ',');
@@ -1658,8 +1660,8 @@ function parseQuick(raw) {
 }
 function quickTask(listen) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const sh = openSheet(`${sheetHead('Справа голосом')}<div class="sb">
-    ${SR ? `<div class="rec" style="padding:4px 0"><button class="recbtn" id="qmic" aria-label="Говорити">${ICON.mic}</button><div id="qst" style="color:var(--mute);text-align:center">Натисни й скажи, наприклад: «завтра о 10 замінити масло, важливо»</div></div>` : `<p class="qhint" style="margin:0">Напиши або продиктуй клавіатурою, наприклад: «завтра о 10 замінити масло, важливо»</p>`}
+  const sh = openSheet(_t`${sheetHead(_t('Справа голосом'))}<div class="sb">
+    ${SR ? _t`<div class="rec" style="padding:4px 0"><button class="recbtn" id="qmic" aria-label="Говорити">${ICON.mic}</button><div id="qst" style="color:var(--mute);text-align:center">Натисни й скажи, наприклад: «завтра о 10 замінити масло, важливо»</div></div>` : _t`<p class="qhint" style="margin:0">Напиши або продиктуй клавіатурою, наприклад: «завтра о 10 замінити масло, важливо»</p>`}
     <textarea class="in" id="qtx" rows="2" placeholder="Що треба зробити і коли?" ${SR ? '' : 'autofocus'}></textarea>
     <div id="qpv"></div>
   </div><div class="btns"><button class="btn" data-qfull>Детальніше</button><button class="btn pri" data-qadd>Створити</button></div>`, { sticky: true, onClose: () => { try { rec && rec.abort(); } catch (e) {} } });
@@ -1667,13 +1669,13 @@ function quickTask(listen) {
   const tx = sh.querySelector('#qtx'), pv = sh.querySelector('#qpv');
   const show = () => {
     const r = parseQuick(tx.value); const q = quadOf(r);
-    pv.innerHTML = r.title ? `<div class="list"><div class="row"><span class="main"><span class="t">${esc(r.title)}</span><span class="s">${[r.date ? `<span>${esc(fmtDate(r.date))}${r.time ? ' ' + esc(r.time) : ''}</span>` : '<span>без дати</span>', r.section ? `<span>${secPill(r.section)}</span>` : '', r.important ? '<span class="flag f-i">важливо</span>' : '', r.urgent ? '<span class="flag f-u">терміново</span>' : '', `<span style="color:${q.c}">${q.name}</span>`].join('')}</span></span></div></div>` : '';
+    pv.innerHTML = r.title ? `<div class="list"><div class="row"><span class="main"><span class="t">${esc(r.title)}</span><span class="s">${[r.date ? `<span>${esc(fmtDate(r.date))}${r.time ? ' ' + esc(r.time) : ''}</span>` : _t('<span>без дати</span>'), r.section ? `<span>${secPill(r.section)}</span>` : '', r.important ? _t('<span class="flag f-i">важливо</span>') : '', r.urgent ? _t('<span class="flag f-u">терміново</span>') : '', `<span style="color:${q.c}">${q.name}</span>`].join('')}</span></span></div></div>` : '';
     return r;
   };
   tx.oninput = show;
-  const add = async () => { const r = show(); if (!r.title) { toast('Скажи, що треба зробити'); return; }
+  const add = async () => { const r = show(); if (!r.title) { toast(_t('Скажи, що треба зробити')); return; }
     await save('tasks', { id: uid(), title: r.title, notes: '', section: r.section, date: r.date, time: r.time, important: r.important, urgent: r.urgent, done: false, created: now() });
-    closeSheet(); render(); toast('Справу додано'); };
+    closeSheet(); render(); toast(_t('Справу додано')); };
   sh.querySelector('[data-qadd]').onclick = add;
   sh.querySelector('[data-qfull]').onclick = () => { const r = show(); closeSheet(); editTask(null, { title: r.title, date: r.date, time: r.time, important: r.important, urgent: r.urgent, section: r.section }); };
   let rec = null;
@@ -1681,18 +1683,18 @@ function quickTask(listen) {
   const mic = sh.querySelector('#qmic'), st = sh.querySelector('#qst');
   const go = () => {
     if (rec) { rec.stop(); return; }
-    rec = new SR(); rec.lang = 'uk-UA'; rec.interimResults = true; rec.continuous = false;
+    rec = new SR(); rec.lang = LOC; rec.interimResults = true; rec.continuous = false;
     rec.onresult = e => { tx.value = [...e.results].map(r => r[0].transcript).join(' '); inkFlash(tx); show(); };
-    rec.onerror = e => { st.textContent = e.error === 'not-allowed' ? 'Немає доступу до мікрофона. Можна написати текстом.' : 'Не почув. Спробуй ще раз або напиши.'; };
-    rec.onend = () => { mic.classList.remove('live'); rec = null; if (tx.value.trim()) st.textContent = 'Перевір і натисни «Створити»'; };
-    try { rec.start(); mic.classList.add('live'); st.textContent = 'Слухаю…'; } catch (e) { rec = null; }
+    rec.onerror = e => { st.textContent = e.error === 'not-allowed' ? _t('Немає доступу до мікрофона. Можна написати текстом.') : _t('Не почув. Спробуй ще раз або напиши.'); };
+    rec.onend = () => { mic.classList.remove('live'); rec = null; if (tx.value.trim()) st.textContent = _t('Перевір і натисни «Створити»'); };
+    try { rec.start(); mic.classList.add('live'); st.textContent = _t('Слухаю…'); } catch (e) { rec = null; }
   };
   mic.onclick = go; if (listen) go();
 }
 
 /* ---------- reminders, morning scroll, search ---------- */
-const REM_OPTS = [['', 'Без нагадування'], ['0', 'У момент події'], ['10', 'За 10 хвилин'], ['30', 'За 30 хвилин'], ['60', 'За 1 годину'], ['1440', 'За 1 день']];
-const remSelect = v => `<label class="fld"><span>Нагадування</span><select class="in" name="remind">${REM_OPTS.map(([k, n]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+const REM_OPTS = [['', _t('Без нагадування')], ['0', _t('У момент події')], ['10', _t('За 10 хвилин')], ['30', _t('За 30 хвилин')], ['60', _t('За 1 годину')], ['1440', _t('За 1 день')]];
+const remSelect = v => _t`<label class="fld"><span>Нагадування</span><select class="in" name="remind">${REM_OPTS.map(([k, n]) => `<option value="${k}"${String(v ?? '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
 function remindAt(x) {
   if (x.remind === '' || x.remind == null || !x.date) return 0;
   const tm = x.time || x.start || '09:00'; const d = parseD(x.date); const [h, m] = tm.split(':'); d.setHours(+h, +m, 0, 0);
@@ -1724,16 +1726,16 @@ async function checkReminders() {
   for (const { kind, x, key } of due) {
     shown[key] = Date.now();
     if (kind === 'date') { await notify(x.title, x.body, key); if (!document.hidden) banner(x.title, x.body, () => { ui.plug = x.key.includes(':b') ? 'bdays' : 'dates'; go('bookmarks'); }); continue; }
-    const when = (x.time || x.start) ? `${fmtDate(x.date)} о ${x.time || x.start}` : fmtDate(x.date);
-    await notify(kind === 'task' ? 'Справа: ' + x.title : 'Подія: ' + x.title, when + (x.place ? ' · ' + x.place : ''), key);
-    if (!document.hidden) banner(`${kind === 'task' ? 'Нагадування' : 'Скоро подія'}: ${x.title}`, when, () => kind === 'task' ? editTask(x.id) : editEvent(x.id));
+    const when = (x.time || x.start) ? _t`${fmtDate(x.date)} о ${x.time || x.start}` : fmtDate(x.date);
+    await notify(kind === 'task' ? _t('Справа: ') + x.title : _t('Подія: ') + x.title, when + (x.place ? ' · ' + x.place : ''), key);
+    if (!document.hidden) banner(`${kind === 'task' ? _t('Нагадування') : _t('Скоро подія')}: ${x.title}`, when, () => kind === 'task' ? editTask(x.id) : editEvent(x.id));
   }
   for (const k of Object.keys(shown)) if (Date.now() - shown[k] > 7 * 864e5) delete shown[k];
   lsSet('remShown', JSON.stringify(shown));
 }
 function banner(title, sub, onOpen) {
   const b = document.createElement('div'); b.className = 'banner';
-  b.innerHTML = `<div class="main"><b>${esc(title)}</b><span>${esc(sub)}</span></div><button class="btn" data-bo>Відкрити</button><button class="ib" data-bx aria-label="Закрити">${ICON.x}</button>`;
+  b.innerHTML = _t`<div class="main"><b>${esc(title)}</b><span>${esc(sub)}</span></div><button class="btn" data-bo>Відкрити</button><button class="ib" data-bx aria-label="Закрити">${ICON.x}</button>`;
   document.body.appendChild(b);
   b.querySelector('[data-bo]').onclick = () => { b.remove(); onOpen && onOpen(); };
   b.querySelector('[data-bx]').onclick = () => b.remove();
@@ -1755,23 +1757,23 @@ function morningScroll(force) {
   lsSet('mornShown', todayS());
   const top = topThree(); const ev = S.events.filter(e => e.date === todayS()).sort(byEvent)[0];
   const d = new Date();
-  const sh = openSheet(`${sheetHead('Ранковий сувій')}<div class="sb">
-    <p style="margin:0;font:italic 600 22px/1.3 var(--serif)">${d.getDate()} ${MONTHS_G[d.getMonth()]}, ${WDL[d.getDay()]}. ${top.length ? 'Три головні справи:' : 'Головних справ немає, гарний день для планів.'}</p>
+  const sh = openSheet(_t`${sheetHead(_t('Ранковий сувій'))}<div class="sb">
+    <p style="margin:0;font:italic 600 22px/1.3 var(--serif)">${dayMon(d)}, ${WDL[d.getDay()]}. ${top.length ? _t('Три головні справи:') : _t('Головних справ немає, гарний день для планів.')}</p>
     ${top.length ? `<div class="list">${top.map((x, i) => `<div class="row" style="gap:12px"><b style="font:700 28px/1 var(--serif);color:var(--gold);width:22px">${i + 1}</b>${taskRow(x).replace(/^<div class="row[^"]*"[^>]*>/, '<div class="main" style="flex-direction:row;align-items:center;gap:10px" data-task="' + esc(x.id) + '">')}</div>`).join('')}</div>` : ''}
-    ${ev ? `<h2 style="margin-top:6px">Перша подія</h2><div class="list">${eventRow(ev, { noDate: true })}</div>` : ''}
-    ${(w => w ? `<h2 style="margin-top:6px">Мудрість дня</h2><p class="wis-t" style="margin:0 2px">${esc(w.text)}</p>` : '')(window.WISDOM && wisPick(wisState().cat, Date.parse(todayS() + 'T00:00:00Z'), wisState().off || 0))}
+    ${ev ? _t`<h2 style="margin-top:6px">Перша подія</h2><div class="list">${eventRow(ev, { noDate: true })}</div>` : ''}
+    ${(w => w ? _t`<h2 style="margin-top:6px">Мудрість дня</h2><p class="wis-t" style="margin:0 2px">${esc(w.text)}</p>` : '')(window.WISDOM && wisPick(wisState().cat, Date.parse(todayS() + 'T00:00:00Z'), wisState().off || 0))}
   </div><div class="btns"><button class="btn pri" data-close>До справ</button></div>`);
   bindClose(sh);
 }
 async function morningNotify() {
   if (!morningDue() || !document.hidden) return;
   const top = topThree(); if (!top.length) return;
-  if (await notify('Ранковий сувій', top.map((x, i) => `${i + 1}. ${x.title}`).join('\n'), 'morning')) lsSet('mornShown', todayS());
+  if (await notify(_t('Ранковий сувій'), top.map((x, i) => `${i + 1}. ${x.title}`).join('\n'), 'morning')) lsSet('mornShown', todayS());
 }
 async function askNotify() {
-  if (!('Notification' in window)) { toast('Цей браузер не показує сповіщення. На iPhone спершу додай застосунок на головний екран.'); return false; }
-  const r = await Notification.requestPermission(); if (r !== 'granted') { toast('Сповіщення не дозволено. Нагадування показуватимуться всередині застосунку.'); return false; }
-  await registerPeriodic(); toast('Сповіщення увімкнено'); return true;
+  if (!('Notification' in window)) { toast(_t('Цей браузер не показує сповіщення. На iPhone спершу додай застосунок на головний екран.')); return false; }
+  const r = await Notification.requestPermission(); if (r !== 'granted') { toast(_t('Сповіщення не дозволено. Нагадування показуватимуться всередині застосунку.')); return false; }
+  await registerPeriodic(); toast(_t('Сповіщення увімкнено')); return true;
 }
 async function registerPeriodic() {
   try { const reg = await navigator.serviceWorker.ready; if ('periodicSync' in reg) { await reg.periodicSync.register('planner-check', { minInterval: 60 * 60 * 1000 }); } } catch (e) {}
@@ -1779,7 +1781,7 @@ async function registerPeriodic() {
 function syncSwState() {
   // the service worker reads this snapshot to show reminders/morning scroll when the app is closed (Chrome on Android)
   try {
-    const snap = { at: Date.now(), morning: lsGet('mornOn', '1') === '1' ? lsGet('mornTime', '07:00') : '', mornShown: lsGet('mornShown'), top: topThree().map(x => x.title),
+    const snap = { at: Date.now(), tx: { at: _t('о '), rem: _t('нагадування'), morning: _t('Ранковий сувій') }, morning: lsGet('mornOn', '1') === '1' ? lsGet('mornTime', '07:00') : '', mornShown: lsGet('mornShown'), top: topThree().map(x => x.title),
       rem: [...S.tasks.filter(x => !x.done), ...S.events].map(x => ({ id: x.id, t: x.title, at: remindAt(x), when: (x.time || x.start || '') })).filter(r => r.at && r.at > Date.now() - 3600e3).slice(0, 300)
         .concat((() => { try { return dateRems().filter(r => r.at > Date.now() - 3600e3).map(r => ({ id: r.key, t: r.title, at: r.at, b: r.body })); } catch (e) { return []; } })()) };
     caches.open('planner-state').then(c => c.put('./__state', new Response(JSON.stringify(snap), { headers: { 'Content-Type': 'application/json' } })));
@@ -1788,12 +1790,12 @@ function syncSwState() {
 function notifSettings() {
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   const ios = /iPhone|iPad/.test(navigator.userAgent);
-  const sh = openSheet(`${sheetHead('Нагадування')}<div class="sb">
-    <p style="margin:0">Сповіщення: <b>${perm === 'granted' ? 'дозволено' : perm === 'denied' ? 'заборонено в налаштуваннях браузера' : perm === 'unsupported' ? 'недоступні в цьому браузері' : 'ще не дозволено'}</b></p>
-    <div class="warn">Чесно про обмеження: поки застосунок відкритий, нагадування спрацьовують точно. Коли він закритий, Chrome на Android сам вирішує, як часто будити застосунок (зазвичай раз на кілька годин), тож сповіщення може запізнитися. ${ios ? 'На iPhone сповіщення працюють лише для застосунку, доданого на головний екран, і лише поки він відкритий або щойно був відкритий.' : 'На iPhone сповіщення працюють лише для застосунку, доданого на головний екран.'} Для будильника використовуй будильник телефона.</div>
+  const sh = openSheet(_t`${sheetHead(_t('Нагадування'))}<div class="sb">
+    <p style="margin:0">Сповіщення: <b>${perm === 'granted' ? _t('дозволено') : perm === 'denied' ? _t('заборонено в налаштуваннях браузера') : perm === 'unsupported' ? _t('недоступні в цьому браузері') : _t('ще не дозволено')}</b></p>
+    <div class="warn">Чесно про обмеження: поки застосунок відкритий, нагадування спрацьовують точно. Коли він закритий, Chrome на Android сам вирішує, як часто будити застосунок (зазвичай раз на кілька годин), тож сповіщення може запізнитися. ${ios ? _t('На iPhone сповіщення працюють лише для застосунку, доданого на головний екран, і лише поки він відкритий або щойно був відкритий.') : _t('На iPhone сповіщення працюють лише для застосунку, доданого на головний екран.')} Для будильника використовуй будильник телефона.</div>
     <label class="row" style="border:1px solid var(--line);border-radius:12px"><span class="main"><span class="t">Ранковий сувій</span><span class="s"><span>три головні справи і перша подія</span></span></span><label class="sw-tog"><input type="checkbox" id="mornOn" ${lsGet('mornOn', '1') === '1' ? 'checked' : ''}><span></span></label></label>
     <label class="fld"><span>Час ранкового сувою</span><input class="in" type="time" id="mornTime" value="${esc(lsGet('mornTime', '07:00'))}"></label>
-  </div><div class="btns"><button class="btn" data-mtest>Показати сувій</button>${perm !== 'granted' && perm !== 'unsupported' ? '<button class="btn pri" data-nperm>Дозволити сповіщення</button>' : '<button class="btn pri" data-close>Готово</button>'}</div>`);
+  </div><div class="btns"><button class="btn" data-mtest>Показати сувій</button>${perm !== 'granted' && perm !== 'unsupported' ? _t('<button class="btn pri" data-nperm>Дозволити сповіщення</button>') : _t('<button class="btn pri" data-close>Готово</button>')}</div>`);
   bindClose(sh);
   sh.querySelector('#mornOn').onchange = e => { lsSet('mornOn', e.target.checked ? '1' : '0'); syncSwState(); };
   sh.querySelector('#mornTime').onchange = e => { lsSet('mornTime', e.target.value || '07:00'); syncSwState(); };
@@ -1801,7 +1803,7 @@ function notifSettings() {
   const np = sh.querySelector('[data-nperm]'); if (np) np.onclick = async () => { await askNotify(); closeSheet(); };
 }
 function searchSheet() {
-  const sh = openSheet(`${sheetHead('Пошук')}<div class="sb"><input class="in" id="sq" type="search" placeholder="Справи, нотатки, контакти, мрії…" autofocus enterkeyhint="search"><div id="sr"></div></div>`, { full: true });
+  const sh = openSheet(_t`${sheetHead(_t('Пошук'))}<div class="sb"><input class="in" id="sq" type="search" placeholder="Справи, нотатки, контакти, мрії…" autofocus enterkeyhint="search"><div id="sr"></div></div>`, { full: true });
   bindClose(sh);
   const q = sh.querySelector('#sq'), out = sh.querySelector('#sr');
   const norm = s => String(s || '').toLowerCase().replace(/ʼ|'/g, '’');
@@ -1811,7 +1813,7 @@ function searchSheet() {
     const tks = S.tasks.filter(x => hit(x.title, x.notes, secById(x.section)?.name)).sort((a, b) => a.done - b.done || byTaskOrder(a, b)).slice(0, 50);
     const evs = S.events.filter(x => hit(x.title, x.notes, x.place, x.src)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
     const nts = S.notes.filter(x => hit(x.title, x.text, secById(x.section)?.name)).slice(0, 50);
-    out.innerHTML = (tks.length ? `<h2>Справи · ${tks.length}</h2>${listOr(tks.map(x => taskRow(x)), '')}` : '') + (evs.length ? `<h2>Події · ${evs.length}</h2>${listOr(evs.map(e => eventRow(e)), '')}` : '') + (nts.length ? `<h2>Нотатки · ${nts.length}</h2>${listOr(nts.map(noteRow), '')}` : '') + bookSearch(hit) || '<p class="empty">Нічого не знайдено.</p>';
+    out.innerHTML = (tks.length ? _t`<h2>Справи · ${tks.length}</h2>${listOr(tks.map(x => taskRow(x)), '')}` : '') + (evs.length ? _t`<h2>Події · ${evs.length}</h2>${listOr(evs.map(e => eventRow(e)), '')}` : '') + (nts.length ? _t`<h2>Нотатки · ${nts.length}</h2>${listOr(nts.map(noteRow), '')}` : '') + bookSearch(hit) || _t('<p class="empty">Нічого не знайдено.</p>');
   };
   q.oninput = run;
   out.addEventListener('click', e => { if (e.target.closest('[data-open-task],[data-open-event],[data-open-note]')) setTimeout(() => { const s = sheetStack[0]; if (s) { s.el.remove(); sheetStack.shift(); } }, 0); });
@@ -1845,7 +1847,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     e.preventDefault(); sw.dx = dx;
     const r = sw.row; r.classList.add('swiping'); r.style.setProperty('--sx', dx + 'px');
     const done = r.classList.contains('done');
-    r.dataset.sw = dx > 0 ? (done ? '↺ Повернути' : '✓ Виконано') : '→ На завтра';
+    r.dataset.sw = dx > 0 ? (done ? _t('↺ Повернути') : _t('✓ Виконано')) : _t('→ На завтра');
     r.classList.toggle('swr', dx > 0); r.classList.toggle('swl', dx < 0); r.classList.toggle('arm', Math.abs(dx) > 90);
   }, { passive: false });
   document.addEventListener('touchend', async () => {
@@ -1855,7 +1857,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     if (s.lock !== 'x' || Math.abs(s.dx) < 90) { setTimeout(() => r.classList.remove('swr', 'swl'), 200); return; }
     const t = S.tasks.find(x => x.id === s.id); if (!t) return;
     if (s.dx > 0) { t.done = !t.done; if (t.done) spark(r.querySelector('.chk') || r); }
-    else { postponeTask(t); toast('Перенесено на ' + fmtDate(t.date)); }
+    else { postponeTask(t); toast(_t('Перенесено на ') + fmtDate(t.date)); }
     try { buzz(12); } catch (e) {}
     if (s.dx > 0 && t.done) { setTimeout(() => r.classList.remove('swr', 'swl'), 0); await penDone(r); }
     await save('tasks', t); await projAfter(t); if (t.goal) await goalSyncTask(t); render(); if (t.gEvId) gPushTask(t, false);
@@ -1878,7 +1880,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
     const q = dg.q, id = dg.id; cancelDrag(); if (!q) return;
     const Q = QUADS.find(z => z.k === +q.dataset.q); const t = S.tasks.find(x => x.id === id); if (!Q || !t) return;
     if (!!t.important === Q.i && !!t.urgent === Q.u) return;
-    t.important = Q.i; t.urgent = Q.u; await save('tasks', t); render(); toast('Тепер: ' + Q.name);
+    t.important = Q.i; t.urgent = Q.u; await save('tasks', t); render(); toast(_t('Тепер: ') + Q.name);
   }
   // mouse drag on desktop (HTML5 DnD)
   document.addEventListener('dragstart', e => { const r = rowOf(e.target); if (!r || !r.closest('.mx')) return; e.dataTransfer.setData('text/plain', r.dataset.task); r.classList.add('dragsrc'); });
@@ -1887,7 +1889,7 @@ function postponeTask(t) { const base = t.date && t.date > todayS() ? t.date : t
   document.addEventListener('drop', async e => {
     const q = e.target.closest && e.target.closest('.q'); if (!q) return; e.preventDefault();
     const t = S.tasks.find(x => x.id === e.dataTransfer.getData('text/plain')); const Q = QUADS.find(z => z.k === +q.dataset.q); if (!t || !Q) return;
-    t.important = Q.i; t.urgent = Q.u; await save('tasks', t); render(); toast('Тепер: ' + Q.name);
+    t.important = Q.i; t.urgent = Q.u; await save('tasks', t); render(); toast(_t('Тепер: ') + Q.name);
   });
 })();
 
@@ -1935,14 +1937,14 @@ function inkAfter() {
 
 /* ---------- wave 1: the Book (ribbon bookmarks), my data, contacts, dreams/ideas/sleep ---------- */
 const BK = {
-  me: { name: 'Мої дані', hint: 'телефон, адреса, важливі номери', c: '#6b4a2b' },
-  contacts: { name: 'Контакти', hint: 'записна книга з фото й соцмережами', c: '#2f6f73' },
-  wish: { name: 'Мої мрії', hint: 'чого хочу в житті', c: '#a8436a', one: 'мрія', add: 'Нова мрія' },
-  idea: { name: 'Мої ідеї', hint: 'думки, які не можна загубити', c: '#b47d12', one: 'ідея', add: 'Нова ідея' },
-  dream: { name: 'Мої сни', hint: 'записати, поки памʼятаю', c: '#3d4f8c', one: 'сон', add: 'Записати сон' }
+  me: { name: _t('Мої дані'), hint: _t('телефон, адреса, важливі номери'), c: '#6b4a2b' },
+  contacts: { name: _t('Контакти'), hint: _t('записна книга з фото й соцмережами'), c: '#2f6f73' },
+  wish: { name: _t('Мої мрії'), hint: _t('чого хочу в житті'), c: '#a8436a', one: _t('мрія'), add: _t('Нова мрія') },
+  idea: { name: _t('Мої ідеї'), hint: _t('думки, які не можна загубити'), c: '#b47d12', one: _t('ідея'), add: _t('Нова ідея') },
+  dream: { name: _t('Мої сни'), hint: _t('записати, поки памʼятаю'), c: '#3d4f8c', one: _t('сон'), add: _t('Записати сон') }
 };
 const JKINDS = ['wish', 'idea', 'dream'];
-TITLES.book = 'Книга';
+TITLES.book = _t('Книга');
 ui.book = null; ui.jtag = ''; ui.cq = '';
 const XD = k => (S.extra[k] = S.extra[k] || ({ me: { name: '', phone: '', phone2: '', email: '', address: '', notes: '' }, contacts: { list: [] }, journal: { list: [] } })[k]);
 const saveXD = async k => { await dbPut('extra', { id: k, data: XD(k) }); };
@@ -1956,7 +1958,7 @@ const IC = {
   star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'
 };
-const SOC = [['site', 'Сайт', 'https://'], ['instagram', 'Instagram', 'https://instagram.com/'], ['facebook', 'Facebook', 'https://facebook.com/'], ['telegram', 'Telegram', 'https://t.me/'],
+const SOC = [['site', _t('Сайт'), 'https://'], ['instagram', 'Instagram', 'https://instagram.com/'], ['facebook', 'Facebook', 'https://facebook.com/'], ['telegram', 'Telegram', 'https://t.me/'],
   ['viber', 'Viber', 'viber://chat?number='], ['whatsapp', 'WhatsApp', 'https://wa.me/'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@'], ['youtube', 'YouTube', 'https://youtube.com/@'], ['linkedin', 'LinkedIn', 'https://linkedin.com/in/'], ['x', 'X', 'https://x.com/']];
 function socUrl(k, v) {
   v = String(v || '').trim(); if (!v) return '';
@@ -1978,16 +1980,16 @@ function photoData(file, max = 320) {
 
 /* ---------- Книга за темами: розділи (глави), у кожному свої сторінки; одна сторінка може бути в кількох розділах ---------- */
 const BGROUPS = [
-  { k: 'money', name: 'Гроші й покупки', short: 'Гроші', c: '#2f6b5a', hint: 'що купити, куди пішли гроші, авто й оплати', pages: ['p:shopping', 'p:money', 'p:car', 'p:dates'] },
-  { k: 'health', name: 'Здоровʼя і спокій', short: 'Здоровʼя', c: '#a8452f', hint: 'тіло, дихання, мандала, медитація, настрій і баланс', pages: ['body', 'calm', 'mood', 'wheel', 'p:habits'] },
-  { k: 'growth', name: 'Цілі й розвиток', short: 'Цілі', c: '#4f7a3a', hint: 'куди рухаюсь, звички, мрії, ідеї й порада', pages: ['goals', 'wheel', 'p:habits', 'wish', 'idea', 'advisor'] },
-  { k: 'life', name: 'Життя й спогади', short: 'Життя', c: '#8e4ec6', hint: 'щоденник, настрій, подорожі, сни й нотатки', pages: ['p:diary', 'mood', 'trips', 'dream', 'notes', 'p:dates'] },
-  { k: 'people', name: 'Люди й мої дані', short: 'Люди', c: '#2f6f73', hint: 'мої номери, контакти, дні народження й дати', pages: ['me', 'contacts', 'p:bdays', 'p:dates'] }
+  { k: 'money', name: _t('Гроші й покупки'), short: _t('Гроші'), c: '#2f6b5a', hint: _t('що купити, куди пішли гроші, авто й оплати'), pages: ['p:shopping', 'p:money', 'p:car', 'p:dates'] },
+  { k: 'health', name: _t('Здоровʼя і спокій'), short: _t('Здоровʼя'), c: '#a8452f', hint: _t('тіло, дихання, мандала, медитація, настрій і баланс'), pages: ['body', 'calm', 'mood', 'wheel', 'p:habits'] },
+  { k: 'growth', name: _t('Цілі й розвиток'), short: _t('Цілі'), c: '#4f7a3a', hint: _t('куди рухаюсь, звички, мрії, ідеї й порада'), pages: ['goals', 'wheel', 'p:habits', 'wish', 'idea', 'advisor'] },
+  { k: 'life', name: _t('Життя й спогади'), short: _t('Життя'), c: '#8e4ec6', hint: _t('щоденник, настрій, подорожі, сни й нотатки'), pages: ['p:diary', 'mood', 'trips', 'dream', 'notes', 'p:dates'] },
+  { k: 'people', name: _t('Люди й мої дані'), short: _t('Люди'), c: '#2f6f73', hint: _t('мої номери, контакти, дні народження й дати'), pages: ['me', 'contacts', 'p:bdays', 'p:dates'] }
 ];
 const bkAll = () => ['notes', ...Object.keys(BK), ...PLUGINS.filter(p => plugOn(p.k)).map(p => 'p:' + p.k)];
 const bkHas = k => k === 'notes' || (k.startsWith('p:') ? plugOn(k.slice(2)) : !!BK[k]);
 function bkMeta(k) {
-  if (k === 'notes') return { n: 'Нотатки', c: '#5c6b3a', h: 'текстові й голосові' };
+  if (k === 'notes') return { n: _t('Нотатки'), c: '#5c6b3a', h: _t('текстові й голосові') };
   if (k.startsWith('p:')) { const p = PLUGINS.find(x => x.k === k.slice(2)); return p ? { n: p.name, c: p.c, h: p.hint } : { n: k, c: '#8a7f70', h: '' }; }
   const b = BK[k]; return b ? { n: b.name, c: b.c, h: b.hint } : { n: k, c: '#8a7f70', h: '' };
 }
@@ -1995,11 +1997,11 @@ function bkMeta(k) {
 function bkGroups() {
   const G = BGROUPS.map(g => ({ ...g, list: g.pages.filter(bkHas) })), used = new Set(G.flatMap(g => g.list));
   const rest = bkAll().filter(k => !used.has(k));
-  if (rest.length) G.push({ k: 'other', name: 'Інше', short: 'Інше', c: '#8a7f70', hint: 'решта сторінок книги', list: rest });
+  if (rest.length) G.push({ k: 'other', name: _t('Інше'), short: _t('Інше'), c: '#8a7f70', hint: _t('решта сторінок книги'), list: rest });
   return G.filter(g => g.list.length);
 }
-const bkGroupOf = g => g === 'all' ? { k: 'all', name: 'Усе підряд', short: 'Усе підряд', c: '#7a5a3a', hint: 'усі сторінки й закладки одним списком, як раніше', list: bkAll() } : bkGroups().find(x => x.k === g);
-const bookTitle = k => k.startsWith('g:') ? (bkGroupOf(k.slice(2)) || { name: 'Книга' }).name : bkMeta(k).n;
+const bkGroupOf = g => g === 'all' ? { k: 'all', name: _t('Усе підряд'), short: _t('Усе підряд'), c: '#7a5a3a', hint: _t('усі сторінки й закладки одним списком, як раніше'), list: bkAll() } : bkGroups().find(x => x.k === g);
+const bookTitle = k => k.startsWith('g:') ? (bkGroupOf(k.slice(2)) || { name: _t('Книга') }).name : bkMeta(k).n;
 /* у якому розділі зараз читаємо: сторінку, відкриту ззовні (з «Сьогодні», пошуку), кладемо в перший розділ, де вона є */
 function bkCtx(cur) {
   let g = ui.bgrp || '';
@@ -2031,7 +2033,7 @@ function bkStrip(cur) {
   const g = bkCtx(cur), G = bkGroups(), here = bkGroupOf(g);
   const r = (attr, c, n, on) => `<button class="rib${on ? ' on' : ''}" ${attr} style="--c:${c}">${esc(n)}</button>`;
   const tab = (k, c, n) => `<button class="chtab${g === k ? ' on' : ''}" data-bk="g:${k}" style="--c:${c}">${esc(n)}</button>`;
-  return `<div class="bkchap scroll"><button class="chtab toc0" data-bk="" style="--c:#7a5a3a">Зміст</button>${G.map(x => tab(x.k, x.c, x.short)).join('')}${tab('all', '#7a5a3a', 'Усе підряд')}</div>` +
+  return _t`<div class="bkchap scroll"><button class="chtab toc0" data-bk="" style="--c:#7a5a3a">Зміст</button>${G.map(x => tab(x.k, x.c, x.short)).join('')}${tab('all', '#7a5a3a', _t('Усе підряд'))}</div>` +
     `<div class="bkstrip scroll"${here ? ` style="--gc:${here.c}"` : ''}>` + (here ? here.list : bkAll()).map(k => { const m = bkMeta(k); return r(bkAttr(k), m.c, m.n, cur === k); }).join('') + '</div>';
 }
 function vBook() {
@@ -2050,17 +2052,17 @@ function vBook() {
   if (k && k.startsWith('g:') && bkGroupOf(k.slice(2))) return vChapter(k.slice(2));
   return vContents();
 }
-const bkSetup = () => `<h2 class="tocpart">Налаштування</h2><div class="list">` +
-  `<button class="row toc" data-bkplugs><i class="tocrib" style="--c:#8a7f70"></i><span class="main"><span class="t">Налаштувати закладки</span><span class="s"><span>увімкнути чи сховати</span></span></span></button>` +
-  `<button class="row toc" data-bksecs><i class="tocrib" style="--c:#8a7f70"></i><span class="main"><span class="t">Розділи справ${S.sections.length ? ` <small class="tocn">· ${S.sections.length}</small>` : ''}</span><span class="s"><span>Робота, Дім, Родина…</span></span></span></button></div>` +
-  `<h2>Обмін</h2><div class="list"><button class="row" data-bkrecv><span class="main"><span class="t">Отримати від друга</span><span class="s"><span>відкрити посилання чи файл зі списком або контактом</span></span></span>${IC.inbox.replace('<svg', '<svg width="24" height="24"')}</button></div>`;
+const bkSetup = () => _t`<h2 class="tocpart">Налаштування</h2><div class="list">` +
+  _t`<button class="row toc" data-bkplugs><i class="tocrib" style="--c:#8a7f70"></i><span class="main"><span class="t">Налаштувати закладки</span><span class="s"><span>увімкнути чи сховати</span></span></span></button>` +
+  _t`<button class="row toc" data-bksecs><i class="tocrib" style="--c:#8a7f70"></i><span class="main"><span class="t">Розділи справ${S.sections.length ? ` <small class="tocn">· ${S.sections.length}</small>` : ''}</span><span class="s"><span>Робота, Дім, Родина…</span></span></span></button></div>` +
+  _t`<h2>Обмін</h2><div class="list"><button class="row" data-bkrecv><span class="main"><span class="t">Отримати від друга</span><span class="s"><span>відкрити посилання чи файл зі списком або контактом</span></span></span>${IC.inbox.replace('<svg', '<svg width="24" height="24"')}</button></div>`;
 /* «Зміст»: розділи книги великими картками, у кожній видно, що в ній лежить */
 function vContents() {
   bkCtx('');
   const P = bookPages(), pg = k => P.findIndex(p => p.k === k) + 1;
   const card = (G, sub) => `<button class="chcard" data-bk="g:${G.k}" style="--c:${G.c}"><span class="chc-t"><b>${esc(G.name)}</b><i class="tocdots"></i><span class="tocpg">${sub ? '' : pg('g:' + G.k)}</span></span>` +
     `<span class="chc-h">${esc(G.hint)}</span><span class="chc-l">${G.list.map(k => `<span style="--c:${bkMeta(k).c}">${esc(bkMeta(k).n)}</span>`).join('')}</span></button>`;
-  return `<div class="tochead"><b>Зміст</b><span>книга поділена на розділи за темами: відкрий розділ і гортай його сторінки, як у справжній книзі</span></div>` +
+  return _t`<div class="tochead"><b>Зміст</b><span>книга поділена на розділи за темами: відкрий розділ і гортай його сторінки, як у справжній книзі</span></div>` +
     `<div class="chlist">${bkGroups().map(G => card(G)).join('')}${card(bkGroupOf('all'), 1)}</div>` + bkSetup();
 }
 /* сторінка-вступ розділу: що в нього входить, плитки переходу */
@@ -2068,10 +2070,10 @@ function vChapter(g) {
   const G = bkGroupOf(g), all = bkGroups(), n = all.findIndex(x => x.k === g) + 1;
   const tile = k => {
     const m = bkMeta(k), c = bkCount(k), also = all.filter(x => x.k !== g && x.list.includes(k)).map(x => x.short);
-    return `<button class="chtile" ${bkAttr(k)} style="--c:${m.c}"><b>${esc(m.n)}${c ? ` <small>${c}</small>` : ''}</b><span>${esc(m.h)}</span>${also.length ? `<em>також у: ${esc(also.join(', '))}</em>` : ''}</button>`;
+    return `<button class="chtile" ${bkAttr(k)} style="--c:${m.c}"><b>${esc(m.n)}${c ? ` <small>${c}</small>` : ''}</b><span>${esc(m.h)}</span>${also.length ? _t`<em>також у: ${esc(also.join(', '))}</em>` : ''}</button>`;
   };
-  return bkStrip('g:' + g) + `<div class="chhead" style="--c:${G.c}"><small>Розділ ${n}</small><b>${esc(G.name)}</b><span>${esc(G.hint)}</span></div>` +
-    `<p class="chnote">У цьому розділі ${G.list.length} ${G.list.length === 1 ? 'сторінка' : G.list.length < 5 ? 'сторінки' : 'сторінок'}. Торкнись плитки або гортай свайпом.</p>` +
+  return bkStrip('g:' + g) + _t`<div class="chhead" style="--c:${G.c}"><small>Розділ ${n}</small><b>${esc(G.name)}</b><span>${esc(G.hint)}</span></div>` +
+    _t`<p class="chnote">У цьому розділі ${G.list.length} ${G.list.length === 1 ? _t('сторінка') : G.list.length < 5 ? _t('сторінки') : _t('сторінок')}. Торкнись плитки або гортай свайпом.</p>` +
     `<div class="chgrid">${G.list.map(tile).join('')}</div>`;
 }
 /* «Усе підряд»: старий повний список сторінок і закладок */
@@ -2079,61 +2081,61 @@ function vBookAll() {
   const pages = bookPages(), pgOf = k => { const i = pages.findIndex(p => p.k === k); return i > 0 ? i + 1 : ''; };
   const line = k => { const m = bkMeta(k), num = bkCount(k); return `<button class="row toc" ${bkAttr(k)}><i class="tocrib" style="--c:${m.c}"></i><span class="main"><span class="t">${esc(m.n)}${num ? ` <small class="tocn">· ${num}</small>` : ''}</span><span class="s"><span>${esc(m.h)}</span></span></span><i class="tocdots"></i><span class="tocpg">${pgOf(k)}</span></button>`; };
   const L = bkAll();
-  return bkStrip('g:all') + `<div class="tochead"><b>Усе підряд</b><span>усі сторінки й закладки одним списком, без розділів</span></div><h2 class="tocpart">Сторінки</h2><div class="list">` +
-    L.filter(k => !k.startsWith('p:')).map(line).join('') + `</div><h2 class="tocpart">Закладки</h2><div class="list">` + L.filter(k => k.startsWith('p:')).map(line).join('') + `</div>` + bkSetup();
+  return bkStrip('g:all') + _t`<div class="tochead"><b>Усе підряд</b><span>усі сторінки й закладки одним списком, без розділів</span></div><h2 class="tocpart">Сторінки</h2><div class="list">` +
+    L.filter(k => !k.startsWith('p:')).map(line).join('') + _t`</div><h2 class="tocpart">Закладки</h2><div class="list">` + L.filter(k => k.startsWith('p:')).map(line).join('') + `</div>` + bkSetup();
 }
 
 /* my data */
-const SOS = [['Екстрена служба', '112'], ['Пожежна', '101'], ['Поліція', '102'], ['Швидка', '103'], ['Газова служба', '104']];
+const SOS = [[_t('Екстрена служба'), '112'], [_t('Пожежна'), '101'], [_t('Поліція'), '102'], [_t('Швидка'), '103'], [_t('Газова служба'), '104']];
 function vMe() {
   const m = XD('me'); if (!m.nums) m.nums = SOS.map(([name, phone]) => ({ id: uid(), name, phone }));
-  const callRow = (name, sub, phone, attrs = '') => `<div class="row"><span class="main"${attrs}><span class="t">${esc(name)}</span>${sub ? `<span class="s"><span>${esc(sub)}</span></span>` : ''}</span>${phone ? `<a class="callb" href="${esc(telHref(phone))}" aria-label="Подзвонити ${esc(name)}">${IC.phone}</a>` : ''}</div>`;
-  const imp = XD('contacts').list.filter(c => c.important).sort((a, b) => a.name.localeCompare(b.name, 'uk'));
-  const info = [['Телефон', m.phone, telHref(m.phone)], ['Ще телефон', m.phone2, telHref(m.phone2)], ['Email', m.email, 'mailto:' + m.email], ['Адреса', m.address, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.address || '')]].filter(x => x[1]);
-  return bkStrip('me') + `<div class="list mecard"><div class="row"><span class="main"><span class="t" style="font:700 24px/1.2 var(--serif)">${esc(m.name || 'Про мене')}</span>${!info.length && !m.notes ? '<span class="s"><span>Натисни «Редагувати», щоб записати свої телефони й адресу.</span></span>' : ''}</span><button class="btn" data-meedit>Редагувати</button></div>` +
+  const callRow = (name, sub, phone, attrs = '') => `<div class="row"><span class="main"${attrs}><span class="t">${esc(name)}</span>${sub ? `<span class="s"><span>${esc(sub)}</span></span>` : ''}</span>${phone ? _t`<a class="callb" href="${esc(telHref(phone))}" aria-label="Подзвонити ${esc(name)}">${IC.phone}</a>` : ''}</div>`;
+  const imp = XD('contacts').list.filter(c => c.important).sort((a, b) => a.name.localeCompare(b.name, LANG));
+  const info = [[_t('Телефон'), m.phone, telHref(m.phone)], [_t('Ще телефон'), m.phone2, telHref(m.phone2)], ['Email', m.email, 'mailto:' + m.email], [_t('Адреса'), m.address, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.address || '')]].filter(x => x[1]);
+  return bkStrip('me') + _t`<div class="list mecard"><div class="row"><span class="main"><span class="t" style="font:700 24px/1.2 var(--serif)">${esc(m.name || _t('Про мене'))}</span>${!info.length && !m.notes ? _t('<span class="s"><span>Натисни «Редагувати», щоб записати свої телефони й адресу.</span></span>') : ''}</span><button class="btn" data-meedit>Редагувати</button></div>` +
     info.map(([n, v, href]) => `<a class="row" href="${esc(href)}"${href.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}><span class="main"><span class="s"><span>${n}</span></span><span class="t">${esc(v)}</span></span></a>`).join('') +
-    (m.notes ? `<div class="row"><span class="main"><span class="s"><span>Нотатки</span></span><span class="t" style="white-space:pre-wrap;font-weight:400">${esc(m.notes)}</span></span></div>` : '') +
-    (m.phone || m.email ? `<div class="row"><button class="btn" data-meshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Надіслати мої контакти</button></div>` : '') + `</div>` +
-    `<h2>Важливі номери</h2><div class="list">${m.nums.map(n => callRow(n.name, n.phone, n.phone, ` data-numedit="${esc(n.id)}" role="button" tabindex="0"`)).join('')}<button class="row" data-numedit=""><span class="main"><span class="t" style="color:var(--mute)">+ Додати номер</span></span></button></div>` +
-    `<h2>Важливі контакти</h2>` + listOr(imp.map(c => contactRow(c)), 'Познач контакт зірочкою «важливе» в записній книзі, і він зʼявиться тут.');
+    (m.notes ? _t`<div class="row"><span class="main"><span class="s"><span>Нотатки</span></span><span class="t" style="white-space:pre-wrap;font-weight:400">${esc(m.notes)}</span></span></div>` : '') +
+    (m.phone || m.email ? _t`<div class="row"><button class="btn" data-meshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Надіслати мої контакти</button></div>` : '') + `</div>` +
+    _t`<h2>Важливі номери</h2><div class="list">${m.nums.map(n => callRow(n.name, n.phone, n.phone, ` data-numedit="${esc(n.id)}" role="button" tabindex="0"`)).join('')}<button class="row" data-numedit=""><span class="main"><span class="t" style="color:var(--mute)">+ Додати номер</span></span></button></div>` +
+    _t`<h2>Важливі контакти</h2>` + listOr(imp.map(c => contactRow(c)), _t('Познач контакт зірочкою «важливе» в записній книзі, і він зʼявиться тут.'));
 }
 function editMe() {
   const m = XD('me');
   const f = (n, l, t = 'text', extra = '') => `<label class="fld"><span>${l}</span><input class="in" name="${n}" type="${t}" value="${esc(m[n] || '')}" ${extra}></label>`;
-  const sh = openSheet(`${sheetHead('Мої дані')}<form class="sb" id="mef">${f('name', 'Імʼя')}<div class="two">${f('phone', 'Телефон', 'tel', 'inputmode="tel"')}${f('phone2', 'Ще телефон', 'tel', 'inputmode="tel"')}</div>${f('email', 'Email', 'email')}${f('address', 'Адреса')}
+  const sh = openSheet(_t`${sheetHead(_t('Мої дані'))}<form class="sb" id="mef">${f('name', _t('Імʼя'))}<div class="two">${f('phone', _t('Телефон'), 'tel', 'inputmode="tel"')}${f('phone2', _t('Ще телефон'), 'tel', 'inputmode="tel"')}</div>${f('email', 'Email', 'email')}${f('address', _t('Адреса'))}
     <label class="fld"><span>Нотатки (номер авто, група крові, алергії…)</span><textarea class="in" name="notes" rows="3">${esc(m.notes || '')}</textarea></label></form>
     <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-mesave>Зберегти</button></div>`, { full: true });
   bindClose(sh);
-  sh.querySelector('[data-mesave]').onclick = async () => { const fd = new FormData(sh.querySelector('#mef')); ['name', 'phone', 'phone2', 'email', 'address', 'notes'].forEach(k => m[k] = String(fd.get(k) || '').trim()); await saveXD('me'); closeSheet(); render(); toast('Збережено'); };
+  sh.querySelector('[data-mesave]').onclick = async () => { const fd = new FormData(sh.querySelector('#mef')); ['name', 'phone', 'phone2', 'email', 'address', 'notes'].forEach(k => m[k] = String(fd.get(k) || '').trim()); await saveXD('me'); closeSheet(); render(); toast(_t('Збережено')); };
 }
 function editNum(id) {
   const m = XD('me'); const n = m.nums.find(x => x.id === id) || { id: uid(), name: '', phone: '' };
-  const sh = openSheet(`${sheetHead(id ? 'Номер' : 'Новий номер')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="nn" value="${esc(n.name)}" placeholder="Сімейний лікар, сервіс, ЖЕК…" autofocus></label><label class="fld"><span>Телефон</span><input class="in" id="np" type="tel" inputmode="tel" value="${esc(n.phone)}"></label></div>
-    <div class="btns">${id ? '<button class="btn" data-numdel style="color:var(--acc)">Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-numok>Зберегти</button></div>`);
+  const sh = openSheet(_t`${sheetHead(id ? _t('Номер') : _t('Новий номер'))}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="nn" value="${esc(n.name)}" placeholder="Сімейний лікар, сервіс, ЖЕК…" autofocus></label><label class="fld"><span>Телефон</span><input class="in" id="np" type="tel" inputmode="tel" value="${esc(n.phone)}"></label></div>
+    <div class="btns">${id ? _t('<button class="btn" data-numdel style="color:var(--acc)">Видалити</button>') : _t('<button class="btn" data-close>Скасувати</button>')}<button class="btn pri" data-numok>Зберегти</button></div>`);
   bindClose(sh);
-  sh.querySelector('[data-numok]').onclick = async () => { n.name = sh.querySelector('#nn').value.trim(); n.phone = sh.querySelector('#np').value.trim(); if (!n.name || !n.phone) { toast('Вкажи назву й телефон'); return; } if (!m.nums.includes(n)) m.nums.push(n); await saveXD('me'); closeSheet(); render(); };
+  sh.querySelector('[data-numok]').onclick = async () => { n.name = sh.querySelector('#nn').value.trim(); n.phone = sh.querySelector('#np').value.trim(); if (!n.name || !n.phone) { toast(_t('Вкажи назву й телефон')); return; } if (!m.nums.includes(n)) m.nums.push(n); await saveXD('me'); closeSheet(); render(); };
   const del = sh.querySelector('[data-numdel]'); if (del) del.onclick = async () => { m.nums = m.nums.filter(x => x !== n); await saveXD('me'); closeSheet(); render(); };
 }
 
 /* contacts */
 function contactRow(c) {
   const sub = [c.phone, c.desc && c.desc.split('\n')[0].slice(0, 60)].filter(Boolean);
-  return `<div class="row crow">${ava(c)}<span class="main" data-copen="${esc(c.id)}" role="button" tabindex="0"><span class="t" data-ink="${esc(c.id)}">${c.important ? `<i class="imp">${IC.star}</i>` : ''}${esc(c.name)}</span>${sub.length ? `<span class="s">${sub.map(s => `<span>${esc(s)}</span>`).join('')}</span>` : ''}</span>${c.phone ? `<a class="callb" href="${esc(telHref(c.phone))}" aria-label="Подзвонити ${esc(c.name)}">${IC.phone}</a>` : ''}</div>`;
+  return `<div class="row crow">${ava(c)}<span class="main" data-copen="${esc(c.id)}" role="button" tabindex="0"><span class="t" data-ink="${esc(c.id)}">${c.important ? `<i class="imp">${IC.star}</i>` : ''}${esc(c.name)}</span>${sub.length ? `<span class="s">${sub.map(s => `<span>${esc(s)}</span>`).join('')}</span>` : ''}</span>${c.phone ? _t`<a class="callb" href="${esc(telHref(c.phone))}" aria-label="Подзвонити ${esc(c.name)}">${IC.phone}</a>` : ''}</div>`;
 }
 function vContacts() {
   const q = ui.cq.toLowerCase().trim();
-  const L = XD('contacts').list.filter(c => !q || [c.name, c.phone, c.phone2, c.email, c.desc].join(' ').toLowerCase().includes(q)).sort((a, b) => (b.important ? 1 : 0) - (a.important ? 1 : 0) || a.name.localeCompare(b.name, 'uk'));
-  return bkStrip('contacts') + `<div class="two" style="margin-bottom:10px"><button class="btn" data-cnew>+ Новий контакт</button>${'contacts' in navigator && navigator.contacts.select ? '<button class="btn" data-cpick>З телефону</button>' : '<button class="btn" data-bkrecv>Отримати .vcf</button>'}</div>` +
-    `<input class="in" id="cq" type="search" placeholder="Пошук у записній книзі" value="${esc(ui.cq)}" style="margin-bottom:10px">` +
-    listOr(L.map(contactRow), q ? 'Нікого не знайдено.' : 'Записна книга порожня. Додай людей, яким дзвониш найчастіше.');
+  const L = XD('contacts').list.filter(c => !q || [c.name, c.phone, c.phone2, c.email, c.desc].join(' ').toLowerCase().includes(q)).sort((a, b) => (b.important ? 1 : 0) - (a.important ? 1 : 0) || a.name.localeCompare(b.name, LANG));
+  return bkStrip('contacts') + _t`<div class="two" style="margin-bottom:10px"><button class="btn" data-cnew>+ Новий контакт</button>${'contacts' in navigator && navigator.contacts.select ? _t('<button class="btn" data-cpick>З телефону</button>') : _t('<button class="btn" data-bkrecv>Отримати .vcf</button>')}</div>` +
+    _t`<input class="in" id="cq" type="search" placeholder="Пошук у записній книзі" value="${esc(ui.cq)}" style="margin-bottom:10px">` +
+    listOr(L.map(contactRow), q ? _t('Нікого не знайдено.') : _t('Записна книга порожня. Додай людей, яким дзвониш найчастіше.'));
 }
 function openContact(id) {
   const c = XD('contacts').list.find(x => x.id === id); if (!c) return;
   const links = SOC.filter(([k]) => c.links && c.links[k]).map(([k, n]) => `<a class="chip" href="${esc(socUrl(k, c.links[k]))}" target="_blank" rel="noopener">${n}</a>`).join('');
-  const sh = openSheet(`${sheetHead(c.important ? '★ Важливий контакт' : 'Контакт')}<div class="sb" style="text-align:center">${ava(c, true)}<h3 class="cname">${esc(c.name)}</h3>
+  const sh = openSheet(_t`${sheetHead(c.important ? _t('★ Важливий контакт') : _t('Контакт'))}<div class="sb" style="text-align:center">${ava(c, true)}<h3 class="cname">${esc(c.name)}</h3>
     ${c.desc ? `<p style="white-space:pre-wrap;margin:0 0 6px;text-align:left">${esc(c.desc)}</p>` : ''}
-    <div class="list" style="text-align:left">${[[c.phone, telHref(c.phone), 'Телефон'], [c.phone2, telHref(c.phone2), 'Ще телефон'], [c.email, 'mailto:' + c.email, 'Email'], [c.address, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.address || ''), 'Адреса']].filter(x => x[0]).map(([v, h, n]) => `<a class="row" href="${esc(h)}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}><span class="main"><span class="s"><span>${n}</span></span><span class="t">${esc(v)}</span></span>${h.startsWith('tel:') ? `<span class="callb">${IC.phone}</span>` : ''}</a>`).join('') || '<div class="empty">Немає номерів.</div>'}</div>
-    ${c.phone ? `<div class="two" style="margin-top:10px"><a class="btn pri" href="${esc(telHref(c.phone))}">Подзвонити</a><a class="btn" href="sms:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">SMS</a></div>` : ''}
+    <div class="list" style="text-align:left">${[[c.phone, telHref(c.phone), _t('Телефон')], [c.phone2, telHref(c.phone2), _t('Ще телефон')], [c.email, 'mailto:' + c.email, 'Email'], [c.address, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.address || ''), _t('Адреса')]].filter(x => x[0]).map(([v, h, n]) => `<a class="row" href="${esc(h)}"${h.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}><span class="main"><span class="s"><span>${n}</span></span><span class="t">${esc(v)}</span></span>${h.startsWith('tel:') ? `<span class="callb">${IC.phone}</span>` : ''}</a>`).join('') || _t('<div class="empty">Немає номерів.</div>')}</div>
+    ${c.phone ? _t`<div class="two" style="margin-top:10px"><a class="btn pri" href="${esc(telHref(c.phone))}">Подзвонити</a><a class="btn" href="sms:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">SMS</a></div>` : ''}
     ${links ? `<div class="chips" style="flex-wrap:wrap;justify-content:center;margin-top:10px">${links}</div>` : ''}</div>
     <div class="btns"><button class="btn" data-cshare>${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px"')} Надіслати</button><button class="btn pri" data-cedit>Редагувати</button></div>`, { full: true });
   bindClose(sh);
@@ -2144,28 +2146,28 @@ function editContact(id, preset = {}) {
   const L = XD('contacts').list; const c = L.find(x => x.id === id) || { id: uid(), name: '', phone: '', phone2: '', email: '', address: '', desc: '', photo: '', important: false, links: {}, ...preset };
   let photo = c.photo || '';
   const f = (n, l, t = 'text', extra = '') => `<label class="fld"><span>${l}</span><input class="in" name="${n}" type="${t}" value="${esc(c[n] || '')}" ${extra}></label>`;
-  const sh = openSheet(`${sheetHead(id ? 'Редагувати контакт' : 'Новий контакт')}<form class="sb" id="cf">
-    <div style="display:flex;gap:12px;align-items:center"><button type="button" class="cphbtn" data-cphoto aria-label="Фото">${photo ? `<img src="${esc(photo)}" alt="">` : '<span>+ фото</span>'}</button>
+  const sh = openSheet(_t`${sheetHead(id ? _t('Редагувати контакт') : _t('Новий контакт'))}<form class="sb" id="cf">
+    <div style="display:flex;gap:12px;align-items:center"><button type="button" class="cphbtn" data-cphoto aria-label="Фото">${photo ? `<img src="${esc(photo)}" alt="">` : _t('<span>+ фото</span>')}</button>
       <label class="fld" style="flex:1"><span>Імʼя</span><input class="in" name="name" value="${esc(c.name)}" required autofocus></label></div>
-    <div class="two">${f('phone', 'Телефон', 'tel', 'inputmode="tel"')}${f('phone2', 'Ще телефон', 'tel', 'inputmode="tel"')}</div>
-    ${f('email', 'Email', 'email')}${f('address', 'Адреса')}
+    <div class="two">${f('phone', _t('Телефон'), 'tel', 'inputmode="tel"')}${f('phone2', _t('Ще телефон'), 'tel', 'inputmode="tel"')}</div>
+    ${f('email', 'Email', 'email')}${f('address', _t('Адреса'))}
     <label class="fld"><span>Опис: хто це, звідки знаємо, що важливо памʼятати</span><textarea class="in" name="desc" rows="3">${esc(c.desc || '')}</textarea></label>
     <label class="row" style="min-height:44px;padding:0;border:0"><input type="checkbox" name="important" ${c.important ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Важливий контакт (зверху списку і в «Моїх даних»)</span></label>
-    <details class="socd"${Object.values(c.links || {}).some(Boolean) ? ' open' : ''}><summary>Сайт і соцмережі</summary>${SOC.map(([k, n]) => `<label class="fld"><span>${n}</span><input class="in" name="s_${k}" value="${esc((c.links || {})[k] || '')}" placeholder="${k === 'viber' || k === 'whatsapp' ? 'номер телефону' : k === 'site' ? 'адреса сайту' : '@імʼя або посилання'}"></label>`).join('')}</details>
-  </form><div class="btns">${id ? '<button class="btn" data-cdel style="color:var(--acc)">Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-csave>Зберегти</button></div>`, { full: true });
+    <details class="socd"${Object.values(c.links || {}).some(Boolean) ? ' open' : ''}><summary>Сайт і соцмережі</summary>${SOC.map(([k, n]) => `<label class="fld"><span>${n}</span><input class="in" name="s_${k}" value="${esc((c.links || {})[k] || '')}" placeholder="${k === 'viber' || k === 'whatsapp' ? _t('номер телефону') : k === 'site' ? _t('адреса сайту') : _t('@імʼя або посилання')}"></label>`).join('')}</details>
+  </form><div class="btns">${id ? _t('<button class="btn" data-cdel style="color:var(--acc)">Видалити</button>') : _t('<button class="btn" data-close>Скасувати</button>')}<button class="btn pri" data-csave>Зберегти</button></div>`, { full: true });
   bindClose(sh);
   sh.querySelector('[data-cphoto]').onclick = () => {
     const fi = $('#fileIn'); fi.accept = 'image/*'; fi.removeAttribute('capture'); fi.multiple = false; fi.value = '';
-    fi.onchange = async () => { const file = fi.files[0]; if (!file) return; try { photo = await photoData(file); sh.querySelector('[data-cphoto]').innerHTML = `<img src="${photo}" alt="">`; } catch (e) { toast('Не вдалося відкрити фото'); } };
+    fi.onchange = async () => { const file = fi.files[0]; if (!file) return; try { photo = await photoData(file); sh.querySelector('[data-cphoto]').innerHTML = `<img src="${photo}" alt="">`; } catch (e) { toast(_t('Не вдалося відкрити фото')); } };
     fi.click();
   };
   sh.querySelector('[data-csave]').onclick = async () => {
-    const fd = new FormData(sh.querySelector('#cf')); const name = String(fd.get('name') || '').trim(); if (!name) { toast('Вкажи імʼя'); return; }
+    const fd = new FormData(sh.querySelector('#cf')); const name = String(fd.get('name') || '').trim(); if (!name) { toast(_t('Вкажи імʼя')); return; }
     Object.assign(c, { name, photo, important: !!fd.get('important'), updated: now() }); ['phone', 'phone2', 'email', 'address', 'desc'].forEach(k => c[k] = String(fd.get(k) || '').trim());
     c.links = {}; SOC.forEach(([k]) => { const v = String(fd.get('s_' + k) || '').trim(); if (v) c.links[k] = v; });
-    if (!L.includes(c)) L.push(c); await saveXD('contacts'); closeSheet(); render(); toast('Збережено');
+    if (!L.includes(c)) L.push(c); await saveXD('contacts'); closeSheet(); render(); toast(_t('Збережено'));
   };
-  const del = sh.querySelector('[data-cdel]'); if (del) del.onclick = async () => { if (!await confirmBox(`Видалити контакт «${c.name}»?`, 'Видалити')) return; XD('contacts').list = L.filter(x => x !== c); await saveXD('contacts'); closeSheet(); render(); };
+  const del = sh.querySelector('[data-cdel]'); if (del) del.onclick = async () => { if (!await confirmBox(_t`Видалити контакт «${c.name}»?`, _t('Видалити'))) return; XD('contacts').list = L.filter(x => x !== c); await saveXD('contacts'); closeSheet(); render(); };
 }
 async function pickContacts() {
   try {
@@ -2178,8 +2180,8 @@ async function pickContacts() {
       const a = g.address && g.address[0];
       XD('contacts').list.push({ id: uid(), name, phone: (g.tel || [])[0] || '', phone2: (g.tel || [])[1] || '', email: (g.email || [])[0] || '', address: a ? [a.addressLine && a.addressLine.join(' '), a.city].filter(Boolean).join(', ') : '', desc: '', photo, important: false, links: {}, updated: now() }); n++;
     }
-    if (n) { await saveXD('contacts'); render(); toast('Додано контактів: ' + n); }
-  } catch (e) { if (e.name !== 'AbortError' && e.name !== 'InvalidStateError') toast('Телефон не дав доступу до контактів'); }
+    if (n) { await saveXD('contacts'); render(); toast(_t('Додано контактів: ') + n); }
+  } catch (e) { if (e.name !== 'AbortError' && e.name !== 'InvalidStateError') toast(_t('Телефон не дав доступу до контактів')); }
 }
 const vEsc = s => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
 function vcard(c) {
@@ -2214,7 +2216,7 @@ function parseVcf(text) {
 async function shareVcf(list, name) {
   const file = new File([list.map(vcard).join('\r\n')], (name || 'contacts').replace(/[^\p{L}\d]+/gu, '_').slice(0, 40) + '.vcf', { type: 'text/vcard' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  downloadFile(file); toast('Файл контакту збережено');
+  downloadFile(file); toast(_t('Файл контакту збережено'));
 }
 function downloadFile(file) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
 
@@ -2222,33 +2224,33 @@ function downloadFile(file) { const a = document.createElement('a'); a.href = UR
 function jRow(x) {
   const txt = (x.text || '').trim(); const head = x.title || txt.split('\n')[0].slice(0, 80) || BK[x.kind].one;
   const pv = x.title ? txt : txt.slice(head.length).trim();
-  return `<div class="row jrow${x.done ? ' done' : ''}">${x.kind === 'wish' ? `<button class="chk" data-jdone="${esc(x.id)}" aria-label="${x.done ? 'Ще мрію' : 'Здійснилась'}"><i></i></button>` : ''}<span class="main" data-jopen="${esc(x.id)}" role="button" tabindex="0"><span class="t" data-ink="${esc(x.id)}">${esc(head)}</span>
-    ${pv ? `<span class="pv">${esc(pv.slice(0, 220))}</span>` : ''}<span class="s"><span>${esc(fmtDate(x.date))}</span>${x.done ? '<span>здійснилась</span>' : ''}${(x.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span></span></div>`;
+  return `<div class="row jrow${x.done ? ' done' : ''}">${x.kind === 'wish' ? `<button class="chk" data-jdone="${esc(x.id)}" aria-label="${x.done ? _t('Ще мрію') : _t('Здійснилась')}"><i></i></button>` : ''}<span class="main" data-jopen="${esc(x.id)}" role="button" tabindex="0"><span class="t" data-ink="${esc(x.id)}">${esc(head)}</span>
+    ${pv ? `<span class="pv">${esc(pv.slice(0, 220))}</span>` : ''}<span class="s"><span>${esc(fmtDate(x.date))}</span>${x.done ? _t('<span>здійснилась</span>') : ''}${(x.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span></span></div>`;
 }
 function vJournal(k) {
   const all = XD('journal').list.filter(x => x.kind === k);
-  const tags = [...new Set(all.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, 'uk'));
+  const tags = [...new Set(all.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, LANG));
   if (ui.jtag && !tags.includes(ui.jtag)) ui.jtag = '';
   const L = all.filter(x => !ui.jtag || (x.tags || []).includes(ui.jtag)).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || b.date.localeCompare(a.date) || (b.created || '').localeCompare(a.created || ''));
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const hint = { wish: 'Мрії, великі й маленькі. Коли мрія здійсниться, постав позначку, і перо її викреслить.', idea: 'Ідеї, поки вони свіжі. Будь-яку можна одним дотиком перетворити на справу.', dream: 'Сни краще записувати одразу після пробудження: натисни «Голосом» і просто розкажи.' }[k];
-  return bkStrip(k) + `<p class="qhint" style="margin:0 0 10px">${hint}</p><div class="two" style="margin-bottom:10px"><button class="btn" data-jnew="${k}">${esc(BK[k].add)}</button><button class="btn" data-jnew="${k}" data-jvoice="1">${ICON.mic.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${SR ? 'Голосом' : 'Диктувати'}</button></div>` +
-    (tags.length ? `<div class="chips"><button class="chip${!ui.jtag ? ' on' : ''}" data-jtag="">Усі</button>${tags.map(t => `<button class="chip${ui.jtag === t ? ' on' : ''}" data-jtag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : '') +
-    listOr(L.map(jRow), all.length ? 'Немає записів з цим тегом.' : 'Тут поки порожньо. Перший запис чекає на тебе.') +
-    (L.length ? `<div style="margin-top:10px"><button class="btn" data-jshareall="${k}" style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися ${ui.jtag ? 'записами #' + esc(ui.jtag) : 'усім списком'}</button></div>` : '');
+  const hint = { wish: _t('Мрії, великі й маленькі. Коли мрія здійсниться, постав позначку, і перо її викреслить.'), idea: _t('Ідеї, поки вони свіжі. Будь-яку можна одним дотиком перетворити на справу.'), dream: _t('Сни краще записувати одразу після пробудження: натисни «Голосом» і просто розкажи.') }[k];
+  return bkStrip(k) + `<p class="qhint" style="margin:0 0 10px">${hint}</p><div class="two" style="margin-bottom:10px"><button class="btn" data-jnew="${k}">${esc(BK[k].add)}</button><button class="btn" data-jnew="${k}" data-jvoice="1">${ICON.mic.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}${SR ? _t('Голосом') : _t('Диктувати')}</button></div>` +
+    (tags.length ? _t`<div class="chips"><button class="chip${!ui.jtag ? ' on' : ''}" data-jtag="">Усі</button>${tags.map(t => `<button class="chip${ui.jtag === t ? ' on' : ''}" data-jtag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : '') +
+    listOr(L.map(jRow), all.length ? _t('Немає записів з цим тегом.') : _t('Тут поки порожньо. Перший запис чекає на тебе.')) +
+    (L.length ? _t`<div style="margin-top:10px"><button class="btn" data-jshareall="${k}" style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися ${ui.jtag ? _t('записами #') + esc(ui.jtag) : _t('усім списком')}</button></div>` : '');
 }
 function dictate(btn, ta, st) { // speech → text, "written" into the field by pen
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { st.textContent = 'Цей браузер не розпізнає голос. Натисни мікрофон на клавіатурі телефона й диктуй у поле.'; ta.focus(); return () => {}; }
+  if (!SR) { st.textContent = _t('Цей браузер не розпізнає голос. Натисни мікрофон на клавіатурі телефона й диктуй у поле.'); ta.focus(); return () => {}; }
   let rec = null;
   const stop = () => { try { rec && rec.stop(); } catch (e) {} };
   btn.onclick = () => {
     if (rec) { stop(); return; }
-    rec = new SR(); rec.lang = 'uk-UA'; rec.interimResults = true; rec.continuous = true;
-    rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) inkType(ta, r[0].transcript.trim()); else interim += r[0].transcript; } st.textContent = interim ? '…' + interim : 'Слухаю…'; };
-    rec.onerror = e => { st.textContent = e.error === 'not-allowed' ? 'Немає доступу до мікрофона. Можна писати текстом.' : e.error === 'no-speech' ? 'Не почув. Натисни й говори ще раз.' : 'Голос не розпізнано. Спробуй ще раз.'; };
-    rec.onend = () => { btn.classList.remove('live'); rec = null; if (!/Немає|Не почув|не розпізнано/.test(st.textContent)) st.textContent = 'Натисни мікрофон, щоб продовжити.'; };
-    try { rec.start(); btn.classList.add('live'); st.textContent = 'Слухаю…'; } catch (e) { rec = null; }
+    rec = new SR(); rec.lang = LOC; rec.interimResults = true; rec.continuous = true;
+    rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) inkType(ta, r[0].transcript.trim()); else interim += r[0].transcript; } st.textContent = interim ? '…' + interim : _t('Слухаю…'); };
+    rec.onerror = e => { st.textContent = e.error === 'not-allowed' ? _t('Немає доступу до мікрофона. Можна писати текстом.') : e.error === 'no-speech' ? _t('Не почув. Натисни й говори ще раз.') : _t('Голос не розпізнано. Спробуй ще раз.'); };
+    rec.onend = () => { btn.classList.remove('live'); rec = null; if (!/Немає|Не почув|не розпізнано/.test(st.textContent)) st.textContent = _t('Натисни мікрофон, щоб продовжити.'); };
+    try { rec.start(); btn.classList.add('live'); st.textContent = _t('Слухаю…'); } catch (e) { rec = null; }
   };
   return stop;
 }
@@ -2256,25 +2258,25 @@ function editEntry(id, kind, voice) {
   const L = XD('journal').list; const x = L.find(e => e.id === id) || { id: uid(), kind, date: todayS(), title: '', text: '', tags: [], done: false, created: now() };
   const k = x.kind; const allTags = [...new Set(L.filter(e => e.kind === k).flatMap(e => e.tags || []))];
   let stop = () => {};
-  const sh = openSheet(`${sheetHead(id ? BK[k].name.replace('Мої ', '').replace(/^./, c => c.toUpperCase()) : BK[k].add)}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(id ? BK[k].name.replace(_t('Мої '), '').replace(/^./, c => c.toUpperCase()) : BK[k].add)}<div class="sb">
     <div class="two"><label class="fld"><span>Дата</span><input class="in" id="jd" type="date" value="${esc(x.date)}"></label><label class="fld"><span>Назва (необовʼязково)</span><input class="in" id="jt" value="${esc(x.title)}"></label></div>
     <div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button class="recbtn" id="jmic" aria-label="Диктувати" style="width:56px;height:56px;flex:none">${ICON.mic}</button><span id="jst" style="color:var(--mute);font-size:14px">Пиши або натисни мікрофон і розповідай</span></div>
-    <textarea class="in inkfield" id="jx" rows="7" placeholder="${k === 'dream' ? 'Що наснилося?' : k === 'idea' ? 'Що за ідея?' : 'Про що мрієш?'}" ${voice ? '' : 'autofocus'}>${esc(x.text)}</textarea>
-    <label class="fld"><span>Теги через кому</span><input class="in" id="jg" value="${esc((x.tags || []).join(', '))}" placeholder="${k === 'dream' ? 'яскравий, повторюється' : k === 'idea' ? 'робота, дім' : 'подорож, сімʼя'}"></label>
+    <textarea class="in inkfield" id="jx" rows="7" placeholder="${k === 'dream' ? _t('Що наснилося?') : k === 'idea' ? _t('Що за ідея?') : _t('Про що мрієш?')}" ${voice ? '' : 'autofocus'}>${esc(x.text)}</textarea>
+    <label class="fld"><span>Теги через кому</span><input class="in" id="jg" value="${esc((x.tags || []).join(', '))}" placeholder="${k === 'dream' ? _t('яскравий, повторюється') : k === 'idea' ? _t('робота, дім') : _t('подорож, сімʼя')}"></label>
     ${allTags.length ? `<div class="chips" style="flex-wrap:wrap">${allTags.map(t => `<button type="button" class="chip" data-addtag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
-    ${k === 'wish' ? `<label class="row" style="min-height:44px;padding:0;border:0"><input type="checkbox" id="jdone" ${x.done ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Мрія здійснилась</span></label>` : ''}
-    ${id ? `<div class="two"><button class="btn" data-jshare>${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:4px"')}Поділитися</button>${k === 'idea' ? '<button class="btn" data-jtask>Зробити справою</button>' : '<button class="btn" data-jdel style="color:var(--acc)">Видалити</button>'}</div>${k === 'idea' ? '<button class="btn" data-jdel style="color:var(--acc)">Видалити</button>' : ''}` : ''}
+    ${k === 'wish' ? _t`<label class="row" style="min-height:44px;padding:0;border:0"><input type="checkbox" id="jdone" ${x.done ? 'checked' : ''} style="width:22px;height:22px"><span class="main">Мрія здійснилась</span></label>` : ''}
+    ${id ? _t`<div class="two"><button class="btn" data-jshare>${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:4px"')}Поділитися</button>${k === 'idea' ? _t('<button class="btn" data-jtask>Зробити справою</button>') : _t('<button class="btn" data-jdel style="color:var(--acc)">Видалити</button>')}</div>${k === 'idea' ? _t('<button class="btn" data-jdel style="color:var(--acc)">Видалити</button>') : ''}` : ''}
   </div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-jsave>Зберегти</button></div>`, { full: true, sticky: true, onClose: () => stop() });
   bindClose(sh);
   const ta = sh.querySelector('#jx'), tg = sh.querySelector('#jg');
   stop = dictate(sh.querySelector('#jmic'), ta, sh.querySelector('#jst'));
   sh.querySelectorAll('[data-addtag]').forEach(b => b.onclick = () => { const cur = tg.value.split(',').map(s => s.trim()).filter(Boolean); if (!cur.includes(b.dataset.addtag)) cur.push(b.dataset.addtag); tg.value = cur.join(', '); inkFlash(tg); });
   const collect = () => { x.date = sh.querySelector('#jd').value || todayS(); x.title = sh.querySelector('#jt').value.trim(); x.text = ta.value.trim(); x.tags = [...new Set(tg.value.split(/[,#]/).map(s => s.trim().toLowerCase()).filter(Boolean))]; const d = sh.querySelector('#jdone'); if (d) x.done = d.checked; x.updated = now(); };
-  sh.querySelector('[data-jsave]').onclick = async () => { await inkQueue; collect(); if (!x.text && !x.title) { toast('Запиши хоч кілька слів'); return; } if (!L.includes(x)) L.push(x); await saveXD('journal'); closeSheet(); render(); toast('Записано'); };
+  sh.querySelector('[data-jsave]').onclick = async () => { await inkQueue; collect(); if (!x.text && !x.title) { toast(_t('Запиши хоч кілька слів')); return; } if (!L.includes(x)) L.push(x); await saveXD('journal'); closeSheet(); render(); toast(_t('Записано')); };
   const q = s => sh.querySelector(s);
   if (q('[data-jshare]')) q('[data-jshare]').onclick = () => { collect(); shareList({ kind: 'entries', title: BK[k].name, items: [entryItem(x)] }); };
   if (q('[data-jtask]')) q('[data-jtask]').onclick = () => { collect(); closeSheet(); editTask(null, { title: x.title || x.text.split('\n')[0].slice(0, 120), notes: x.title ? x.text : x.text.split('\n').slice(1).join('\n') }); };
-  sh.querySelectorAll('[data-jdel]').forEach(b => b.onclick = async () => { if (!await confirmBox('Видалити запис?', 'Видалити')) return; XD('journal').list = L.filter(e => e !== x); await saveXD('journal'); sheetStack[sheetStack.length - 1].onClose = null; closeSheet(); render(); });
+  sh.querySelectorAll('[data-jdel]').forEach(b => b.onclick = async () => { if (!await confirmBox(_t('Видалити запис?'), _t('Видалити'))) return; XD('journal').list = L.filter(e => e !== x); await saveXD('journal'); sheetStack[sheetStack.length - 1].onClose = null; closeSheet(); render(); });
   if (voice) setTimeout(() => sh.querySelector('#jmic').click(), 250);
 }
 const entryItem = x => ({ kind: x.kind, date: x.date, title: x.title, text: x.text, tags: x.tags || [], done: !!x.done });
@@ -2295,77 +2297,77 @@ async function unpackShare(code) {
 const shareBase = () => location.origin + location.pathname;
 function shareText(p) {
   const line = it => p.kind === 'tasks' ? `${it.done ? '✓' : '☐'} ${it.title}${it.date ? ' (' + fmtDate(it.date) + (it.time ? ' ' + it.time : '') + ')' : ''}` : p.kind === 'shopping' ? '☐ ' + it.title : `• ${it.title || ''}${it.title && it.text ? ': ' : ''}${it.text || ''}`;
-  if (p.kind === 'shopping' && p.items.some(it => it.g)) { let g0 = null; return p.title + p.items.map(it => (it.g !== g0 ? ((g0 = it.g), `\n\n${it.g || 'Інше'}:`) : '') + '\n' + line(it)).join(''); }
+  if (p.kind === 'shopping' && p.items.some(it => it.g)) { let g0 = null; return p.title + p.items.map(it => (it.g !== g0 ? ((g0 = it.g), `\n\n${it.g || _t('Інше')}:`) : '') + '\n' + line(it)).join(''); }
   return `${p.title}\n${p.items.map(line).join('\n')}`;
 }
 async function shareList(p) {
-  if (!p.items.length) { toast('Список порожній'); return; }
+  if (!p.items.length) { toast(_t('Список порожній')); return; }
   p = { app: 'planner-share', v: 1, ...p };
   const url = shareBase() + '#share=' + await packShare(p);
   const text = shareText(p);
   const file = new File([JSON.stringify(p)], (p.title || 'list').replace(/[^\p{L}\d]+/gu, '_').slice(0, 40) + '.planner.json', { type: 'application/json' });
-  const sh = openSheet(`${sheetHead('Поділитися')}<div class="sb"><p style="margin:0"><b>${esc(p.title)}</b> · ${p.items.length} ${p.items.length === 1 ? 'пункт' : p.items.length < 5 ? 'пункти' : 'пунктів'}</p>
-    <p class="qhint" style="margin:0">Людина отримає посилання. Якщо в неї теж є цей планувальник, список відкриється в ньому і його можна буде додати до себе. Якщо ні, вона просто побачить текст.</p>${url.length > 6000 ? '<p class="warn" style="margin:0">Список великий, посилання довге. Для месенджерів краще надіслати файлом.</p>' : ''}</div>
-    <div class="menu">${navigator.share ? `<button data-s="native">${IC.share}Надіслати… (месенджер, пошта)</button>` : ''}<button data-s="link">${ICON.file}Скопіювати посилання</button><button data-s="text">${ICON.note}Скопіювати як текст</button><button data-s="file">${ICON.file}${navigator.canShare && navigator.canShare({ files: [file] }) ? 'Надіслати файлом' : 'Зберегти файл'}</button></div>`);
+  const sh = openSheet(_t`${sheetHead(_t('Поділитися'))}<div class="sb"><p style="margin:0"><b>${esc(p.title)}</b> · ${p.items.length} ${p.items.length === 1 ? _t('пункт') : p.items.length < 5 ? _t('пункти') : _t('пунктів')}</p>
+    <p class="qhint" style="margin:0">Людина отримає посилання. Якщо в неї теж є цей планувальник, список відкриється в ньому і його можна буде додати до себе. Якщо ні, вона просто побачить текст.</p>${url.length > 6000 ? _t('<p class="warn" style="margin:0">Список великий, посилання довге. Для месенджерів краще надіслати файлом.</p>') : ''}</div>
+    <div class="menu">${navigator.share ? _t`<button data-s="native">${IC.share}Надіслати… (месенджер, пошта)</button>` : ''}<button data-s="link">${ICON.file}Скопіювати посилання</button><button data-s="text">${ICON.note}Скопіювати як текст</button><button data-s="file">${ICON.file}${navigator.canShare && navigator.canShare({ files: [file] }) ? _t('Надіслати файлом') : _t('Зберегти файл')}</button></div>`);
   bindClose(sh);
-  const copy = async (s, msg) => { try { await navigator.clipboard.writeText(s); toast(msg); closeSheet(); } catch (e) { const ta = document.createElement('textarea'); ta.value = s; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg); closeSheet(); } catch (e2) { toast('Не вдалося скопіювати'); } ta.remove(); } };
+  const copy = async (s, msg) => { try { await navigator.clipboard.writeText(s); toast(msg); closeSheet(); } catch (e) { const ta = document.createElement('textarea'); ta.value = s; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg); closeSheet(); } catch (e2) { toast(_t('Не вдалося скопіювати')); } ta.remove(); } };
   const q = s => sh.querySelector(`[data-s=${s}]`);
-  if (q('native')) q('native').onclick = async () => { try { await navigator.share({ title: p.title, text: text + '\n\nВідкрити в планувальнику:', url }); closeSheet(); } catch (e) { if (e.name !== 'AbortError') toast('Не вдалося поділитися'); } };
-  q('link').onclick = () => copy(url, 'Посилання скопійовано');
-  q('text').onclick = () => copy(text + '\n\n' + url, 'Текст скопійовано');
-  q('file').onclick = async () => { if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: p.title }); closeSheet(); return; } catch (e) { if (e.name === 'AbortError') return; } } downloadFile(file); closeSheet(); toast('Файл збережено'); };
+  if (q('native')) q('native').onclick = async () => { try { await navigator.share({ title: p.title, text: text + _t('\n\nВідкрити в планувальнику:'), url }); closeSheet(); } catch (e) { if (e.name !== 'AbortError') toast(_t('Не вдалося поділитися')); } };
+  q('link').onclick = () => copy(url, _t('Посилання скопійовано'));
+  q('text').onclick = () => copy(text + '\n\n' + url, _t('Текст скопійовано'));
+  q('file').onclick = async () => { if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: p.title }); closeSheet(); return; } catch (e) { if (e.name === 'AbortError') return; } } downloadFile(file); closeSheet(); toast(_t('Файл збережено')); };
 }
 const taskItem = t => ({ title: t.title, date: t.date || '', time: t.time || '', important: !!t.important, urgent: !!t.urgent, notes: t.notes || '', done: !!t.done });
 function shareTasks() {
   const sec = ui.view === 'tasks' ? ui.taskSec : 'all';
   const L = secFilter(S.tasks, sec).filter(t => !t.done).sort(byTaskOrder);
-  const name = sec === 'all' ? 'Справи' : sec === 'none' ? 'Справи без розділу' : 'Справи: ' + (secById(sec)?.name || '');
+  const name = sec === 'all' ? _t('Справи') : sec === 'none' ? _t('Справи без розділу') : _t('Справи: ') + (secById(sec)?.name || '');
   shareList({ kind: 'tasks', title: name, items: L.map(taskItem) });
 }
 function shareShopping() {
   const L = (X('shopping').list || []).filter(x => !x.done && (x.name || x.title));
   const G = shopGroups().map(g => g.k); const srt = shopByGroup() ? L.slice().sort((a, b) => G.indexOf(shopCat(a)) - G.indexOf(shopCat(b))) : L;
-  shareList({ kind: 'shopping', title: 'Покупки', items: srt.map(x => ({ title: x.name || x.title, g: shopGroup(shopCat(x)).name })) });
+  shareList({ kind: 'shopping', title: _t('Покупки'), items: srt.map(x => ({ title: x.name || x.title, g: shopGroup(shopCat(x)).name })) });
 }
 function receivedSheet(p) {
-  const kinds = { tasks: 'справи', shopping: 'покупки', entries: 'записи', notes: 'нотатки' };
-  const targets = [['tasks', 'Як справи'], ['shopping', 'У список покупок'], ['note', 'Однією нотаткою']];
-  if (p.kind === 'entries') targets.unshift(['entries', 'У мої записи']);
+  const kinds = { tasks: _t('справи'), shopping: _t('покупки'), entries: _t('записи'), notes: _t('нотатки') };
+  const targets = [['tasks', _t('Як справи')], ['shopping', _t('У список покупок')], ['note', _t('Однією нотаткою')]];
+  if (p.kind === 'entries') targets.unshift(['entries', _t('У мої записи')]);
   const def = p.kind === 'entries' ? 'entries' : p.kind === 'shopping' && plugOn('shopping') ? 'shopping' : p.kind === 'shopping' ? 'note' : 'tasks';
-  const sh = openSheet(`${sheetHead('Тобі надіслали список')}<div class="sb"><p style="margin:0"><b>${esc(p.title || 'Список')}</b> · ${kinds[p.kind] || 'пункти'}: ${p.items.length}</p>
+  const sh = openSheet(_t`${sheetHead(_t('Тобі надіслали список'))}<div class="sb"><p style="margin:0"><b>${esc(p.title || _t('Список'))}</b> · ${kinds[p.kind] || _t('пункти')}: ${p.items.length}</p>
     <div class="list">${p.items.map((it, i) => `<label class="row" style="min-height:48px"><input type="checkbox" data-ri="${i}" checked style="width:22px;height:22px;flex:none"><span class="main"><span class="t">${esc(it.title || (it.text || '').slice(0, 80))}</span>${it.date || it.tags?.length ? `<span class="s">${it.date ? `<span>${esc(fmtDate(it.date))}${it.time ? ' ' + esc(it.time) : ''}</span>` : ''}${(it.tags || []).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</span>` : ''}</span></label>`).join('')}</div>
     <label class="fld"><span>Куди додати</span><select class="in" id="rt">${targets.map(([k, n]) => `<option value="${k}"${k === def ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="fld" id="rsecw"><span>Розділ</span><select class="in" id="rsec">${secOptions('')}</select></label>
-    ${p.kind === 'tasks' && p.items.some(x => x.date) ? '<label class="row" id="rdatew" style="min-height:44px;padding:0;border:0"><input type="checkbox" id="rdate" checked style="width:22px;height:22px"><span class="main">Зберегти дати зі списку</span></label>' : ''}
+    ${p.kind === 'tasks' && p.items.some(x => x.date) ? _t('<label class="row" id="rdatew" style="min-height:44px;padding:0;border:0"><input type="checkbox" id="rdate" checked style="width:22px;height:22px"><span class="main">Зберегти дати зі списку</span></label>') : ''}
   </div><div class="btns"><button class="btn" data-close>Не треба</button><button class="btn pri" data-radd>Додати</button></div>`, { full: true });
   bindClose(sh);
   const rt = sh.querySelector('#rt'); const upd = () => { sh.querySelector('#rsecw').style.display = rt.value === 'tasks' || rt.value === 'note' ? '' : 'none'; const dw = sh.querySelector('#rdatew'); if (dw) dw.style.display = rt.value === 'tasks' ? '' : 'none'; }; rt.onchange = upd; upd();
   sh.querySelector('[data-radd]').onclick = async () => {
-    const pick = p.items.filter((_, i) => sh.querySelector(`[data-ri="${i}"]`).checked); if (!pick.length) { toast('Нічого не вибрано'); return; }
+    const pick = p.items.filter((_, i) => sh.querySelector(`[data-ri="${i}"]`).checked); if (!pick.length) { toast(_t('Нічого не вибрано')); return; }
     const t = rt.value, sec = sh.querySelector('#rsec').value, keepDate = sh.querySelector('#rdate')?.checked;
     if (t === 'tasks') for (const it of pick) await save('tasks', { id: uid(), title: String(it.title || it.text || '').slice(0, 300), notes: it.title ? (it.notes || it.text || '') : '', section: sec, date: keepDate ? it.date || '' : '', time: keepDate ? it.time || '' : '', important: !!it.important, urgent: !!it.urgent, done: false, created: now() });
     else if (t === 'shopping') { if (!plugOn('shopping')) { X('plugins').on.push('shopping'); await saveX('plugins'); } pick.forEach(it => { const n = String(it.title || it.text || '').slice(0, 200); X('shopping').list.push({ id: uid(), name: n, done: false, cat: (it.g && shopGroups().find(g => g.name === it.g) || {}).k || shopGuess(n) }); }); await saveX('shopping'); }
     else if (t === 'entries') { pick.forEach(it => XD('journal').list.push({ id: uid(), kind: JKINDS.includes(it.kind) ? it.kind : 'idea', date: it.date || todayS(), title: it.title || '', text: it.text || '', tags: Array.isArray(it.tags) ? it.tags.map(String) : [], done: !!it.done, created: now() })); await saveXD('journal'); }
-    else await save('notes', { id: uid(), title: p.title || 'Отриманий список', text: pick.map(it => '• ' + [it.title, it.text].filter(Boolean).join(': ')).join('\n'), section: sec, date: todayS(), created: now() });
-    closeSheet(); render(); toast('Додано: ' + pick.length);
+    else await save('notes', { id: uid(), title: p.title || _t('Отриманий список'), text: pick.map(it => '• ' + [it.title, it.text].filter(Boolean).join(': ')).join('\n'), section: sec, date: todayS(), created: now() });
+    closeSheet(); render(); toast(_t('Додано: ') + pick.length);
   };
 }
-async function receiveCode(code) { try { receivedSheet(await unpackShare(code)); } catch (e) { toast('Посилання пошкоджене або неповне'); } }
+async function receiveCode(code) { try { receivedSheet(await unpackShare(code)); } catch (e) { toast(_t('Посилання пошкоджене або неповне')); } }
 async function receiveFile(file) {
   const text = await file.text();
   if (/BEGIN:VCARD/i.test(text)) {
-    const got = parseVcf(text); if (!got.length) { toast('У файлі немає контактів'); return; }
-    if (!await confirmBox(`Додати в записну книгу: ${got.map(c => c.name).slice(0, 5).join(', ')}${got.length > 5 ? ' та ще ' + (got.length - 5) : ''}?`, 'Додати', false)) return;
-    XD('contacts').list.push(...got); await saveXD('contacts'); ui.book = 'contacts'; go('book'); render(); toast('Контакти додано'); return;
+    const got = parseVcf(text); if (!got.length) { toast(_t('У файлі немає контактів')); return; }
+    if (!await confirmBox(_t`Додати в записну книгу: ${got.map(c => c.name).slice(0, 5).join(', ')}${got.length > 5 ? _t(' та ще ') + (got.length - 5) : ''}?`, _t('Додати'), false)) return;
+    XD('contacts').list.push(...got); await saveXD('contacts'); ui.book = 'contacts'; go('book'); render(); toast(_t('Контакти додано')); return;
   }
-  try { const p = JSON.parse(text); if (p && p.app === 'planner-share' && Array.isArray(p.items)) { receivedSheet(p); return; } if (p && p.app === 'planner') { toast('Це повна резервна копія. Її відкривають у Меню → Імпорт з файлу.'); return; } } catch (e) {}
-  toast('Не впізнаю цей файл');
+  try { const p = JSON.parse(text); if (p && p.app === 'planner-share' && Array.isArray(p.items)) { receivedSheet(p); return; } if (p && p.app === 'planner') { toast(_t('Це повна резервна копія. Її відкривають у Меню → Імпорт з файлу.')); return; } } catch (e) {}
+  toast(_t('Не впізнаю цей файл'));
 }
 function receiveSheet() {
-  const sh = openSheet(`${sheetHead('Отримати від друга')}<div class="sb"><p class="qhint" style="margin:0">Встав посилання, яке тобі надіслали, або відкрий файл (.planner.json зі списком чи .vcf з контактом).</p>
+  const sh = openSheet(_t`${sheetHead(_t('Отримати від друга'))}<div class="sb"><p class="qhint" style="margin:0">Встав посилання, яке тобі надіслали, або відкрий файл (.planner.json зі списком чи .vcf з контактом).</p>
     <input class="in" id="rl" placeholder="Встав посилання сюди" autofocus></div><div class="btns"><button class="btn" data-rfile>Відкрити файл</button><button class="btn pri" data-rgo>Відкрити посилання</button></div>`);
   bindClose(sh);
-  sh.querySelector('[data-rgo]').onclick = () => { const m = sh.querySelector('#rl').value.match(/#share=([zj][\w-]+)/); if (!m) { toast('Це не посилання зі списком'); return; } closeSheet(); receiveCode(m[1]); };
+  sh.querySelector('[data-rgo]').onclick = () => { const m = sh.querySelector('#rl').value.match(/#share=([zj][\w-]+)/); if (!m) { toast(_t('Це не посилання зі списком')); return; } closeSheet(); receiveCode(m[1]); };
   sh.querySelector('[data-rfile]').onclick = () => { const fi = $('#fileIn'); fi.accept = '.json,.vcf,application/json,text/vcard,text/x-vcard'; fi.removeAttribute('capture'); fi.multiple = false; fi.value = ''; fi.onchange = () => { const f = fi.files[0]; if (f) { closeSheet(); receiveFile(f); } }; fi.click(); };
 }
 let pendingShare = (location.hash.match(/^#share=([zj][\w-]+)/) || [])[1] || '';
@@ -2379,10 +2381,10 @@ function afterRender(v) {
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === (TAB_OF[v] || v)));
   const vEl = $('#view');
   if (v === 'book' && ui.book) $('#ttl').textContent = bookTitle(ui.book);
-  if ((v === 'tasks' && !ui.proj) || v === 'matrix') vEl.insertAdjacentHTML('afterbegin', `<div class="seg"><button class="${v === 'tasks' ? 'on' : ''}" data-tview="tasks">Список</button><button class="${v === 'matrix' ? 'on' : ''}" data-tview="matrix">Матриця</button><button class="segshare" data-tshare aria-label="Поділитися справами">${IC.share}</button></div>`);
+  if ((v === 'tasks' && !ui.proj) || v === 'matrix') vEl.insertAdjacentHTML('afterbegin', _t`<div class="seg"><button class="${v === 'tasks' ? 'on' : ''}" data-tview="tasks">Список</button><button class="${v === 'matrix' ? 'on' : ''}" data-tview="matrix">Матриця</button><button class="segshare" data-tshare aria-label="Поділитися справами">${IC.share}</button></div>`);
   if (v === 'notes') vEl.insertAdjacentHTML('afterbegin', bkStrip('notes'));
   if (v === 'bookmarks' && ui.plug) vEl.insertAdjacentHTML('afterbegin', bkStrip('p:' + ui.plug));
-  if (v === 'bookmarks' && ui.plug === 'shopping' && Array.isArray(X('shopping').list) && X('shopping').list.some(x => !x.done)) vEl.insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><button class="btn" data-shopshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися списком покупок</button></div>`);
+  if (v === 'bookmarks' && ui.plug === 'shopping' && Array.isArray(X('shopping').list) && X('shopping').list.some(x => !x.done)) vEl.insertAdjacentHTML('beforeend', _t`<div style="margin-top:10px"><button class="btn" data-shopshare style="width:100%">${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')}Поділитися списком покупок</button></div>`);
   const st = vEl.querySelector('.bkstrip .on'); if (st) st.scrollIntoView({ block: 'nearest', inline: 'center' });
   inkAfter();
   bookAfter(v);
@@ -2397,7 +2399,7 @@ document.addEventListener('click', async e => {
   else if ('bksecs' in d) { ui.secOpen = null; go('sections'); }
   else if ('bkrecv' in d) receiveSheet();
   else if ('meedit' in d) editMe();
-  else if ('meshare' in d) { const m = XD('me'); shareVcf([{ ...m, name: m.name || 'Мої контакти', notes: '', links: {} }], m.name || 'Мої контакти'); }
+  else if ('meshare' in d) { const m = XD('me'); shareVcf([{ ...m, name: m.name || _t('Мої контакти'), notes: '', links: {} }], m.name || _t('Мої контакти')); }
   else if ('numedit' in d) { if (e.target.closest('a')) return; editNum(d.numedit); }
   else if ('cnew' in d) editContact(null);
   else if ('cpick' in d) pickContacts();
@@ -2423,7 +2425,7 @@ function bookSearch(hit) {
   const cs = XD('contacts').list.filter(c => hit(c.name, c.phone, c.phone2, c.email, c.desc, c.address)).slice(0, 30);
   const js = XD('journal').list.filter(x => hit(x.title, x.text, (x.tags || []).join(' '), BK[x.kind].name)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
   const dl = (S.extra.diary?.list || []).filter(x => hit(x.text)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);
-  return (dl.length ? `<h2>Щоденник · ${dl.length}</h2>${listOr(dl.map(diaryRow), '')}` : '') + (cs.length ? `<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? `<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '') + moodSearch(hit) + goalSearch(hit);
+  return (dl.length ? _t`<h2>Щоденник · ${dl.length}</h2>${listOr(dl.map(diaryRow), '')}` : '') + (cs.length ? _t`<h2>Контакти · ${cs.length}</h2>${listOr(cs.map(contactRow), '')}` : '') + (js.length ? _t`<h2>Мрії, ідеї, сни · ${js.length}</h2>${listOr(js.map(jRow), '')}` : '') + moodSearch(hit) + goalSearch(hit);
 }
 
 /* ---------- boot ---------- */
@@ -2468,7 +2470,7 @@ const OCR_BASE = () => new URL('vendor/ocr/', location.href).href;
 function loadScript(src) {
   return new Promise((res, rej) => {
     if ([...document.scripts].some(s => s.src.endsWith(src))) return res();
-    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('не вдалося завантажити ' + src)); document.head.appendChild(s);
+    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(_t('не вдалося завантажити ') + src)); document.head.appendChild(s);
   });
 }
 async function ocrWorker() {
@@ -2489,7 +2491,7 @@ async function ocrWorker() {
 async function photoCanvas(file, max) {
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch (e) { const u = URL.createObjectURL(file); bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('це не схоже на фото')); i.src = u; }); }
+  catch (e) { const u = URL.createObjectURL(file); bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(_t('це не схоже на фото'))); i.src = u; }); }
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
@@ -2526,20 +2528,20 @@ function linesToDrafts(data) {
 }
 
 async function ocrLocal(file, st) {
-  st('Готую розпізнавач…');
-  PH.prog = m => { if (m.status === 'recognizing text') st('Розпізнаю текст… ' + Math.round(m.progress * 100) + '%'); else if (/load|initializ/i.test(m.status)) st('Завантажую розпізнавач' + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…')); };
+  st(_t('Готую розпізнавач…'));
+  PH.prog = m => { if (m.status === 'recognizing text') st(_t('Розпізнаю текст… ') + Math.round(m.progress * 100) + '%'); else if (/load|initializ/i.test(m.status)) st(_t('Завантажую розпізнавач') + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…')); };
   const w = await ocrWorker();
   const c = await photoCanvas(file, 2400);
-  st('Розпізнаю текст…');
+  st(_t('Розпізнаю текст…'));
   const { data } = await w.recognize(c, {}, { text: true, blocks: true });
   return { drafts: linesToDrafts(data), text: data.text || '' };
 }
 
 async function ocrClaude(file, st) {
-  st('Стискаю фото…');
+  st(_t('Стискаю фото…'));
   const c = await photoCanvas(file, 1568);
   const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
-  st('Надсилаю в Claude…');
+  st(_t('Надсилаю в Claude…'));
   const { default: Anthropic } = await import('./vendor/anthropic.min.js');
   const client = new Anthropic({ apiKey: lsGet('claudeKey'), dangerouslyAllowBrowser: true });
   const t = todayS();
@@ -2556,7 +2558,7 @@ async function ocrClaude(file, st) {
       output_config: { format: { type: 'json_schema', schema } },
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
-        { type: 'text', text: `This is a photo of handwritten or printed notes (usually Ukrainian, sometimes English or Russian). Read it carefully and turn it into a to-do list.
+        { type: 'text', text: _t`This is a photo of handwritten or printed notes (usually Ukrainian, sometimes English or Russian). Read it carefully and turn it into a to-do list.
 Rules:
 - One task per item or line of the list; join a line that clearly continues the previous one. Skip headings, dates written as headings, page numbers and crossed-out items.
 - Keep each title in the original language and wording, fix only obvious misreadings, start with a capital letter, no bullets or numbering.
@@ -2566,15 +2568,15 @@ Rules:
       ] }]
     });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new Error('ключ Claude не підходить. Перевір його в Меню → Справи з фото.');
-    if (e instanceof Anthropic.RateLimitError) throw new Error('забагато запитів або закінчився баланс ключа. Спробуй пізніше.');
-    if (e instanceof Anthropic.APIConnectionError) throw new Error('немає звʼязку з Claude. Без інтернету працює лише розпізнавання на пристрої.');
-    if (e instanceof Anthropic.APIError) throw new Error('Claude відповів помилкою' + (e.status ? ' ' + e.status : '') + '. ' + (e.error && e.error.error && e.error.error.message || ''));
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new Error(_t('ключ Claude не підходить. Перевір його в Меню → Справи з фото.'));
+    if (e instanceof Anthropic.RateLimitError) throw new Error(_t('забагато запитів або закінчився баланс ключа. Спробуй пізніше.'));
+    if (e instanceof Anthropic.APIConnectionError) throw new Error(_t('немає звʼязку з Claude. Без інтернету працює лише розпізнавання на пристрої.'));
+    if (e instanceof Anthropic.APIError) throw new Error(_t('Claude відповів помилкою') + (e.status ? ' ' + e.status : '') + '. ' + (e.error && e.error.error && e.error.error.message || ''));
     throw e;
   }
-  if (msg.stop_reason === 'refusal') throw new Error('Claude відмовився обробляти це фото.');
+  if (msg.stop_reason === 'refusal') throw new Error(_t('Claude відмовився обробляти це фото.'));
   const block = msg.content.find(b => b.type === 'text');
-  if (!block) throw new Error('Claude не повернув тексту.');
+  if (!block) throw new Error(_t('Claude не повернув тексту.'));
   const r = JSON.parse(block.text);
   const okD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : '', okT = s => /^\d{2}:\d{2}$/.test(s || '') ? s : '';
   return { text: r.text || '', drafts: (r.tasks || []).filter(x => x.title && x.title.trim()).map(x => ({ title: x.title.trim(), date: okD(x.date), time: okT(x.time), important: !!x.important, urgent: !!x.urgent, section: '' })) };
@@ -2583,7 +2585,7 @@ Rules:
 /* step 1: pick a photo */
 function photoTasks(preset = {}) {
   const mode = phMode();
-  const sh = openSheet(`${sheetHead('Справи з фото')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(_t('Справи з фото'))}<div class="sb">
     <p class="qhint" style="margin:0">Сфотографуй список справ або нотатки. Кожен рядок стане окремою справою, ти перевіриш їх і вибереш, що додати.</p>
     <div class="menu" style="padding:0">
       <label class="phbtn">${ICON.cam}Сфотографувати<input type="file" accept="image/*" capture="environment" hidden data-phfile></label>
@@ -2596,8 +2598,8 @@ function photoTasks(preset = {}) {
   </div>`);
   bindClose(sh);
   const hint = () => { const m = phMode(); sh.querySelector('#phHint').innerHTML = m === 'local'
-    ? 'Працює без інтернету, фото нікуди не надсилається. Друкований текст розпізнає добре, рукописний гірше: тоді спробуй Claude.'
-    : 'Фото буде надіслано в Anthropic (Claude) за твоїм ключем. Краще читає рукопис і сам знаходить дати.'; };
+    ? _t('Працює без інтернету, фото нікуди не надсилається. Друкований текст розпізнає добре, рукописний гірше: тоді спробуй Claude.')
+    : _t('Фото буде надіслано в Anthropic (Claude) за твоїм ключем. Краще читає рукопис і сам знаходить дати.'); };
   hint();
   sh.querySelectorAll('[data-phmode]').forEach(b => b.onclick = () => {
     if (b.dataset.phmode === 'claude' && !lsGet('claudeKey')) { photoSettings(); return; }
@@ -2613,7 +2615,7 @@ async function photoReview(files, preset = {}, prev = null) {
   const mode = phMode();
   const def = { date: preset.date || '', section: preset.section || '' };
   let busy = true;
-  const sh = openSheet(`${sheetHead('Знайдені справи')}<div class="sb" id="phBody">
+  const sh = openSheet(_t`${sheetHead(_t('Знайдені справи'))}<div class="sb" id="phBody">
     <div class="phwait"><div class="phspin"></div><div id="phSt">Готую…</div></div></div>
     <div class="btns"><button class="btn" data-phmore>Ще фото</button><button class="btn pri" data-phadd disabled>Додати вибрані</button></div>`,
     { full: true, sticky: true, onClose: () => { busy = false; } });
@@ -2622,7 +2624,7 @@ async function photoReview(files, preset = {}, prev = null) {
   const st = t => { const e = sh.querySelector('#phSt'); if (e) e.textContent = t; };
   try {
     for (let i = 0; i < files.length; i++) {
-      const pre = files.length > 1 ? `Фото ${i + 1} з ${files.length}. ` : '';
+      const pre = files.length > 1 ? _t`Фото ${i + 1} з ${files.length}. ` : '';
       const r = await (mode === 'claude' ? ocrClaude : ocrLocal)(files[i], t => st(pre + t));
       if (!busy) return;
       r.drafts.forEach(d => drafts.push({ ...d, date: d.date || def.date, section: d.section || def.section, on: !d.head, id: uid() }));
@@ -2630,24 +2632,24 @@ async function photoReview(files, preset = {}, prev = null) {
     }
   } catch (e) {
     if (!busy) return;
-    body.innerHTML = `<div class="empty">Не вийшло розпізнати: ${esc(e.message || e)}</div>`;
+    body.innerHTML = _t`<div class="empty">Не вийшло розпізнати: ${esc(e.message || e)}</div>`;
     if (!drafts.length) { addBtn.remove(); sh.querySelector('[data-phmore]').onclick = () => { closeSheet(); photoTasks(preset); }; return; }
   }
   if (!busy) return;
   const qSel = d => { const q = quadOf(d); return `<select class="in sm" data-phq="${d.id}" style="color:${q.c}">${QUADS.map(x => `<option value="${x.k}"${x === q ? ' selected' : ''}>${x.name}</option>`).join('')}</select>`; };
-  const row = d => `<div class="phrow${d.on ? '' : ' off'}" data-phid="${d.id}">
-    <button class="chk${d.on ? ' done' : ''}" data-phchk="${d.id}" aria-label="${d.on ? 'Не додавати' : 'Додати'}"><i></i></button>
+  const row = d => _t`<div class="phrow${d.on ? '' : ' off'}" data-phid="${d.id}">
+    <button class="chk${d.on ? ' done' : ''}" data-phchk="${d.id}" aria-label="${d.on ? _t('Не додавати') : _t('Додати')}"><i></i></button>
     <div class="phmain"><input class="in" data-pht="${d.id}" value="${esc(d.title)}" aria-label="Назва справи">
     <div class="phmeta"><input class="in sm" type="date" data-phd="${d.id}" value="${esc(d.date)}" aria-label="Дата">${qSel(d)}</div>
-    ${d.low ? '<small class="qhint" style="margin:0">Перевір: розпізнано нечітко</small>' : ''}</div></div>`;
-  const count = () => { const n = drafts.filter(d => d.on && d.title.trim()).length; addBtn.disabled = !n; addBtn.textContent = n ? `Додати вибрані · ${n}` : 'Нічого не вибрано'; };
+    ${d.low ? _t('<small class="qhint" style="margin:0">Перевір: розпізнано нечітко</small>') : ''}</div></div>`;
+  const count = () => { const n = drafts.filter(d => d.on && d.title.trim()).length; addBtn.disabled = !n; addBtn.textContent = n ? _t`Додати вибрані · ${n}` : _t('Нічого не вибрано'); };
   const draw = () => {
-    body.innerHTML = (drafts.length ? `<p class="qhint" style="margin:0">Зніми галочку з того, що не треба. Назву, дату і квадрат матриці можна змінити.</p>
+    body.innerHTML = (drafts.length ? _t`<p class="qhint" style="margin:0">Зніми галочку з того, що не треба. Назву, дату і квадрат матриці можна змінити.</p>
       <div class="fld"><span>Для всіх вибраних</span><div class="phmeta"><input class="in sm" type="date" id="phAllD" aria-label="Дата для всіх"><select class="in sm" id="phAllS">${secOptions(def.section)}</select></div></div>
       <div class="list">${drafts.map(row).join('')}</div>`
-      : `<div class="empty">Справ на фото не знайдено. ${mode === 'local' ? 'Якщо це рукопис, спробуй розпізнавання через Claude або сфотографуй ближче й рівніше, при доброму світлі.' : 'Спробуй інше фото.'}</div>`)
-      + `<button class="chip" data-phnew style="align-self:flex-start">${ICON.plus}Додати рядок вручну</button>`
-      + (texts.length ? `<details class="phraw"><summary>Розпізнаний текст</summary><pre>${esc(texts.join('\n\n— — —\n\n'))}</pre></details>` : '');
+      : _t`<div class="empty">Справ на фото не знайдено. ${mode === 'local' ? _t('Якщо це рукопис, спробуй розпізнавання через Claude або сфотографуй ближче й рівніше, при доброму світлі.') : _t('Спробуй інше фото.')}</div>`)
+      + _t`<button class="chip" data-phnew style="align-self:flex-start">${ICON.plus}Додати рядок вручну</button>`
+      + (texts.length ? _t`<details class="phraw"><summary>Розпізнаний текст</summary><pre>${esc(texts.join('\n\n— — —\n\n'))}</pre></details>` : '');
     const allD = body.querySelector('#phAllD'), allS = body.querySelector('#phAllS');
     if (allD) allD.onchange = () => { drafts.forEach(d => { if (d.on) d.date = allD.value; }); body.querySelectorAll('[data-phd]').forEach(i => { const d = drafts.find(x => x.id === i.dataset.phd); i.value = d.date; }); };
     if (allS) allS.onchange = () => { def.section = allS.value; drafts.forEach(d => { if (d.on) d.section = allS.value; }); };
@@ -2673,37 +2675,37 @@ async function photoReview(files, preset = {}, prev = null) {
   addBtn.onclick = async () => {
     const pick = drafts.filter(d => d.on && d.title.trim());
     for (const d of pick) await save('tasks', { id: uid(), title: d.title.trim(), notes: '', section: d.section || '', date: d.date || '', time: d.date ? d.time || '' : '', important: !!d.important, urgent: !!d.urgent, done: false, created: now() });
-    busy = false; closeSheet(); render(); toast(pick.length === 1 ? 'Справу додано' : `Додано справ: ${pick.length}`);
+    busy = false; closeSheet(); render(); toast(pick.length === 1 ? _t('Справу додано') : _t`Додано справ: ${pick.length}`);
   };
 }
 
 /* settings: Menu → Справи з фото */
 function photoSettings() {
   const key = lsGet('claudeKey');
-  const sh = openSheet(`${sheetHead('Справи з фото')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(_t('Справи з фото'))}<div class="sb">
     <p style="margin:0"><b>На пристрої</b> (за замовчуванням): текст розпізнається прямо в телефоні, без інтернету і без жодних акаунтів. Перший раз завантажується близько 6 МБ, далі працює офлайн.</p>
     <button class="btn" data-phwarm>Підготувати для роботи без інтернету</button>
     <hr style="border:0;border-top:1px solid var(--line);width:100%;margin:2px 0">
     <p style="margin:0"><b>Claude</b> (необовʼязково): набагато краще читає рукописний текст. Потрібен твій власний ключ Claude API.</p>
     <p class="qhint" style="margin:0;color:var(--acc)">Коли обрано Claude, фото надсилається в компанію Anthropic для розпізнавання. Ключ зберігається лише на цьому пристрої (у браузері), не потрапляє в експорт і нікуди більше не передається. Кожне фото коштує з твого балансу приблизно 1–3 центи.</p>
     <p class="qhint" style="margin:0">Ключ створюється на console.anthropic.com → API Keys (потрібно поповнити баланс). Починається з <code>sk-ant-</code>.</p>
-    <label class="fld"><span>Ключ Claude API</span><input class="in" type="password" id="ck" autocomplete="off" spellcheck="false" placeholder="${key ? 'збережено: ' + esc(key.slice(0, 10)) + '…' + esc(key.slice(-4)) : 'sk-ant-…'}"></label>
-  </div><div class="btns">${key ? '<button class="btn del" data-ckdel>Видалити ключ</button>' : ''}<button class="btn pri" data-cksave>Зберегти</button></div>`);
+    <label class="fld"><span>Ключ Claude API</span><input class="in" type="password" id="ck" autocomplete="off" spellcheck="false" placeholder="${key ? _t('збережено: ') + esc(key.slice(0, 10)) + '…' + esc(key.slice(-4)) : 'sk-ant-…'}"></label>
+  </div><div class="btns">${key ? _t('<button class="btn del" data-ckdel>Видалити ключ</button>') : ''}<button class="btn pri" data-cksave>Зберегти</button></div>`);
   bindClose(sh);
   sh.querySelector('[data-phwarm]').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
-    PH.prog = m => { b.textContent = 'Завантажую' + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…'); };
-    try { await ocrWorker(); b.textContent = 'Готово: працює без інтернету'; } catch (er) { b.disabled = false; b.textContent = 'Не вдалося. Спробувати ще раз'; }
+    PH.prog = m => { b.textContent = _t('Завантажую') + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…'); };
+    try { await ocrWorker(); b.textContent = _t('Готово: працює без інтернету'); } catch (er) { b.disabled = false; b.textContent = _t('Не вдалося. Спробувати ще раз'); }
   };
   sh.querySelector('[data-cksave]').onclick = () => {
     const v = sh.querySelector('#ck').value.trim();
     if (!v) { closeSheet(); return; }
-    if (!/^sk-ant-/.test(v)) { toast('Ключ має починатися з sk-ant-'); return; }
-    lsSet('claudeKey', v); lsSet('ocrMode', 'claude'); closeSheet(); toast('Ключ збережено. Розпізнавання: Claude');
+    if (!/^sk-ant-/.test(v)) { toast(_t('Ключ має починатися з sk-ant-')); return; }
+    lsSet('claudeKey', v); lsSet('ocrMode', 'claude'); closeSheet(); toast(_t('Ключ збережено. Розпізнавання: Claude'));
     document.querySelectorAll('[data-phmode]').forEach(x => x.classList.toggle('on', x.dataset.phmode === 'claude'));
   };
   const del = sh.querySelector('[data-ckdel]');
-  if (del) del.onclick = () => { lsSet('claudeKey', null); lsSet('ocrMode', 'local'); closeSheet(); toast('Ключ видалено');
+  if (del) del.onclick = () => { lsSet('claudeKey', null); lsSet('ocrMode', 'local'); closeSheet(); toast(_t('Ключ видалено'));
     document.querySelectorAll('[data-phmode]').forEach(x => x.classList.toggle('on', x.dataset.phmode === 'local')); };
 }
 
@@ -2711,40 +2713,40 @@ function photoSettings() {
 ICON.coin = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>';
 ICON.move = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>';
 const shopWhen = x => x.when === 'later' ? 'later' : 'today';
-const shopRow = x => `<div class="row${x.done ? ' done' : ''}" data-rx="shopping:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Куплено'}"><i></i></button>${shopDot(x)}<span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? 'Перенести в довгострокові' : 'Купити сьогодні'}" title="${shopWhen(x) === 'today' ? 'У довгострокові' : 'На сьогодні'}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
+const shopRow = x => _t`<div class="row${x.done ? ' done' : ''}" data-rx="shopping:${esc(x.id)}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span><button class="chk" data-shop="${esc(x.id)}" aria-label="${x.done ? _t('Повернути') : _t('Куплено')}"><i></i></button>${shopDot(x)}<span class="main"><span class="t">${esc(x.name)}</span></span>${x.done ? '' : `<button class="ib" data-shopmove="${esc(x.id)}" aria-label="${shopWhen(x) === 'today' ? _t('Перенести в довгострокові') : _t('Купити сьогодні')}" title="${shopWhen(x) === 'today' ? _t('У довгострокові') : _t('На сьогодні')}">${ICON.move}</button>`}<button class="ib" data-shopdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`;
 function shopView() {
   const tab = ui.shopTab || 'today';
   const L = X('shopping').list;
   const open = w => L.filter(x => !x.done && shopWhen(x) === w);
   const mine = open(tab), done = L.filter(x => x.done);
-  return `<div class="chips"><button class="chip${tab === 'today' ? ' on' : ''}" data-shoptab="today">На сьогодні · ${open('today').length}</button><button class="chip${tab === 'later' ? ' on' : ''}" data-shoptab="later">Довгострокові · ${open('later').length}</button></div>
-    <form class="list addf" data-addf="shopping" style="padding:10px;display:grid;gap:8px"><input class="in" name="name" placeholder="${tab === 'today' ? 'Що купити сьогодні? Можна кілька через кому' : 'Що купити колись: шини, подарунок, пилосос…'}" required enterkeyhint="done"><button class="btn pri">Додати</button></form>
-    <p class="qhint" style="margin:8px 0">${tab === 'today' ? 'Кнопка зі стрілками переносить покупку в довгострокові. Кольорова крапка = група, торкнись, щоб змінити.' : 'Довгострокові не зникають, доки не купиш. Стрілки переносять покупку на сьогодні.'}</p>` + shopBar(mine) +
-    shopList(mine, shopRow, tab === 'today' ? 'На сьогодні нічого купувати.' : 'Довгострокових покупок немає.', { filter: true }) +
-    (done.length ? `<h2>Куплено · ${done.length}</h2>` + listOr(done.map(shopRow), '') +
-      `<div class="two" style="margin-top:10px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-shopclear>Прибрати куплене</button></div>` : '');
+  return _t`<div class="chips"><button class="chip${tab === 'today' ? ' on' : ''}" data-shoptab="today">На сьогодні · ${open('today').length}</button><button class="chip${tab === 'later' ? ' on' : ''}" data-shoptab="later">Довгострокові · ${open('later').length}</button></div>
+    <form class="list addf" data-addf="shopping" style="padding:10px;display:grid;gap:8px"><input class="in" name="name" placeholder="${tab === 'today' ? _t('Що купити сьогодні? Можна кілька через кому') : _t('Що купити колись: шини, подарунок, пилосос…')}" required enterkeyhint="done"><button class="btn pri">Додати</button></form>
+    <p class="qhint" style="margin:8px 0">${tab === 'today' ? _t('Кнопка зі стрілками переносить покупку в довгострокові. Кольорова крапка = група, торкнись, щоб змінити.') : _t('Довгострокові не зникають, доки не купиш. Стрілки переносять покупку на сьогодні.')}</p>` + shopBar(mine) +
+    shopList(mine, shopRow, tab === 'today' ? _t('На сьогодні нічого купувати.') : _t('Довгострокових покупок немає.'), { filter: true }) +
+    (done.length ? _t`<h2>Куплено · ${done.length}</h2>` + listOr(done.map(shopRow), '') +
+      _t`<div class="two" style="margin-top:10px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-shopclear>Прибрати куплене</button></div>` : '');
 }
 
 /* ---------- finances: receipts, categories, totals ---------- */
 const BASE_CATS = [
-  { k: 'food', name: 'Їжа', c: '#4f6b2e' }, { k: 'fuel', name: 'Бензин', c: '#35577a' }, { k: 'home', name: 'Дім', c: '#b07a12' },
-  { k: 'health', name: 'Здоровʼя', c: '#a8322a' }, { k: 'car', name: 'Авто', c: '#6b4a2b' }, { k: 'other', name: 'Інше', c: '#857563' }
+  { k: 'food', name: _t('Їжа'), c: '#4f6b2e' }, { k: 'fuel', name: _t('Бензин'), c: '#35577a' }, { k: 'home', name: _t('Дім'), c: '#b07a12' },
+  { k: 'health', name: _t('Здоровʼя'), c: '#a8322a' }, { k: 'car', name: _t('Авто'), c: '#6b4a2b' }, { k: 'other', name: _t('Інше'), c: '#857563' }
 ];
 const CAT_COLORS = ['#8e4ec6', '#0f9fb5', '#d6409f', '#3e63dd', '#2f9e5b', '#d98a00', '#6b6f76', '#c2410c'];
 const finCats = () => [...BASE_CATS.slice(0, -1), ...(X('money').cats || []), BASE_CATS[BASE_CATS.length - 1]];
 const catOf = k => finCats().find(c => c.k === k) || BASE_CATS[BASE_CATS.length - 1];
-const money = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('uk-UA', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ₴';
+const money = n => (Math.round((+n || 0) * 100) / 100).toLocaleString(LOC, { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ₴';
 // own expenses + car bookmark records (read-only here)
 function allExpenses() {
   const out = (X('money').list || []).slice();
-  if (plugOn('car')) for (const c of X('car').list || []) out.push({ id: 'car:' + c.id, date: c.date, amount: +c.amount || 0, cat: c.kind === 'Пальне' ? 'fuel' : 'car', note: c.kind + (c.note ? ' · ' + c.note : ''), car: true });
+  if (plugOn('car')) for (const c of X('car').list || []) out.push({ id: 'car:' + c.id, date: c.date, amount: +c.amount || 0, cat: (c.kind === 'Пальне' || c.kind === _t('Пальне')) ? 'fuel' : 'car', note: c.kind + (c.note ? ' · ' + c.note : ''), car: true });
   return out;
 }
 function finRange() {
   const p = ui.finP || 'month', at = ui.finAt || todayS(), d = parseD(at);
   if (p === 'day') return { from: at, to: at, label: fmtDate(at) + ', ' + WDL[d.getDay()] };
   if (p === 'week') { const from = addDays(at, -((d.getDay() + 6) % 7)), to = addDays(from, 6); const a = parseD(from), b = parseD(to);
-    return { from, to, label: a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MONTHS_G[b.getMonth()]}` : `${a.getDate()} ${MONTHS_G[a.getMonth()]} – ${b.getDate()} ${MONTHS_G[b.getMonth()]}` }; }
+    return { from, to, label: a.getMonth() === b.getMonth() ? `${a.getDate()}–${dayMon(b)}` : `${dayMon(a)} – ${dayMon(b)}` }; }
   const from = at.slice(0, 8) + '01', to = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
   return { from, to, label: MONTHS[d.getMonth()][0].toUpperCase() + MONTHS[d.getMonth()].slice(1) + ' ' + d.getFullYear() };
 }
@@ -2769,20 +2771,20 @@ function finView() {
     const per = days.map(d => L.filter(x => x.date === d).reduce((s, x) => s + (+x.amount || 0), 0)); const m = Math.max(...per, 1);
     cols = `<div class="fcols" style="--n:${days.length}" aria-hidden="true">${days.map((d, i) => `<i style="height:${Math.max(per[i] ? 6 : 2, per[i] / m * 100)}%"${d === t ? ' class="now"' : ''} title="${esc(fmtDate(d))}: ${esc(money(per[i]))}"></i>`).join('')}</div>`;
   }
-  return `<div class="two" style="margin-bottom:10px"><button class="btn pri" data-receipt>${ICON.cam}Фото чека</button><button class="btn" data-expadd>${ICON.plus}Витрата</button></div>
+  return _t`<div class="two" style="margin-bottom:10px"><button class="btn pri" data-receipt>${ICON.cam}Фото чека</button><button class="btn" data-expadd>${ICON.plus}Витрата</button></div>
     <div class="fsum"><div><span class="qhint">Сьогодні</span><b>${money(sumIn(t, t))}</b></div><div><span class="qhint">Тиждень</span><b>${money(sumIn(wk, addDays(wk, 6)))}</b></div><div><span class="qhint">Місяць</span><b>${money(sumIn(t.slice(0, 8) + '01', t.slice(0, 8) + '31'))}</b></div></div>
-    <div class="chips" style="margin-top:12px">${[['day', 'День'], ['week', 'Тиждень'], ['month', 'Місяць']].map(([k, n]) => `<button class="chip${p === k ? ' on' : ''}" data-finp="${k}">${n}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:12px">${[['day', _t('День')], ['week', _t('Тиждень')], ['month', _t('Місяць')]].map(([k, n]) => `<button class="chip${p === k ? ' on' : ''}" data-finp="${k}">${n}</button>`).join('')}</div>
     <div class="fnav"><button class="ib" data-finmove="-1" aria-label="Попередній">${ICON.l}</button><button class="fper" data-finnow>${esc(r.label)}</button><button class="ib" data-finmove="1" aria-label="Наступний">${ICON.r}</button></div>
     <div class="list" style="padding:14px 14px 10px"><div class="ftot"><span>Усього</span><b>${money(total)}</b></div>${cols}
-      ${rows.length ? `<div class="fbars">${rows.map(x => `<div class="fbar"><div class="fl"><span><i class="dot" style="background:${x.c.c}"></i>${esc(x.c.name)}</span><b>${money(x.v)}</b><small>${Math.round(x.v / (total || 1) * 100)}%</small></div><div class="ft"><i style="width:${Math.max(2, x.v / max * 100)}%;background:${x.c.c}"></i></div></div>`).join('')}</div>` : '<div class="empty" style="padding:8px 0">Витрат за цей період немає.</div>'}</div>
+      ${rows.length ? `<div class="fbars">${rows.map(x => `<div class="fbar"><div class="fl"><span><i class="dot" style="background:${x.c.c}"></i>${esc(x.c.name)}</span><b>${money(x.v)}</b><small>${Math.round(x.v / (total || 1) * 100)}%</small></div><div class="ft"><i style="width:${Math.max(2, x.v / max * 100)}%;background:${x.c.c}"></i></div></div>`).join('')}</div>` : _t('<div class="empty" style="padding:8px 0">Витрат за цей період немає.</div>')}</div>
     <h2>Витрати · ${L.length}</h2>` +
-    listOr(L.map(x => { const c = catOf(x.cat); return `<button class="row" data-expopen="${esc(x.id)}"><i class="dot" style="background:${c.c};width:12px;height:12px"></i><span class="main"><span class="t">${esc(x.note || c.name)}</span><span class="s"><span>${esc(c.name)}</span><span>${esc(fmtDate(x.date))}</span>${x.photo ? '<span>📷 чек</span>' : ''}${x.car ? '<span>із закладки «Авто»</span>' : ''}</span></span><b class="famt">${money(x.amount)}</b></button>`; }), 'Тут зʼявляться витрати. Сфотографуй чек або додай витрату вручну.') +
-    `<div class="two" style="margin-top:12px"><button class="btn" data-fincats>Категорії</button><button class="btn" data-fincsv>Таблиця CSV</button></div>
+    listOr(L.map(x => { const c = catOf(x.cat); return `<button class="row" data-expopen="${esc(x.id)}"><i class="dot" style="background:${c.c};width:12px;height:12px"></i><span class="main"><span class="t">${esc(x.note || c.name)}</span><span class="s"><span>${esc(c.name)}</span><span>${esc(fmtDate(x.date))}</span>${x.photo ? _t('<span>📷 чек</span>') : ''}${x.car ? _t('<span>із закладки «Авто»</span>') : ''}</span></span><b class="famt">${money(x.amount)}</b></button>`; }), _t('Тут зʼявляться витрати. Сфотографуй чек або додай витрату вручну.')) +
+    _t`<div class="two" style="margin-top:12px"><button class="btn" data-fincats>Категорії</button><button class="btn" data-fincsv>Таблиця CSV</button></div>
     <p class="qhint" style="margin:10px 0 0">Усе зберігається лише на цьому пристрої. Чеки й витрати входять у резервну копію (Меню → Експорт).</p>`;
 }
 async function finClick(d, el) {
   if (d.shoptab) { ui.shopTab = d.shoptab; render(); return true; }
-  if (d.shopmove) { const x = X('shopping').list.find(x => x.id === d.shopmove); if (x) { x.when = shopWhen(x) === 'today' ? 'later' : 'today'; await saveX('shopping'); render(); toast(x.when === 'today' ? 'Купити сьогодні' : 'Перенесено в довгострокові'); } return true; }
+  if (d.shopmove) { const x = X('shopping').list.find(x => x.id === d.shopmove); if (x) { x.when = shopWhen(x) === 'today' ? 'later' : 'today'; await saveX('shopping'); render(); toast(x.when === 'today' ? _t('Купити сьогодні') : _t('Перенесено в довгострокові')); } return true; }
   if (d.shopdel) { X('shopping').list = X('shopping').list.filter(x => x.id !== d.shopdel); await saveX('shopping'); render(); return true; }
   if ('shopspent' in d) { const L = X('shopping').list.filter(x => x.done); editExpense(null, { cat: shopFinCat(L), note: L.map(x => x.name).join(', ').slice(0, 120) }); return true; }
   if ('receipt' in d) { receiptPick(); return true; }
@@ -2798,7 +2800,7 @@ async function finClick(d, el) {
 
 /* photo of a receipt: pick → compress & store → editor fills sum/date/category from OCR */
 function receiptPick() {
-  const sh = openSheet(`${sheetHead('Фото чека')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(_t('Фото чека'))}<div class="sb">
     <p class="qhint" style="margin:0">Фото зберігається лише на цьому пристрої. Суму, дату й категорію я спробую прочитати з чека, ти перевіриш.</p>
     <div class="menu" style="padding:0">
       <label class="phbtn">${ICON.cam}Сфотографувати чек<input type="file" accept="image/*" capture="environment" hidden data-rcfile></label>
@@ -2863,13 +2865,13 @@ async function receiptClaude(file) {
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
       { type: 'text', text: `This is a photo of a shop receipt (usually Ukrainian). Return the final total paid, the purchase date (today is ${todayS()}), the shop name, and the best spending category: ${cats.map(c => c.k + ' = ' + c.name).join(', ')}.` }] }]
   });
-  const block = msg.content.find(b => b.type === 'text'); if (!block) throw new Error('порожня відповідь');
+  const block = msg.content.find(b => b.type === 'text'); if (!block) throw new Error(_t('порожня відповідь'));
   const r = JSON.parse(block.text);
   return { amount: +r.total || 0, date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= todayS() ? r.date : '', cat: r.category || '', store: r.store || '' };
 }
 async function readReceipt(file, st) {
-  if (phMode() === 'claude') { try { st('Claude читає чек…'); return await receiptClaude(file); } catch (e) { st('Claude недоступний, читаю на пристрої…'); } }
-  PH.prog = m => { if (m.status === 'recognizing text') st('Читаю чек… ' + Math.round(m.progress * 100) + '%'); else if (/load|initializ/i.test(m.status)) st('Готую розпізнавач' + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…')); };
+  if (phMode() === 'claude') { try { st(_t('Claude читає чек…')); return await receiptClaude(file); } catch (e) { st(_t('Claude недоступний, читаю на пристрої…')); } }
+  PH.prog = m => { if (m.status === 'recognizing text') st(_t('Читаю чек… ') + Math.round(m.progress * 100) + '%'); else if (/load|initializ/i.test(m.status)) st(_t('Готую розпізнавач') + (m.progress ? ' ' + Math.round(m.progress * 100) + '%' : '…')); };
   const w = await ocrWorker();
   const c = await photoCanvas(file, 2400);
   const { data } = await w.recognize(c);
@@ -2878,7 +2880,7 @@ async function readReceipt(file, st) {
 
 async function photoURL(id) { const p = id && await dbGet('photos', id); return p && p.blob ? URL.createObjectURL(p.blob) : ''; }
 function showPhoto(url) {
-  const sh = openSheet(`${sheetHead('Чек')}<div class="sb" style="align-items:center"><img src="${url}" alt="Фото чека" style="max-width:100%;border-radius:10px"></div>`, { full: true });
+  const sh = openSheet(_t`${sheetHead(_t('Чек'))}<div class="sb" style="align-items:center"><img src="${url}" alt="Фото чека" style="max-width:100%;border-radius:10px"></div>`, { full: true });
   bindClose(sh);
 }
 async function editExpense(id, preset = {}) {
@@ -2887,15 +2889,15 @@ async function editExpense(id, preset = {}) {
   const file = preset.file || null;
   let touched = { amount: !!old, date: !!old, cat: !!old || !!preset.cat }, url = old ? await photoURL(old.photo) : file ? URL.createObjectURL(file) : '';
   const catChips = () => finCats().map(c => `<button type="button" class="chip${x.cat === c.k ? ' on' : ''}" data-ecat="${c.k}"><i class="dot" style="background:${c.c}"></i>${esc(c.name)}</button>`).join('');
-  const sh = openSheet(`${sheetHead(old ? 'Витрата' : file ? 'Новий чек' : 'Нова витрата')}<div class="sb">
-    ${url ? `<button class="rcimg" data-eimg><img src="${url}" alt="Фото чека"></button>` : ''}
-    ${file ? '<div class="rcst" id="rcSt"><div class="phspin"></div><span>Читаю чек…</span></div>' : ''}
+  const sh = openSheet(_t`${sheetHead(old ? _t('Витрата') : file ? _t('Новий чек') : _t('Нова витрата'))}<div class="sb">
+    ${url ? _t`<button class="rcimg" data-eimg><img src="${url}" alt="Фото чека"></button>` : ''}
+    ${file ? _t('<div class="rcst" id="rcSt"><div class="phspin"></div><span>Читаю чек…</span></div>') : ''}
     <div class="two"><label class="fld"><span>Сума, ₴</span><input class="in" id="eAmt" type="number" inputmode="decimal" step="0.01" min="0" value="${x.amount || ''}" placeholder="0" ${file ? '' : 'autofocus'}></label>
     <label class="fld"><span>Дата</span><input class="in" id="eDate" type="date" value="${esc(x.date)}"></label></div>
     <div class="fld"><span>Категорія</span><div class="chips" style="flex-wrap:wrap;padding:0" id="eCats">${catChips()}</div></div>
     <label class="fld"><span>Нотатка</span><input class="in" id="eNote" value="${esc(x.note)}" placeholder="Магазин або що купив"></label>
-    ${!url ? `<label class="chip" style="align-self:flex-start">${ICON.cam}Додати фото чека<input type="file" accept="image/*" hidden id="eFile"></label>` : ''}
-  </div><div class="btns">${old ? '<button class="btn del" data-edel>Видалити</button>' : ''}<button class="btn pri" data-esave>Зберегти</button></div>`,
+    ${!url ? _t`<label class="chip" style="align-self:flex-start">${ICON.cam}Додати фото чека<input type="file" accept="image/*" hidden id="eFile"></label>` : ''}
+  </div><div class="btns">${old ? _t('<button class="btn del" data-edel>Видалити</button>') : ''}<button class="btn pri" data-esave>Зберегти</button></div>`,
     { onClose: () => { alive = false; if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); } });
   let alive = true, newFile = file;
   bindClose(sh);
@@ -2907,20 +2909,20 @@ async function editExpense(id, preset = {}) {
   if (preset.keep) { Object.assign(x, preset.keep); $e('#eAmt').value = x.amount || ''; $e('#eDate').value = x.date; $e('#eNote').value = x.note; touched = { amount: !!x.amount, date: true, cat: true }; $e('#eCats').innerHTML = catChips(); }
   $e('[data-esave]').onclick = async () => {
     const amt = Math.round((parseFloat(String($e('#eAmt').value).replace(',', '.')) || 0) * 100) / 100;
-    if (!(amt > 0)) { toast('Вкажи суму'); $e('#eAmt').focus(); return; }
+    if (!(amt > 0)) { toast(_t('Вкажи суму')); $e('#eAmt').focus(); return; }
     const btn = $e('[data-esave]'); btn.disabled = true;
     try {
       if (newFile) { const pid = await storePhoto(newFile); if (x.photo && x.photo !== pid) await dbDel('photos', x.photo); x.photo = pid; }
-    } catch (e) { toast('Фото не вдалося зберегти: ' + (e.message || e)); }
+    } catch (e) { toast(_t('Фото не вдалося зберегти: ') + (e.message || e)); }
     Object.assign(x, { amount: amt, date: $e('#eDate').value || todayS(), note: $e('#eNote').value.trim(), updated: now() });
     const i = M.list.findIndex(z => z.id === x.id); if (i >= 0) M.list[i] = x; else M.list.push(x);
-    await saveX('money'); closeSheet(); render(); toast(old ? 'Збережено' : 'Витрату записано: ' + money(amt));
+    await saveX('money'); closeSheet(); render(); toast(old ? _t('Збережено') : _t('Витрату записано: ') + money(amt));
   };
   const del = $e('[data-edel]');
   if (del) del.onclick = async () => {
-    if (!await confirmBox('Видалити цю витрату' + (old.photo ? ' разом із фото чека' : '') + '?', 'Видалити')) return;
+    if (!await confirmBox(_t('Видалити цю витрату') + (old.photo ? _t(' разом із фото чека') : '') + '?', _t('Видалити'))) return;
     if (old.photo) await dbDel('photos', old.photo);
-    M.list = M.list.filter(z => z.id !== old.id); await saveX('money'); closeSheet(); render(); toast('Видалено');
+    M.list = M.list.filter(z => z.id !== old.id); await saveX('money'); closeSheet(); render(); toast(_t('Видалено'));
   };
   if (file) {
     const st = t => { const e = $e('#rcSt span'); if (e) e.textContent = t; };
@@ -2928,22 +2930,22 @@ async function editExpense(id, preset = {}) {
       const r = await readReceipt(file, st);
       if (!alive) return;
       const got = [];
-      if (r.amount && !touched.amount) { $e('#eAmt').value = r.amount; got.push('суму'); }
-      if (r.date && !touched.date) { $e('#eDate').value = r.date; got.push('дату'); }
-      if (r.cat && !touched.cat && finCats().some(c => c.k === r.cat)) { x.cat = r.cat; $e('#eCats').innerHTML = catChips(); got.push('категорію'); }
+      if (r.amount && !touched.amount) { $e('#eAmt').value = r.amount; got.push(_t('суму')); }
+      if (r.date && !touched.date) { $e('#eDate').value = r.date; got.push(_t('дату')); }
+      if (r.cat && !touched.cat && finCats().some(c => c.k === r.cat)) { x.cat = r.cat; $e('#eCats').innerHTML = catChips(); got.push(_t('категорію')); }
       if (r.store && !$e('#eNote').value) $e('#eNote').value = r.store;
-      const box = $e('#rcSt'); if (box) box.innerHTML = got.length ? `<span>Прочитав ${got.join(', ')}. Перевір і збережи.</span>` : '<span>Не вдалося прочитати суму. Введи її вручну, фото чека збережеться.</span>';
+      const box = $e('#rcSt'); if (box) box.innerHTML = got.length ? _t`<span>Прочитав ${got.join(', ')}. Перевір і збережи.</span>` : _t('<span>Не вдалося прочитати суму. Введи її вручну, фото чека збережеться.</span>');
     } catch (e) {
-      const box = $e('#rcSt'); if (box && alive) box.innerHTML = `<span>Розпізнати не вийшло (${esc(e.message || e)}). Введи суму вручну, фото збережеться.</span>`;
+      const box = $e('#rcSt'); if (box && alive) box.innerHTML = _t`<span>Розпізнати не вийшло (${esc(e.message || e)}). Введи суму вручну, фото збережеться.</span>`;
     }
   }
 }
 
 function finCatsSheet() {
   const M = X('money'); M.cats = M.cats || [];
-  const draw = () => `${sheetHead('Категорії витрат')}<div class="sb">
-    <div class="list">${BASE_CATS.map(c => `<div class="row"><i class="dot" style="background:${c.c};width:14px;height:14px"></i><span class="main"><span class="t">${esc(c.name)}</span></span><small class="qhint">основна</small></div>`).join('')}
-    ${M.cats.map(c => `<div class="row"><i class="dot" style="background:${c.c};width:14px;height:14px"></i><span class="main"><span class="t">${esc(c.name)}</span></span><button class="ib" data-catdel="${esc(c.k)}" aria-label="Видалити">${ICON.x}</button></div>`).join('')}</div>
+  const draw = () => _t`${sheetHead(_t('Категорії витрат'))}<div class="sb">
+    <div class="list">${BASE_CATS.map(c => _t`<div class="row"><i class="dot" style="background:${c.c};width:14px;height:14px"></i><span class="main"><span class="t">${esc(c.name)}</span></span><small class="qhint">основна</small></div>`).join('')}
+    ${M.cats.map(c => _t`<div class="row"><i class="dot" style="background:${c.c};width:14px;height:14px"></i><span class="main"><span class="t">${esc(c.name)}</span></span><button class="ib" data-catdel="${esc(c.k)}" aria-label="Видалити">${ICON.x}</button></div>`).join('')}</div>
     <form class="list" id="catAdd" style="padding:10px;display:grid;gap:8px"><input class="in" name="name" placeholder="Нова категорія: діти, одяг, подарунки…" required maxlength="30"><button class="btn pri">Додати категорію</button></form>
   </div>`;
   const sh = openSheet(draw());
@@ -2951,12 +2953,12 @@ function finCatsSheet() {
     bindClose(sh);
     sh.querySelector('#catAdd').onsubmit = async e => {
       e.preventDefault(); const name = new FormData(e.target).get('name').trim(); if (!name) return;
-      if (finCats().some(c => c.name.toLowerCase() === name.toLowerCase())) { toast('Така категорія вже є'); return; }
+      if (finCats().some(c => c.name.toLowerCase() === name.toLowerCase())) { toast(_t('Така категорія вже є')); return; }
       M.cats.push({ k: 'c' + uid(), name, c: CAT_COLORS[M.cats.length % CAT_COLORS.length] }); await saveX('money'); sh.innerHTML = draw(); bind(); render();
     };
     sh.querySelectorAll('[data-catdel]').forEach(b => b.onclick = async () => {
       const k = b.dataset.catdel, n = M.list.filter(x => x.cat === k).length;
-      if (!await confirmBox(`Видалити категорію?${n ? ` Витрати (${n}) перейдуть в «Інше».` : ''}`, 'Видалити')) return;
+      if (!await confirmBox(_t`Видалити категорію?${n ? _t` Витрати (${n}) перейдуть в «Інше».` : ''}`, _t('Видалити'))) return;
       M.cats = M.cats.filter(c => c.k !== k); M.list.forEach(x => { if (x.cat === k) x.cat = 'other'; }); await saveX('money'); sh.innerHTML = draw(); bind(); render();
     });
   };
@@ -2965,26 +2967,26 @@ function finCatsSheet() {
 async function finCsv() {
   const r = finRange(), q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
   const L = allExpenses().filter(x => x.date >= r.from && x.date <= r.to).sort((a, b) => a.date.localeCompare(b.date));
-  if (!L.length) { toast('За цей період витрат немає'); return; }
-  const csv = '﻿' + ['Дата;Категорія;Сума;Нотатка;Фото чека', ...L.map(x => [x.date, q(catOf(x.cat).name), String(x.amount).replace('.', ','), q(x.note), x.photo ? 'так' : ''].join(';'))].join('\r\n');
+  if (!L.length) { toast(_t('За цей період витрат немає')); return; }
+  const csv = '﻿' + [_t('Дата;Категорія;Сума;Нотатка;Фото чека'), ...L.map(x => [x.date, q(catOf(x.cat).name), String(x.amount).replace('.', ','), q(x.note), x.photo ? _t('так') : ''].join(';'))].join('\r\n');
   const name = `vytraty-${r.from}_${r.to}.csv`;
   const file = new File([csv], name, { type: 'text/csv' });
   if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  toast('Таблицю збережено');
+  toast(_t('Таблицю збережено'));
 }
 
 /* ---------- wave 2: travel planner (ribbon «Подорожі») ----------
    extra.trips = { list: [trip], scratched: [ISO2] }; trip photos live in the IDB 'photos' store (exported with the backup).
    The scratch map uses vendor/world.js (simplified Natural Earth borders), loaded only when needed and precached by the SW. */
-BK.trips = { name: 'Подорожі', hint: 'майбутні, зараз і де вже був', c: '#2e6b8a' };
-BK.mood = { name: 'Настрій', hint: 'настрій дня, добрі справи, вдячність', c: '#b8652a' };
+BK.trips = { name: _t('Подорожі'), hint: _t('майбутні, зараз і де вже був'), c: '#2e6b8a' };
+BK.mood = { name: _t('Настрій'), hint: _t('настрій дня, добрі справи, вдячність'), c: '#b8652a' };
 ui.tripTab = ''; ui.mapV = 'world'; ui.moodM = '';
 const XT = () => { const T = S.extra.trips = S.extra.trips || {}; T.list = T.list || []; T.scratched = T.scratched || []; return T; };
 const XM = () => { const M = S.extra.mood = S.extra.mood || {}; M.days = M.days || {}; return M; };
 const saveE = async k => { await dbPut('extra', { id: k, data: S.extra[k] }); };
-let RNAMES = null; try { RNAMES = new Intl.DisplayNames(['uk'], { type: 'region' }); } catch (e) {}
-const ccName = c => { if (!c) return ''; if (c === 'XK') return 'Косово'; try { return RNAMES ? RNAMES.of(c) : c; } catch (e) { return c; } };
+let RNAMES = null; try { RNAMES = new Intl.DisplayNames([LANG], { type: 'region' }); } catch (e) {}
+const ccName = c => { if (!c) return ''; if (c === 'XK') return _t('Косово'); try { return RNAMES ? RNAMES.of(c) : c; } catch (e) { return c; } };
 const flag = c => /^[A-Z]{2}$/.test(c || '') ? String.fromCodePoint(...[...c].map(ch => 127397 + ch.charCodeAt(0))) : '';
 const GEO = { rings: null };
 async function world() {
@@ -3016,19 +3018,19 @@ function tripDates(t) {
   if (!t.from) return '';
   const a = parseD(t.from), b = t.to && t.to !== t.from ? parseD(t.to) : null, cy = new Date().getFullYear();
   const y = x => x.getFullYear() !== cy ? ' ' + x.getFullYear() : '';
-  if (!b) return `${a.getDate()} ${MONTHS_G[a.getMonth()]}${y(a)}`;
-  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${b.getDate()} ${MONTHS_G[b.getMonth()]}${y(b)}`;
-  return `${a.getDate()} ${MONTHS_G[a.getMonth()]}${a.getFullYear() !== b.getFullYear() ? ' ' + a.getFullYear() : ''} – ${b.getDate()} ${MONTHS_G[b.getMonth()]}${y(b)}`;
+  if (!b) return `${dayMon(a)}${y(a)}`;
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate()}–${dayMon(b)}${y(b)}`;
+  return `${dayMon(a)}${a.getFullYear() !== b.getFullYear() ? ' ' + a.getFullYear() : ''} – ${dayMon(b)}${y(b)}`;
 }
 function tripWhen(t) {
   const d = todayS(), st = tripSt(t, d);
-  if (!t.from) return st === 'past' ? 'уже відбулась' : 'дати ще не вибрані';
-  if (st === 'now') { const n = dayDiff(t.from, d) + 1, all = dayDiff(t.from, t.to || t.from) + 1; return all > 1 ? `день ${n} з ${all}` : 'сьогодні'; }
-  if (st === 'next') { const n = dayDiff(d, t.from); return n === 1 ? 'завтра' : n < 60 ? `через ${n} дн.` : n < 365 ? `через ${Math.round(n / 30)} міс.` : `через ${Math.round(n / 365)} р.`; }
-  const n = dayDiff(t.to || t.from, d); return n < 1 ? 'щойно' : n < 45 ? `${n} дн. тому` : n < 365 ? `${Math.round(n / 30)} міс. тому` : `${Math.floor(n / 365)} р. тому`;
+  if (!t.from) return st === 'past' ? _t('уже відбулась') : _t('дати ще не вибрані');
+  if (st === 'now') { const n = dayDiff(t.from, d) + 1, all = dayDiff(t.from, t.to || t.from) + 1; return all > 1 ? _t`день ${n} з ${all}` : _t('сьогодні'); }
+  if (st === 'next') { const n = dayDiff(d, t.from); return n === 1 ? _t('завтра') : n < 60 ? _t`через ${n} дн.` : n < 365 ? _t`через ${Math.round(n / 30)} міс.` : _t`через ${Math.round(n / 365)} р.`; }
+  const n = dayDiff(t.to || t.from, d); return n < 1 ? _t('щойно') : n < 45 ? _t`${n} дн. тому` : n < 365 ? _t`${Math.round(n / 30)} міс. тому` : _t`${Math.floor(n / 365)} р. тому`;
 }
-const tripName = t => t.title || t.place || ccName(t.cc) || 'Подорож';
-const starsH = (n, attr) => `<span class="stars">${[1, 2, 3, 4, 5].map(i => attr ? `<button type="button" class="st${i <= n ? ' on' : ''}" ${attr}="${i}" aria-label="${i} з 5">${IC.star}</button>` : `<i class="st${i <= n ? ' on' : ''}">${IC.star}</i>`).join('')}</span>`;
+const tripName = t => t.title || t.place || ccName(t.cc) || _t('Подорож');
+const starsH = (n, attr) => `<span class="stars">${[1, 2, 3, 4, 5].map(i => attr ? _t`<button type="button" class="st${i <= n ? ' on' : ''}" ${attr}="${i}" aria-label="${i} з 5">${IC.star}</button>` : `<i class="st${i <= n ? ' on' : ''}">${IC.star}</i>`).join('')}</span>`;
 const phUrls = new Map();
 async function phUrl(id) { if (!phUrls.has(id)) phUrls.set(id, await photoURL(id)); return phUrls.get(id); }
 function fillThumbs(root = document) { root.querySelectorAll('img[data-ph]:not([src])').forEach(async im => { const u = await phUrl(im.dataset.ph); if (u) im.src = u; else im.replaceWith(Object.assign(document.createElement('span'), { className: im.className + ' tflag', textContent: '🧭' })); }); }
@@ -3037,7 +3039,7 @@ function tripRow(t) {
   const where = [t.place, ccName(t.cc)].filter(Boolean).join(', ');
   return `<button class="row trow" data-trip="${esc(t.id)}">${t.photos && t.photos.length ? `<img class="tthumb" data-ph="${esc(t.photos[0])}" alt="">` : `<span class="tthumb tflag">${flag(t.cc) || '🧭'}</span>`}
     <span class="main"><span class="t" data-ink="${esc(t.id)}">${esc(tripName(t))}</span>
-    <span class="s">${where && where !== tripName(t) ? `<span>${esc(where)}</span>` : ''}${t.from ? `<span>${esc(tripDates(t))}</span>` : ''}<span${st === 'now' ? ' class="over"' : ''}>${esc(tripWhen(t))}</span>${P.length && st !== 'past' ? `<span>готово ${done}/${P.length}</span>` : ''}${t.stars ? starsH(t.stars) : ''}</span></span></button>`;
+    <span class="s">${where && where !== tripName(t) ? `<span>${esc(where)}</span>` : ''}${t.from ? `<span>${esc(tripDates(t))}</span>` : ''}<span${st === 'now' ? ' class="over"' : ''}>${esc(tripWhen(t))}</span>${P.length && st !== 'past' ? _t`<span>готово ${done}/${P.length}</span>` : ''}${t.stars ? starsH(t.stars) : ''}</span></span></button>`;
 }
 function tripGroups() {
   const d = todayS(), by = { next: [], now: [], past: [] };
@@ -3056,14 +3058,14 @@ function visitedSets() {
 function vTrips() {
   const by = tripGroups();
   const tab = ui.tripTab || (by.now.length ? 'now' : 'next');
-  const tabs = [['next', 'Майбутні', by.next.length], ['now', 'Зараз', by.now.length], ['past', 'Були', by.past.length], ['map', 'Мапа', '']];
+  const tabs = [['next', _t('Майбутні'), by.next.length], ['now', _t('Зараз'), by.now.length], ['past', _t('Були'), by.past.length], ['map', _t('Мапа'), '']];
   let h = bkStrip('trips') + `<div class="seg tseg">${tabs.map(([k, n, c]) => `<button class="${tab === k ? 'on' : ''}" data-ttab="${k}">${n}${c ? ` <small>${c}</small>` : ''}</button>`).join('')}</div>`;
   if (tab === 'map') return h + mapPage();
-  const empty = { next: 'Тут живуть плани й мрії про поїздки. Додай першу подорож: навіть без дат.', now: 'Зараз ти вдома. Коли настануть дати подорожі, вона сама переїде сюди.', past: 'Тут збиратимуться спогади: враження, зірочки, фото й координати.' }[tab];
-  h += `<button class="btn" data-tripnew style="width:100%;margin-bottom:10px">+ Нова подорож</button>` + listOr(by[tab].map(tripRow), empty);
+  const empty = { next: _t('Тут живуть плани й мрії про поїздки. Додай першу подорож: навіть без дат.'), now: _t('Зараз ти вдома. Коли настануть дати подорожі, вона сама переїде сюди.'), past: _t('Тут збиратимуться спогади: враження, зірочки, фото й координати.') }[tab];
+  h += _t`<button class="btn" data-tripnew style="width:100%;margin-bottom:10px">+ Нова подорож</button>` + listOr(by[tab].map(tripRow), empty);
   if (tab === 'past' && by.past.length) {
     const { V } = visitedSets(); const cities = new Set(by.past.map(t => (t.place || '').trim().toLowerCase()).filter(Boolean));
-    h += `<p class="qhint" style="margin:10px 0 0">Відкрито країн: ${V.size}, міст і місць: ${cities.size}. Усе видно на вкладці «Мапа».</p>`;
+    h += _t`<p class="qhint" style="margin:10px 0 0">Відкрито країн: ${V.size}, міст і місць: ${cities.size}. Усе видно на вкладці «Мапа».</p>`;
   }
   return h;
 }
@@ -3075,42 +3077,42 @@ function mapPage() {
   const places = [...new Map([...by.past, ...by.now].filter(t => t.place).map(t => [t.place.trim().toLowerCase(), t])).values()];
   const pct = Math.round(V.size / 195 * 1000) / 10;
   const tile = (c, cls) => `<button class="ctile ${cls}" data-cctile="${c}"><span>${flag(c)}</span>${esc(ccName(c))}</button>`;
-  return `<div class="fsum" style="margin-bottom:10px"><div><span class="qhint">Країн</span><b>${V.size}</b></div><div><span class="qhint">Місць</span><b>${places.length}</b></div><div><span class="qhint">Світу</span><b>${String(pct).replace('.', ',')}%</b></div></div>
-    <div class="chips">${[['world', 'Світ'], ['europe', 'Європа'], ['ukraine', 'Україна']].map(([k, n]) => `<button class="chip${ui.mapV === k ? ' on' : ''}" data-mapv="${k}">${n}</button>`).join('')}</div>
+  return _t`<div class="fsum" style="margin-bottom:10px"><div><span class="qhint">Країн</span><b>${V.size}</b></div><div><span class="qhint">Місць</span><b>${places.length}</b></div><div><span class="qhint">Світу</span><b>${String(pct).replace('.', ',')}%</b></div></div>
+    <div class="chips">${[['world', _t('Світ')], ['europe', _t('Європа')], ['ukraine', _t('Україна')]].map(([k, n]) => `<button class="chip${ui.mapV === k ? ' on' : ''}" data-mapv="${k}">${n}</button>`).join('')}</div>
     <div class="smap" id="smap"><div class="phwait" style="padding:30px"><div class="phspin"></div>Розгортаю мапу…</div></div>
     <p class="qhint" style="margin:8px 0 0">Країни з минулих подорожей стираються самі. Торкнись країни, щоб стерти її вручну або повернути позолоту.</p>
-    <h2>Стерті країни · ${V.size}</h2>${V.size ? `<div class="ctiles">${[...V].sort((a, b) => ccName(a).localeCompare(ccName(b), 'uk')).map(c => tile(c, 'on')).join('')}</div>` : '<div class="list"><div class="empty">Поки жодної. Перша подорож чи дотик до мапи зітре позолоту.</div></div>'}
-    ${P.size ? `<h2>Попереду · ${P.size}</h2><div class="ctiles">${[...P].map(c => tile(c, 'plan')).join('')}</div>` : ''}
-    ${places.length ? `<h2>Міста й місця · ${places.length}</h2><div class="chips" style="flex-wrap:wrap">${places.map(t => `<button class="chip" data-trip="${esc(t.id)}">${flag(t.cc)} ${esc(t.place)}</button>`).join('')}</div>` : ''}`;
+    <h2>Стерті країни · ${V.size}</h2>${V.size ? `<div class="ctiles">${[...V].sort((a, b) => ccName(a).localeCompare(ccName(b), LANG)).map(c => tile(c, 'on')).join('')}</div>` : _t('<div class="list"><div class="empty">Поки жодної. Перша подорож чи дотик до мапи зітре позолоту.</div></div>')}
+    ${P.size ? _t`<h2>Попереду · ${P.size}</h2><div class="ctiles">${[...P].map(c => tile(c, 'plan')).join('')}</div>` : ''}
+    ${places.length ? _t`<h2>Міста й місця · ${places.length}</h2><div class="chips" style="flex-wrap:wrap">${places.map(t => `<button class="chip" data-trip="${esc(t.id)}">${flag(t.cc)} ${esc(t.place)}</button>`).join('')}</div>` : ''}`;
 }
 async function drawMap() {
   const box = document.getElementById('smap'); if (!box) return;
-  let R; try { R = await world(); } catch (e) { box.innerHTML = '<div class="empty">Мапа ще не завантажилась. Відкрий застосунок з інтернетом один раз, і далі вона працюватиме офлайн.</div>'; return; }
+  let R; try { R = await world(); } catch (e) { box.innerHTML = _t('<div class="empty">Мапа ще не завантажилась. Відкрий застосунок з інтернетом один раз, і далі вона працюватиме офлайн.</div>'); return; }
   if (!box.isConnected) return;
   const { V, P, by } = visitedSets(); const vb = MAPV[ui.mapV] || MAPV.world; const k = vb[2] / 3600;
   const paths = Object.entries(R).map(([c, rs]) => `<path data-cc="${c}" class="${V.has(c) ? 'cv' : P.has(c) ? 'cp' : 'cf'}" style="--h:${hue(c)}" d="${rs.map(r => 'M' + r.map(([x, y]) => x + ' ' + -y).join('L') + 'Z').join('')}"><title>${esc(ccName(c))}</title></path>`).join('');
   const pts = [...by.past, ...by.now, ...by.next].filter(t => okCoords(+t.lat, +t.lon)).map(t => { const p = tripSt(t) === 'next'; return `<circle class="tpt${p ? ' p' : ''}" data-trip="${esc(t.id)}" cx="${(+t.lon * 10).toFixed(1)}" cy="${(-t.lat * 10).toFixed(1)}" r="${(Math.max(4, 18 * k)).toFixed(1)}"><title>${esc(tripName(t))}</title></circle>`; }).join('');
-  box.innerHTML = `<svg viewBox="${vb.join(' ')}" role="img" aria-label="Скретч-мапа відвіданих країн" style="--sw:${(1.4 * k + .25).toFixed(2)}"><defs><linearGradient id="foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cdb88a"/><stop offset=".45" stop-color="#ecdcae"/><stop offset=".55" stop-color="#c3a76f"/><stop offset="1" stop-color="#d9c493"/></linearGradient>
+  box.innerHTML = _t`<svg viewBox="${vb.join(' ')}" role="img" aria-label="Скретч-мапа відвіданих країн" style="--sw:${(1.4 * k + .25).toFixed(2)}"><defs><linearGradient id="foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cdb88a"/><stop offset=".45" stop-color="#ecdcae"/><stop offset=".55" stop-color="#c3a76f"/><stop offset="1" stop-color="#d9c493"/></linearGradient>
     <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45) scale(${(k * 1.6 + .3).toFixed(2)})"><rect width="12" height="12" fill="url(#foil)"/><path d="M0 0v12" stroke="#2e6b8a" stroke-width="4" opacity=".45"/></pattern></defs>
     <rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" class="sea"/>${paths}${pts}</svg>`;
 }
 async function scratchToggle(c, el) {
   const T = XT(); const { by } = visitedSets();
   const fromTrip = [...by.past, ...by.now].find(t => t.cc === c);
-  if (fromTrip) { toast(`${ccName(c)}: тут була подорож «${tripName(fromTrip)}»`); return; }
+  if (fromTrip) { toast(_t`${ccName(c)}: тут була подорож «${tripName(fromTrip)}»`); return; }
   const i = T.scratched.indexOf(c);
   if (i >= 0) T.scratched.splice(i, 1); else { T.scratched.push(c); buzz(15); }
   await saveE('trips');
-  toast(i >= 0 ? `${ccName(c)}: позолоту повернуто` : `Стерто: ${flag(c)} ${ccName(c)}`);
+  toast(i >= 0 ? _t`${ccName(c)}: позолоту повернуто` : _t`Стерто: ${flag(c)} ${ccName(c)}`);
   if (el && i < 0 && !calm()) { el.setAttribute('class', 'cv scratch'); setTimeout(render, 900); } else render();
 }
 
 /* trip editor */
-const PACK_DEF = ['Паспорт і документи', 'Гроші й картки', 'Телефон і зарядка', 'Павербанк', 'Аптечка й ліки', 'Зубна щітка й паста', 'Одяг за погодою', 'Зручне взуття', 'Дощовик або парасоля', 'Окуляри від сонця', 'Навушники', 'Страховка'];
-const TODO_DEF = ['Купити квитки', 'Забронювати житло', 'Перевірити документи', 'Обміняти гроші', 'Домовитися, хто догляне дім'];
+const PACK_DEF = [_t('Паспорт і документи'), _t('Гроші й картки'), _t('Телефон і зарядка'), _t('Павербанк'), _t('Аптечка й ліки'), _t('Зубна щітка й паста'), _t('Одяг за погодою'), _t('Зручне взуття'), _t('Дощовик або парасоля'), _t('Окуляри від сонця'), _t('Навушники'), _t('Страховка')];
+const TODO_DEF = [_t('Купити квитки'), _t('Забронювати житло'), _t('Перевірити документи'), _t('Обміняти гроші'), _t('Домовитися, хто догляне дім')];
 function photoViewer(id, url, onDel, onCover) {
-  const sh = openSheet(`${sheetHead('Фото')}<div class="sb" style="align-items:center"><img src="${url}" alt="Фото з подорожі" style="max-width:100%;border-radius:10px"></div>
-    <div class="btns"><button class="btn" data-pdel style="color:var(--acc)">Прибрати</button>${onCover ? '<button class="btn" data-pcover>Зробити обкладинкою</button>' : ''}</div>`, { full: true });
+  const sh = openSheet(_t`${sheetHead(_t('Фото'))}<div class="sb" style="align-items:center"><img src="${url}" alt="Фото з подорожі" style="max-width:100%;border-radius:10px"></div>
+    <div class="btns"><button class="btn" data-pdel style="color:var(--acc)">Прибрати</button>${onCover ? _t('<button class="btn" data-pcover>Зробити обкладинкою</button>') : ''}</div>`, { full: true });
   bindClose(sh);
   sh.querySelector('[data-pdel]').onclick = () => { closeSheet(); onDel(); };
   const cv = sh.querySelector('[data-pcover]'); if (cv) cv.onclick = () => { closeSheet(); onCover(); };
@@ -3121,10 +3123,10 @@ async function editTrip(id, preset = {}) {
   t.pack = t.pack || []; t.photos = t.photos || [];
   let codes = []; try { await world(); codes = Object.keys(self.WORLD); } catch (e) {}
   if (t.cc && !codes.includes(t.cc)) codes.push(t.cc);
-  codes.sort((a, b) => ccName(a).localeCompare(ccName(b), 'uk'));
+  codes.sort((a, b) => ccName(a).localeCompare(ccName(b), LANG));
   const added = [], dropped = []; let saved = false, stop = () => {}, autoCc = !t.cc;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const sh = openSheet(`${sheetHead(old ? tripName(t) : 'Нова подорож')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(old ? tripName(t) : _t('Нова подорож'))}<div class="sb">
     <label class="fld"><span>Назва</span><input class="in" id="tt" value="${esc(t.title)}" placeholder="Карпати з друзями, Відень на вихідні…"></label>
     <div class="two"><label class="fld"><span>Місто чи місце</span><input class="in" id="tpl" value="${esc(t.place)}" placeholder="Львів"></label>
       <label class="fld"><span>Країна</span><select class="in" id="tcc"><option value="">не вибрано</option>${codes.map(c => `<option value="${c}"${c === t.cc ? ' selected' : ''}>${flag(c)} ${esc(ccName(c))}</option>`).join('')}</select></label></div>
@@ -3133,13 +3135,13 @@ async function editTrip(id, preset = {}) {
     <div class="fld"><span>Координати</span><div class="two"><input class="in" id="tla" inputmode="decimal" value="${esc(t.lat)}" placeholder="Широта: 48.6208"><input class="in" id="tlo" inputmode="decimal" value="${esc(t.lon)}" placeholder="Довгота: 22.2879"></div>
       <div class="two" style="margin-top:6px"><button type="button" class="btn" data-tgeo>📍 Моя позиція</button><a class="btn" id="tmap" target="_blank" rel="noopener">🗺 На мапі</a></div><span class="qhint" id="tgst" style="margin:2px 0 0">Можна вставити й посилання з Google Maps чи «48.62, 22.29» в одне поле.</span></div>
     <div class="fld"><span>Оцінка</span><div id="tstars">${starsH(t.stars, 'data-tstar')}</div></div>
-    <div class="fld"><span>Враження</span><div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button type="button" class="recbtn" id="tmic" aria-label="Диктувати" style="width:48px;height:48px;flex:none">${ICON.mic}</button><span id="tst" style="color:var(--mute);font-size:14px">${SR ? 'Пиши або розкажи голосом' : 'Пиши, перо все запамʼятає'}</span></div>
+    <div class="fld"><span>Враження</span><div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button type="button" class="recbtn" id="tmic" aria-label="Диктувати" style="width:48px;height:48px;flex:none">${ICON.mic}</button><span id="tst" style="color:var(--mute);font-size:14px">${SR ? _t('Пиши або розкажи голосом') : _t('Пиши, перо все запамʼятає')}</span></div>
       <textarea class="in inkfield" id="tno" rows="5" placeholder="Що запамʼяталось: люди, смаки, краєвиди…">${esc(t.notes)}</textarea></div>
     <div class="fld"><span>Фото</span><div class="tphs" id="tphs"></div></div>
     <div class="fld"><span>Перед поїздкою зробити</span><div class="list" id="pk-todo"></div><form class="pkadd" data-pkind="todo"><input class="in" placeholder="Купити квитки, забронювати…"><button class="btn">+</button></form></div>
     <div class="fld"><span>Взяти з собою</span><div class="list" id="pk-pack"></div><form class="pkadd" data-pkind="pack"><input class="in" placeholder="Що покласти в рюкзак (можна через кому)"><button class="btn">+</button></form>
       <div class="two"><button type="button" class="btn" data-pkdef>Типовий список</button><button type="button" class="btn" data-pkshare>${IC.share.replace('<svg', '<svg width="18" height="18" style="vertical-align:-3px;margin-right:4px"')}Поділитися</button></div></div>
-    ${old ? '<button type="button" class="btn" data-tdel style="color:var(--acc)">Видалити подорож</button>' : ''}
+    ${old ? _t('<button type="button" class="btn" data-tdel style="color:var(--acc)">Видалити подорож</button>') : ''}
   </div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-tsave>Зберегти</button></div>`,
   { full: true, sticky: true, noFocus: true, onClose: () => { stop(); if (!saved) added.forEach(p => dbDel('photos', p)); } });
   bindClose(sh);
@@ -3152,27 +3154,27 @@ async function editTrip(id, preset = {}) {
   };
   const coordsIn = async () => {
     const [a, b] = parseCoords(la.value, lo.value);
-    if (okCoords(a, b)) { if (!lo.value.trim()) { la.value = a; lo.value = b; } if (autoCc || !cc.value) { try { const c = await countryAt(a, b); if (c) { cc.value = c; autoCc = true; gst.textContent = `Це ${flag(c)} ${ccName(c)}`; } } catch (e) {} } }
+    if (okCoords(a, b)) { if (!lo.value.trim()) { la.value = a; lo.value = b; } if (autoCc || !cc.value) { try { const c = await countryAt(a, b); if (c) { cc.value = c; autoCc = true; gst.textContent = _t`Це ${flag(c)} ${ccName(c)}`; } } catch (e) {} } }
     updMap();
   };
   la.addEventListener('change', coordsIn); lo.addEventListener('change', coordsIn); la.addEventListener('paste', () => setTimeout(coordsIn, 0));
   q('#tpl').addEventListener('input', updMap); cc.onchange = () => { autoCc = false; updMap(); };
   updMap();
   q('[data-tgeo]').onclick = () => {
-    if (!navigator.geolocation) { gst.textContent = 'Цей пристрій не дає визначити позицію. Введи координати вручну.'; return; }
-    gst.textContent = 'Шукаю тебе на мапі…';
-    navigator.geolocation.getCurrentPosition(async p => { la.value = p.coords.latitude.toFixed(5); lo.value = p.coords.longitude.toFixed(5); inkFlash(la); inkFlash(lo); const acc = Math.round(p.coords.accuracy); await coordsIn(); gst.textContent = (gst.textContent.startsWith('Це ') ? gst.textContent + '. ' : '') + `Точність близько ${acc > 999 ? (acc / 1000).toFixed(1) + ' км' : acc + ' м'}.`; },
-      e => { gst.textContent = e.code === 1 ? 'Немає дозволу на геолокацію. Дозволь його в налаштуваннях браузера або введи координати вручну.' : 'Не вдалося визначити позицію. Вийди ближче до неба або введи координати вручну.'; },
+    if (!navigator.geolocation) { gst.textContent = _t('Цей пристрій не дає визначити позицію. Введи координати вручну.'); return; }
+    gst.textContent = _t('Шукаю тебе на мапі…');
+    navigator.geolocation.getCurrentPosition(async p => { la.value = p.coords.latitude.toFixed(5); lo.value = p.coords.longitude.toFixed(5); inkFlash(la); inkFlash(lo); const acc = Math.round(p.coords.accuracy); await coordsIn(); gst.textContent = (gst.textContent.startsWith(_t('Це ')) ? gst.textContent + '. ' : '') + _t`Точність близько ${acc > 999 ? (acc / 1000).toFixed(1) + _t(' км') : acc + _t(' м')}.`; },
+      e => { gst.textContent = e.code === 1 ? _t('Немає дозволу на геолокацію. Дозволь його в налаштуваннях браузера або введи координати вручну.') : _t('Не вдалося визначити позицію. Вийди ближче до неба або введи координати вручну.'); },
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   };
   sh.addEventListener('click', e => { const b = e.target.closest('[data-tstar]'); if (!b) return; const n = +b.dataset.tstar; t.stars = t.stars === n ? 0 : n; q('#tstars').innerHTML = starsH(t.stars, 'data-tstar'); });
   const drawPhotos = async () => {
     const box = q('#tphs');
-    box.innerHTML = t.photos.map(p => `<button type="button" class="tph" data-tph="${esc(p)}"><img data-ph="${esc(p)}" alt="Фото"></button>`).join('') + `<label class="tph add">${ICON.cam}<span>Додати</span><input type="file" accept="image/*" multiple hidden id="tphin"></label>`;
+    box.innerHTML = t.photos.map(p => _t`<button type="button" class="tph" data-tph="${esc(p)}"><img data-ph="${esc(p)}" alt="Фото"></button>`).join('') + _t`<label class="tph add">${ICON.cam}<span>Додати</span><input type="file" accept="image/*" multiple hidden id="tphin"></label>`;
     fillThumbs(box);
     q('#tphin').onchange = async ev => {
       const files = [...ev.target.files]; if (!files.length) return; gst.textContent = gst.textContent;
-      for (const f of files) { try { const pid = await storePhoto(f); added.push(pid); t.photos.push(pid); } catch (er) { toast('Не вдалося прочитати фото'); } }
+      for (const f of files) { try { const pid = await storePhoto(f); added.push(pid); t.photos.push(pid); } catch (er) { toast(_t('Не вдалося прочитати фото')); } }
       drawPhotos();
     };
     box.querySelectorAll('[data-tph]').forEach(b => b.onclick = async () => {
@@ -3183,7 +3185,7 @@ async function editTrip(id, preset = {}) {
   drawPhotos();
   const drawPack = () => ['todo', 'pack'].forEach(kind => {
     const L = t.pack.filter(x => (x.kind || 'pack') === kind);
-    q('#pk-' + kind).innerHTML = L.length ? L.map(x => `<div class="row pk${x.done ? ' done' : ''}"><button type="button" class="chk" data-pk="${esc(x.id)}" aria-label="${x.done ? 'Повернути' : 'Готово'}"><i></i></button><span class="main"><span class="t">${esc(x.t)}</span></span><button type="button" class="ib" data-pkdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`).join('') : `<div class="empty" style="padding:10px 12px">${kind === 'todo' ? 'Справ перед дорогою ще немає.' : 'Список речей порожній.'}</div>`;
+    q('#pk-' + kind).innerHTML = L.length ? L.map(x => _t`<div class="row pk${x.done ? ' done' : ''}"><button type="button" class="chk" data-pk="${esc(x.id)}" aria-label="${x.done ? _t('Повернути') : _t('Готово')}"><i></i></button><span class="main"><span class="t">${esc(x.t)}</span></span><button type="button" class="ib" data-pkdel="${esc(x.id)}" aria-label="Видалити">${ICON.x}</button></div>`).join('') : `<div class="empty" style="padding:10px 12px">${kind === 'todo' ? _t('Справ перед дорогою ще немає.') : _t('Список речей порожній.')}</div>`;
   });
   drawPack();
   sh.addEventListener('click', e => {
@@ -3200,9 +3202,9 @@ async function editTrip(id, preset = {}) {
     const have = new Set(t.pack.map(x => x.t.toLowerCase())); let n = 0;
     TODO_DEF.forEach(s => { if (!have.has(s.toLowerCase())) { t.pack.push({ id: uid(), t: s, done: false, kind: 'todo' }); n++; } });
     PACK_DEF.forEach(s => { if (!have.has(s.toLowerCase())) { t.pack.push({ id: uid(), t: s, done: false, kind: 'pack' }); n++; } });
-    drawPack(); toast(n ? `Додано пунктів: ${n}` : 'Типовий список уже є');
+    drawPack(); toast(n ? _t`Додано пунктів: ${n}` : _t('Типовий список уже є'));
   };
-  q('[data-pkshare]').onclick = () => { const L = t.pack.filter(x => !x.done); shareList({ kind: 'shopping', title: 'В дорогу: ' + (q('#tt').value.trim() || q('#tpl').value.trim() || 'подорож'), items: L.map(x => ({ title: x.t })) }); };
+  q('[data-pkshare]').onclick = () => { const L = t.pack.filter(x => !x.done); shareList({ kind: 'shopping', title: _t('В дорогу: ') + (q('#tt').value.trim() || q('#tpl').value.trim() || _t('подорож')), items: L.map(x => ({ title: x.t })) }); };
   const collect = () => {
     t.title = q('#tt').value.trim(); t.place = q('#tpl').value.trim(); t.cc = cc.value;
     let a = q('#tfr').value, b = q('#tto').value; if (!a && b) { a = b; b = ''; } if (a && b && b < a) [a, b] = [b, a]; t.from = a; t.to = b === a ? '' : b;
@@ -3212,47 +3214,47 @@ async function editTrip(id, preset = {}) {
   };
   q('[data-tsave]').onclick = async () => {
     await inkQueue; collect();
-    if (!t.title && !t.place && !t.cc) { toast('Назви подорож або вибери, куди'); return; }
+    if (!t.title && !t.place && !t.cc) { toast(_t('Назви подорож або вибери, куди')); return; }
     const L = XT().list; const i = L.findIndex(x => x.id === t.id); if (i >= 0) L[i] = t; else L.push(t);
     await saveE('trips'); saved = true; for (const p of dropped) { await dbDel('photos', p); phUrls.delete(p); }
-    closeSheet(); ui.tripTab = tripSt(t); if (ui.view === 'book' && ui.book === 'trips') render(); else render(); toast('Збережено');
+    closeSheet(); ui.tripTab = tripSt(t); if (ui.view === 'book' && ui.book === 'trips') render(); else render(); toast(_t('Збережено'));
   };
   const del = q('[data-tdel]'); if (del) del.onclick = async () => {
-    if (!await confirmBox(`Видалити подорож «${tripName(old)}» разом із фото?`, 'Видалити')) return;
+    if (!await confirmBox(_t`Видалити подорож «${tripName(old)}» разом із фото?`, _t('Видалити'))) return;
     XT().list = XT().list.filter(x => x.id !== old.id); await saveE('trips');
     for (const p of new Set([...old.photos || [], ...t.photos])) { await dbDel('photos', p); phUrls.delete(p); }
-    saved = true; closeSheet(); render(); toast('Видалено');
+    saved = true; closeSheet(); render(); toast(_t('Видалено'));
   };
 }
 function tripsToday() {
   const d = todayS();
   const L = XT().list.filter(t => { const s = tripSt(t, d); return s === 'now' || (s === 'next' && t.from && dayDiff(d, t.from) <= 14); }).sort((a, b) => a.from.localeCompare(b.from));
-  return L.length ? `<h2>Подорожі</h2>${listOr(L.map(tripRow), '')}` : '';
+  return L.length ? _t`<h2>Подорожі</h2>${listOr(L.map(tripRow), '')}` : '';
 }
 
 /* ---------- wave 2: mood calendar (ribbon «Настрій») ----------
    extra.mood = { days: { 'YYYY-MM-DD': { m: 1..5, good, better, thanks, at } } } */
 const MOODS = [
-  { v: 1, e: '😞', n: 'важко', c: '#56658f' },
-  { v: 2, e: '😕', n: 'так собі', c: '#8f86ad' },
-  { v: 3, e: '😐', n: 'рівно', c: '#bda57c' },
-  { v: 4, e: '🙂', n: 'добре', c: '#7da35a' },
-  { v: 5, e: '😄', n: 'чудово', c: '#d9a22b' }
+  { v: 1, e: '😞', n: _t('важко'), c: '#56658f' },
+  { v: 2, e: '😕', n: _t('так собі'), c: '#8f86ad' },
+  { v: 3, e: '😐', n: _t('рівно'), c: '#bda57c' },
+  { v: 4, e: '🙂', n: _t('добре'), c: '#7da35a' },
+  { v: 5, e: '😄', n: _t('чудово'), c: '#d9a22b' }
 ];
 const moodOf = v => MOODS[Math.min(5, Math.max(1, Math.round(v))) - 1];
 const monthKey = d => d.slice(0, 7);
 const shiftMonth = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
 const monthName = k => { const [y, m] = k.split('-').map(Number); return MONTHS[m - 1] + (y !== new Date().getFullYear() ? ' ' + y : ''); };
 const EMOS = [
-  ['joy', '😊', 'радість', '#e0a21f', 1], ['calm', '😌', 'спокій', '#6fa88a', 1], ['love', '🥰', 'любов', '#d46a8c', 1], ['proud', '😎', 'гордість', '#c9822b', 1],
-  ['inspired', '🤩', 'натхнення', '#d9b23a', 1], ['hope', '🌱', 'надія', '#7da35a', 1], ['grateful', '🙏', 'вдячність', '#b9925a', 1], ['interest', '🤔', 'цікавість', '#4f8fa8', 1],
-  ['sad', '😢', 'сум', '#5a73a8', 0], ['anxious', '😰', 'тривога', '#7b6aa8', 0], ['angry', '😠', 'злість', '#b8443a', 0], ['irritated', '😤', 'роздратування', '#c76a3a', 0],
-  ['tired', '😩', 'втома', '#8a7f70', 0], ['apathy', '😶', 'апатія', '#9a9a9a', 0], ['lonely', '🥺', 'самотність', '#6a7f9a', 0], ['fear', '😨', 'страх', '#5c4f7a', 0],
-  ['stress', '🤯', 'стрес', '#a8503a', 0], ['confused', '😵‍💫', 'розгубленість', '#8f86ad', 0], ['hurt', '💔', 'образа', '#9a4a6a', 0], ['guilt', '😔', 'провина', '#6b6070', 0],
-  ['bored', '🥱', 'нудьга', '#a89a7a', 0], ['sick', '🤒', 'нездужання', '#7a8f5a', 0]
+  ['joy', '😊', _t('радість'), '#e0a21f', 1], ['calm', '😌', _t('спокій'), '#6fa88a', 1], ['love', '🥰', _t('любов'), '#d46a8c', 1], ['proud', '😎', _t('гордість'), '#c9822b', 1],
+  ['inspired', '🤩', _t('натхнення'), '#d9b23a', 1], ['hope', '🌱', _t('надія'), '#7da35a', 1], ['grateful', '🙏', _t('вдячність'), '#b9925a', 1], ['interest', '🤔', _t('цікавість'), '#4f8fa8', 1],
+  ['sad', '😢', _t('сум'), '#5a73a8', 0], ['anxious', '😰', _t('тривога'), '#7b6aa8', 0], ['angry', '😠', _t('злість'), '#b8443a', 0], ['irritated', '😤', _t('роздратування'), '#c76a3a', 0],
+  ['tired', '😩', _t('втома'), '#8a7f70', 0], ['apathy', '😶', _t('апатія'), '#9a9a9a', 0], ['lonely', '🥺', _t('самотність'), '#6a7f9a', 0], ['fear', '😨', _t('страх'), '#5c4f7a', 0],
+  ['stress', '🤯', _t('стрес'), '#a8503a', 0], ['confused', '😵‍💫', _t('розгубленість'), '#8f86ad', 0], ['hurt', '💔', _t('образа'), '#9a4a6a', 0], ['guilt', '😔', _t('провина'), '#6b6070', 0],
+  ['bored', '🥱', _t('нудьга'), '#a89a7a', 0], ['sick', '🤒', _t('нездужання'), '#7a8f5a', 0]
 ].map(([k, e, n, c, pos]) => ({ k, e, n, c, pos: !!pos }));
 const emoOf = k => EMOS.find(x => x.k === k);
-const emoChips = sel => `<div class="emos"><div class="qhint" style="margin:0">Приємні</div><div class="emog">${EMOS.filter(x => x.pos).map(x => emoChip(x, sel)).join('')}</div><div class="qhint" style="margin:6px 0 0">Важкі, і це нормально</div><div class="emog">${EMOS.filter(x => !x.pos).map(x => emoChip(x, sel)).join('')}</div></div>`;
+const emoChips = sel => _t`<div class="emos"><div class="qhint" style="margin:0">Приємні</div><div class="emog">${EMOS.filter(x => x.pos).map(x => emoChip(x, sel)).join('')}</div><div class="qhint" style="margin:6px 0 0">Важкі, і це нормально</div><div class="emog">${EMOS.filter(x => !x.pos).map(x => emoChip(x, sel)).join('')}</div></div>`;
 const emoChip = (x, sel) => `<button type="button" class="emo${sel.includes(x.k) ? ' on' : ''}" data-emo="${x.k}" style="--mc:${x.c}">${x.e} ${x.n}</button>`;
 const dayEmoji = e => e && e.m ? moodOf(e.m).e : e && e.emo && e.emo.length ? emoOf(e.emo[0])?.e || '✎' : e ? '✎' : '';
 const dayColor = e => e && e.m ? moodOf(e.m).c : e && e.emo && e.emo.length ? emoOf(e.emo[0])?.c : '';
@@ -3269,7 +3271,7 @@ function moodChart(k) {
   for (let i = 1; i <= N; i++) { const e = D[k + '-' + pad(i)]; if (e && e.m) cur.push([X(i), Y(e.m)]); else if (cur.length) { segs.push(cur); cur = []; } }
   if (cur.length) segs.push(cur);
   const dots = []; for (let i = 1; i <= N; i++) { const e = D[k + '-' + pad(i)]; if (e && e.m) dots.push(`<circle cx="${X(i).toFixed(1)}" cy="${Y(e.m)}" r="3.6" fill="${moodOf(e.m).c}"/>`); }
-  return `<svg class="mchart" viewBox="0 0 300 112" role="img" aria-label="Настрій по днях місяця">${MOODS.map(x => `<line x1="24" x2="296" y1="${Y(x.v)}" y2="${Y(x.v)}" class="gl"/><text x="2" y="${Y(x.v) + 4}" font-size="11">${x.e}</text>`).join('')}
+  return _t`<svg class="mchart" viewBox="0 0 300 112" role="img" aria-label="Настрій по днях місяця">${MOODS.map(x => `<line x1="24" x2="296" y1="${Y(x.v)}" y2="${Y(x.v)}" class="gl"/><text x="2" y="${Y(x.v) + 4}" font-size="11">${x.e}</text>`).join('')}
     ${segs.map(s => s.length > 1 ? `<polyline points="${s.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')}" class="ml"/>` : '').join('')}${dots.join('')}
     ${[1, 8, 15, 22, N].map(i => `<text x="${X(i)}" y="110" font-size="9" text-anchor="middle" class="ax">${i}</text>`).join('')}</svg>`;
 }
@@ -3277,9 +3279,9 @@ function vMood() {
   const t = todayS(); const k = ui.moodM || monthKey(t); const D = XM().days; const te = D[t];
   const [y, m] = k.split('-').map(Number); const first = new Date(y, m - 1, 1); const N = new Date(y, m, 0).getDate(); const lead = (first.getDay() + 6) % 7;
   let h = bkStrip('mood');
-  h += te && te.m ? `<div class="list mtoday"><button class="row" data-mday="${t}"><span class="mbig">${moodOf(te.m).e}</span><span class="main"><span class="s"><span>Сьогодні: ${moodOf(te.m).n}</span></span><span class="t jt" data-ink="mood-${t}">${esc(te.good || te.thanks || te.hard || te.better || (te.emo || []).map(x => emoOf(x)?.n).join(', ') || 'Допиши, що відчуваєш і що було за день')}</span></span></button></div>`
-    : `<div class="list mtoday" style="padding:12px"><b class="mq">Як ти сьогодні?</b>${moodPicker(0, 'data-moodpick')}</div>`;
-  h += `<div class="calhead" style="margin-top:14px"><button class="ib" data-moodmove="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center">${esc(monthName(k))}</b><button class="ib" data-moodmove="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
+  h += te && te.m ? _t`<div class="list mtoday"><button class="row" data-mday="${t}"><span class="mbig">${moodOf(te.m).e}</span><span class="main"><span class="s"><span>Сьогодні: ${moodOf(te.m).n}</span></span><span class="t jt" data-ink="mood-${t}">${esc(te.good || te.thanks || te.hard || te.better || (te.emo || []).map(x => emoOf(x)?.n).join(', ') || _t('Допиши, що відчуваєш і що було за день'))}</span></span></button></div>`
+    : _t`<div class="list mtoday" style="padding:12px"><b class="mq">Як ти сьогодні?</b>${moodPicker(0, 'data-moodpick')}</div>`;
+  h += _t`<div class="calhead" style="margin-top:14px"><button class="ib" data-moodmove="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center">${esc(monthName(k))}</b><button class="ib" data-moodmove="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
   h += `<div class="grid mgrid">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${'<span></span>'.repeat(lead)}${Array.from({ length: N }, (_, i) => {
     const d = k + '-' + pad(i + 1), e = D[d], mc = dayColor(e), fut = d > t;
     const lab = e ? [e.m ? moodOf(e.m).n : '', ...(e.emo || []).map(x => emoOf(x)?.n)].filter(Boolean).join(', ') : '';
@@ -3289,42 +3291,42 @@ function vMood() {
   const cnt = MOODS.map(x => st.days.filter(d => D[d].m === x.v).length); const mx = Math.max(1, ...cnt);
   const elapsed = k === monthKey(t) ? +t.slice(8) : N;
   let cmp = '';
-  if (st.days.length && prev.days.length) { const dlt = st.avg - prev.avg; cmp = Math.abs(dlt) < .15 ? 'приблизно як минулого місяця' : dlt > 0 ? 'світліше, ніж минулого місяця' : 'важче, ніж минулого місяця'; }
+  if (st.days.length && prev.days.length) { const dlt = st.avg - prev.avg; cmp = Math.abs(dlt) < .15 ? _t('приблизно як минулого місяця') : dlt > 0 ? _t('світліше, ніж минулого місяця') : _t('важче, ніж минулого місяця'); }
   const entries = st.days.slice().reverse();
   const lst = (f, title, empty) => { const L = Object.keys(D).filter(d => d.startsWith(k) && D[d][f]).sort().reverse(); return `<details class="mdet"${f === 'good' ? ' open' : ''}><summary>${title} · ${L.length}</summary>${listOr(L.map(d => `<button class="row" data-mday="${d}"><span class="main"><span class="s"><span>${esc(fmtDate(d))}</span>${D[d].m ? `<span>${moodOf(D[d].m).e}</span>` : ''}</span><span class="t jt" data-ink="mood-${d}">${esc(D[d][f])}</span></span></button>`), empty)}</details>`; };
-  h += `<h2>Підсумок місяця</h2><div class="list" style="padding:14px">
-    ${st.days.length ? `<div class="msum"><span class="mbig">${moodOf(st.avg).e}</span><div><b>${moodOf(st.avg).n}</b><span class="qhint">середній настрій ${String(Math.round(st.avg * 10) / 10).replace('.', ',')} з 5 · записано ${st.days.length} з ${elapsed} дн.${cmp ? '<br>' + cmp : ''}</span></div></div>
+  h += _t`<h2>Підсумок місяця</h2><div class="list" style="padding:14px">
+    ${st.days.length ? _t`<div class="msum"><span class="mbig">${moodOf(st.avg).e}</span><div><b>${moodOf(st.avg).n}</b><span class="qhint">середній настрій ${String(Math.round(st.avg * 10) / 10).replace('.', ',')} з 5 · записано ${st.days.length} з ${elapsed} дн.${cmp ? '<br>' + cmp : ''}</span></div></div>
     ${moodChart(k)}
     <div class="fbars" style="margin-top:8px">${MOODS.slice().reverse().map(x => `<div class="fbar"><div class="fl"><span>${x.e} ${x.n}</span><b>${cnt[x.v - 1]}</b></div><div class="ft"><i style="width:${cnt[x.v - 1] ? Math.max(3, cnt[x.v - 1] / mx * 100) : 0}%;background:${x.c}"></i></div></div>`).join('')}</div>`
-    : '<div class="empty" style="padding:4px 0">Цього місяця записів ще немає. Познач настрій сьогодні, і тут зʼявиться графік.</div>'}</div>`;
+    : _t('<div class="empty" style="padding:4px 0">Цього місяця записів ще немає. Познач настрій сьогодні, і тут зʼявиться графік.</div>')}</div>`;
   { const ec = {}; Object.keys(D).filter(d => d.startsWith(k)).forEach(d => (D[d].emo || []).forEach(x => ec[x] = (ec[x] || 0) + 1));
     const top = Object.entries(ec).filter(([x]) => emoOf(x)).sort((a, b) => b[1] - a[1]); const em = Math.max(1, ...top.map(x => x[1]));
     const pos = top.filter(([x]) => emoOf(x).pos).reduce((s, x) => s + x[1], 0), neg = top.filter(([x]) => !emoOf(x).pos).reduce((s, x) => s + x[1], 0);
-    if (top.length) h += `<h2>Емоції місяця</h2><div class="list" style="padding:14px"><div class="ebal"><i style="flex:${pos || .001};background:var(--ok)"></i><i style="flex:${neg || .001};background:#7b6aa8"></i></div><p class="qhint" style="margin:6px 0 12px">Приємних ${pos}, важких ${neg}. Важкі дні теж частина життя: добре, що вони записані.</p>
+    if (top.length) h += _t`<h2>Емоції місяця</h2><div class="list" style="padding:14px"><div class="ebal"><i style="flex:${pos || .001};background:var(--ok)"></i><i style="flex:${neg || .001};background:#7b6aa8"></i></div><p class="qhint" style="margin:6px 0 12px">Приємних ${pos}, важких ${neg}. Важкі дні теж частина життя: добре, що вони записані.</p>
       <div class="fbars">${top.map(([x, n]) => { const o = emoOf(x); return `<div class="fbar"><div class="fl"><span>${o.e} ${o.n}</span><b>${n}</b></div><div class="ft"><i style="width:${Math.max(3, n / em * 100)}%;background:${o.c}"></i></div></div>`; }).join('')}</div></div>`; }
-  h += lst('hard', 'Що було важко', 'Поки порожньо.') + lst('good', 'Добрі справи', 'Поки порожньо.') + lst('thanks', 'Вдячність', 'Поки порожньо.') + lst('better', 'Що покращити', 'Поки порожньо.');
+  h += lst('hard', _t('Що було важко'), _t('Поки порожньо.')) + lst('good', _t('Добрі справи'), _t('Поки порожньо.')) + lst('thanks', _t('Вдячність'), _t('Поки порожньо.')) + lst('better', _t('Що покращити'), _t('Поки порожньо.'));
   return h;
 }
 function moodYearAgo(d) {
   const ya = addDays(d, -365), e = XM().days[ya], dl = X('diary').days?.[ya];
   if (!(e && (e.m || e.good || e.thanks)) && !dl) return '';
-  return `<div class="list mago"><div class="row"><span class="main"><span class="s"><span>Цей день рік тому</span>${e && e.m ? `<span>${moodOf(e.m).e} ${moodOf(e.m).n}</span>` : ''}</span>
-    ${dl ? `<span class="t jt">${esc(dl)}</span>` : ''}${e && e.good ? `<span class="pv">Добре: ${esc(e.good)}</span>` : ''}${e && e.thanks ? `<span class="pv">Вдячність: ${esc(e.thanks)}</span>` : ''}</span></div></div>`;
+  return _t`<div class="list mago"><div class="row"><span class="main"><span class="s"><span>Цей день рік тому</span>${e && e.m ? `<span>${moodOf(e.m).e} ${moodOf(e.m).n}</span>` : ''}</span>
+    ${dl ? `<span class="t jt">${esc(dl)}</span>` : ''}${e && e.good ? _t`<span class="pv">Добре: ${esc(e.good)}</span>` : ''}${e && e.thanks ? _t`<span class="pv">Вдячність: ${esc(e.thanks)}</span>` : ''}</span></div></div>`;
 }
 function editMood(d, pre = 0) {
   const D = XM().days; const e = { m: 0, good: '', better: '', thanks: '', hard: '', emo: [], ...(D[d] || {}) }; e.emo = [...(e.emo || [])]; if (pre) e.m = pre;
   const diaryOn = plugOn('diary'); const dd = X('diary').days || {};
   const ta = (id, label, v, ph) => `<label class="fld"><span>${label}</span><textarea class="in inkfield" id="${id}" rows="2" placeholder="${ph}">${esc(v)}</textarea></label>`;
-  const sh = openSheet(`${sheetHead(d === todayS() ? 'Настрій сьогодні' : fmtDate(d).replace(/^./, c => c.toUpperCase()))}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(d === todayS() ? _t('Настрій сьогодні') : fmtDate(d).replace(/^./, c => c.toUpperCase()))}<div class="sb">
     ${moodPicker(e.m, 'data-mset')}
     <div class="fld"><span>Що я відчуваю (можна кілька)</span>${emoChips(e.emo)}</div>
-    ${ta('mhard', 'Що було важко', e.hard, 'Що засмутило, втомило чи розізлило…')}
-    ${ta('mgood', 'Що доброго вдалося зробити', e.good, 'Допоміг сусідові, подзвонив мамі…')}
-    ${ta('mthanks', 'За що чи кому я вдячний', e.thanks, 'За тепле сонце, за підтримку друга…')}
-    ${ta('mbetter', 'Що хочу покращити', e.better, 'Раніше лягати спати…')}
-    ${diaryOn ? `<label class="fld"><span>Рядок у щоденник</span><input class="in" id="mdiary" value="${esc(dd[d] || '')}" placeholder="Головне за день одним рядком"></label>` : ''}
+    ${ta('mhard', _t('Що було важко'), e.hard, _t('Що засмутило, втомило чи розізлило…'))}
+    ${ta('mgood', _t('Що доброго вдалося зробити'), e.good, _t('Допоміг сусідові, подзвонив мамі…'))}
+    ${ta('mthanks', _t('За що чи кому я вдячний'), e.thanks, _t('За тепле сонце, за підтримку друга…'))}
+    ${ta('mbetter', _t('Що хочу покращити'), e.better, _t('Раніше лягати спати…'))}
+    ${diaryOn ? _t`<label class="fld"><span>Рядок у щоденник</span><input class="in" id="mdiary" value="${esc(dd[d] || '')}" placeholder="Головне за день одним рядком"></label>` : ''}
     ${moodYearAgo(d)}
-    ${D[d] ? '<button type="button" class="btn" data-mdel style="color:var(--acc)">Стерти запис дня</button>' : ''}
+    ${D[d] ? _t('<button type="button" class="btn" data-mdel style="color:var(--acc)">Стерти запис дня</button>') : ''}
   </div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-msave>Записати</button></div>`, { full: true, noFocus: true });
   bindClose(sh);
   const q = s => sh.querySelector(s);
@@ -3335,20 +3337,20 @@ function editMood(d, pre = 0) {
     if (!v.m && !v.emo.length && !v.hard && !v.good && !v.better && !v.thanks) delete D[d]; else D[d] = v;
     await saveE('mood');
     if (diaryOn) { const l = q('#mdiary').value.trim(); if (l) dd[d] = l; else delete dd[d]; X('diary').days = dd; await saveX('diary'); }
-    closeSheet(); render(); toast('Записано');
+    closeSheet(); render(); toast(_t('Записано'));
   };
-  const del = q('[data-mdel]'); if (del) del.onclick = async () => { if (!await confirmBox('Стерти запис настрою за цей день?', 'Стерти')) return; delete D[d]; await saveE('mood'); closeSheet(); render(); };
+  const del = q('[data-mdel]'); if (del) del.onclick = async () => { if (!await confirmBox(_t('Стерти запис настрою за цей день?'), _t('Стерти'))) return; delete D[d]; await saveE('mood'); closeSheet(); render(); };
 }
 function moodToday() {
   const t = todayS(), e = XM().days[t];
-  if (e && e.m) return `<h2>Настрій дня</h2><div class="list"><button class="row" data-mday="${t}"><span class="mbig" style="font-size:30px">${moodOf(e.m).e}</span><span class="main"><span class="t">${esc(moodOf(e.m).n)}</span><span class="s"><span>${e.good || e.thanks ? 'записано, торкнись щоб дописати' : 'допиши, що доброго було сьогодні'}</span></span></span></button></div>`;
-  return `<h2>Настрій дня</h2><div class="list" style="padding:10px 10px 6px">${moodPicker(0, 'data-moodpick')}</div>`;
+  if (e && e.m) return _t`<h2>Настрій дня</h2><div class="list"><button class="row" data-mday="${t}"><span class="mbig" style="font-size:30px">${moodOf(e.m).e}</span><span class="main"><span class="t">${esc(moodOf(e.m).n)}</span><span class="s"><span>${e.good || e.thanks ? _t('записано, торкнись щоб дописати') : _t('допиши, що доброго було сьогодні')}</span></span></span></button></div>`;
+  return _t`<h2>Настрій дня</h2><div class="list" style="padding:10px 10px 6px">${moodPicker(0, 'data-moodpick')}</div>`;
 }
 function moodSearch(hit) {
   const D = XM().days; const ms = Object.keys(D).filter(d => hit(D[d].good, D[d].better, D[d].thanks, D[d].hard, (D[d].emo || []).map(x => emoOf(x)?.n).join(' '))).sort().reverse().slice(0, 40);
   const ts = XT().list.filter(t => hit(t.title, t.place, ccName(t.cc), t.notes, (t.pack || []).map(x => x.t).join(' '))).slice(0, 30);
-  return (ts.length ? `<h2>Подорожі · ${ts.length}</h2>${listOr(ts.map(tripRow), '')}` : '') +
-    (ms.length ? `<h2>Настрій · ${ms.length}</h2>${listOr(ms.map(d => `<button class="row" data-mday="${d}"><span class="main"><span class="s"><span>${esc(fmtDate(d))}</span>${D[d].m ? `<span>${moodOf(D[d].m).e}</span>` : ''}</span><span class="t">${esc([(D[d].emo || []).map(x => emoOf(x)?.n).join(', '), D[d].hard, D[d].good, D[d].thanks, D[d].better].filter(Boolean).join(' · '))}</span></span></button>`), '')}` : '');
+  return (ts.length ? _t`<h2>Подорожі · ${ts.length}</h2>${listOr(ts.map(tripRow), '')}` : '') +
+    (ms.length ? _t`<h2>Настрій · ${ms.length}</h2>${listOr(ms.map(d => `<button class="row" data-mday="${d}"><span class="main"><span class="s"><span>${esc(fmtDate(d))}</span>${D[d].m ? `<span>${moodOf(D[d].m).e}</span>` : ''}</span><span class="t">${esc([(D[d].emo || []).map(x => emoOf(x)?.n).join(', '), D[d].hard, D[d].good, D[d].thanks, D[d].better].filter(Boolean).join(' · '))}</span></span></button>`), '')}` : '');
 }
 function wave2After(v) {
   if (v === 'book' && ui.book === 'trips') { fillThumbs($('#view')); if ((ui.tripTab || '') === 'map') drawMap(); }
@@ -3364,7 +3366,7 @@ document.addEventListener('click', async e => {
   else if ('tripnew' in d) editTrip(null, ui.tripTab === 'past' ? { been: true } : {});
   else if (d.ttab) { ui.tripTab = d.ttab; render(); }
   else if (d.mapv) { ui.mapV = d.mapv; render(); }
-  else if (d.cctile) { const tr = tripGroups(); const hit = [...tr.now, ...tr.past, ...tr.next].find(t => t.cc === d.cctile); if (hit) editTrip(hit.id); else toast(`${flag(d.cctile)} ${ccName(d.cctile)}: стерто вручну на мапі`); }
+  else if (d.cctile) { const tr = tripGroups(); const hit = [...tr.now, ...tr.past, ...tr.next].find(t => t.cc === d.cctile); if (hit) editTrip(hit.id); else toast(_t`${flag(d.cctile)} ${ccName(d.cctile)}: стерто вручну на мапі`); }
   else if (d.moodpick) { const t = todayS(); const D = XM().days; D[t] = { good: '', better: '', thanks: '', ...(D[t] || {}), m: +d.moodpick, at: now() }; spark(el); buzz(12); await saveE('mood'); render(); setTimeout(() => editMood(t), 250); }
   else if (d.mday && !inSheet) editMood(d.mday);
   else if (d.mday && el.closest('#sr')) { const s = sheetStack[0]; if (s) { s.el.remove(); sheetStack.shift(); } editMood(d.mday); }
@@ -3375,15 +3377,15 @@ document.addEventListener('click', async e => {
 
 /* ---------- full diary: many entries a day, long text, dictation, voice memos; the old "line of the day" stays ---------- */
 const DIA = () => { const d = X('diary'); d.days = d.days || {}; d.list = d.list || []; return d; };
-const hhmm = iso => { try { return new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+const hhmm = iso => { try { return new Date(iso).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
 function diaryRow(x) {
   const txt = (x.text || '').trim();
-  return `<div class="row drow"><span class="main" data-dopen="${esc(x.id)}" role="button" tabindex="0"><span class="s"><span>${esc(hhmm(x.created))}</span>${x.audio ? `<span>голосова · ${fmtDur(x.duration || 0)}</span>` : ''}</span>
-    <span class="t dtext" data-ink="${esc(x.id)}">${txt ? esc(txt.length > 420 ? txt.slice(0, 420) + '…' : txt) : '<i style="color:var(--mute)">голосова замітка</i>'}</span></span>
-    ${x.audio ? `<button class="ib" data-play="${esc(x.audio)}" aria-label="Слухати">${ICON.play}</button>` : ''}</div>`;
+  return `<div class="row drow"><span class="main" data-dopen="${esc(x.id)}" role="button" tabindex="0"><span class="s"><span>${esc(hhmm(x.created))}</span>${x.audio ? _t`<span>голосова · ${fmtDur(x.duration || 0)}</span>` : ''}</span>
+    <span class="t dtext" data-ink="${esc(x.id)}">${txt ? esc(txt.length > 420 ? txt.slice(0, 420) + '…' : txt) : _t('<i style="color:var(--mute)">голосова замітка</i>')}</span></span>
+    ${x.audio ? _t`<button class="ib" data-play="${esc(x.audio)}" aria-label="Слухати">${ICON.play}</button>` : ''}</div>`;
 }
 function lineRow(d, t) {
-  return `<div class="row drow"><span class="main" data-dline="${esc(d)}" role="button" tabindex="0"><span class="s"><span>рядок дня</span></span><span class="t" style="font:italic 600 19px/1.35 var(--serif)">${esc(t)}</span></span></div>`;
+  return _t`<div class="row drow"><span class="main" data-dline="${esc(d)}" role="button" tabindex="0"><span class="s"><span>рядок дня</span></span><span class="t" style="font:italic 600 19px/1.35 var(--serif)">${esc(t)}</span></span></div>`;
 }
 function diaryHit(q) { const n = String(q || '').trim().toLowerCase(); return n ? v => String(v || '').toLowerCase().includes(n) : () => true; }
 function vDiary() {
@@ -3393,9 +3395,9 @@ function vDiary() {
   D.list.forEach(x => { if (hit(x.text)) (days.get(x.date) || days.set(x.date, { line: '', list: [] }).get(x.date)).list.push(x); });
   const keys = [...days.keys()].sort().reverse();
   const mic = ICON.mic.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"');
-  let h = `<div class="dbtns"><button class="btn pri" data-dnew="text">${ICON.note.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Новий запис</button><button class="btn" data-dnew="dict">${mic}Диктувати</button><button class="btn" data-dnew="voice">${mic}Голосова замітка</button></div>
+  let h = _t`<div class="dbtns"><button class="btn pri" data-dnew="text">${ICON.note.replace('<svg', '<svg width="20" height="20" style="vertical-align:-4px;margin-right:6px"')}Новий запис</button><button class="btn" data-dnew="dict">${mic}Диктувати</button><button class="btn" data-dnew="voice">${mic}Голосова замітка</button></div>
     <input class="in" id="dq" type="search" placeholder="Пошук у щоденнику" value="${esc(ui.dq || '')}" style="margin:10px 0">`;
-  if (!keys.length) return h + `<p class="empty">${ui.dq ? 'Нічого не знайдено.' : 'Щоденник поки порожній. Напиши, надиктуй або запиши голосом, що було сьогодні.'}</p>`;
+  if (!keys.length) return h + `<p class="empty">${ui.dq ? _t('Нічого не знайдено.') : _t('Щоденник поки порожній. Напиши, надиктуй або запиши голосом, що було сьогодні.')}</p>`;
   for (const d of keys.slice(0, 120)) {
     const g = days.get(d); g.list.sort((a, b) => (a.created || '').localeCompare(b.created || ''));
     h += `<h2>${esc(fmtDate(d))}</h2><div class="list">${g.line ? lineRow(d, g.line) : ''}${g.list.map(diaryRow).join('')}</div>`;
@@ -3406,40 +3408,40 @@ function editDiary(id, mode, date) {
   const D = DIA(); const old = D.list.find(x => x.id === id);
   const x = old ? { ...old } : { id: uid(), date: date || todayS(), text: '', audio: '', duration: 0, created: now() };
   let pending = null, stop = () => {};
-  const sh = openSheet(`${sheetHead(old ? 'Запис у щоденнику' : 'Новий запис')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(old ? _t('Запис у щоденнику') : _t('Новий запис'))}<div class="sb">
     <label class="fld"><span>Дата</span><input class="in" id="ddt" type="date" value="${esc(x.date)}"></label>
     <div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button class="recbtn" id="dmic" aria-label="Диктувати" style="width:56px;height:56px;flex:none">${ICON.mic}</button><span id="dst" style="color:var(--mute);font-size:14px">Пиши або натисни мікрофон і говори: слова впишуться пером.</span></div>
     <textarea class="in inkfield" id="dtx" rows="10" placeholder="Як минув день? Що відчуваю, що запамʼяталось…" style="min-height:42vh">${esc(x.text)}</textarea>
     <div id="daud"></div>
-  </div><div class="btns">${old ? '<button class="btn del" data-ddel>Видалити</button>' : ''}<button class="btn" data-drec>${x.audio ? 'Перезаписати голос' : 'Голосова замітка'}</button><button class="btn pri" data-dsave>Зберегти</button></div>`, { full: true, sticky: true, onClose: () => stop() });
+  </div><div class="btns">${old ? _t('<button class="btn del" data-ddel>Видалити</button>') : ''}<button class="btn" data-drec>${x.audio ? _t('Перезаписати голос') : _t('Голосова замітка')}</button><button class="btn pri" data-dsave>Зберегти</button></div>`, { full: true, sticky: true, onClose: () => stop() });
   bindClose(sh);
   const ta = sh.querySelector('#dtx'), box = sh.querySelector('#daud'), recB = sh.querySelector('[data-drec]');
   const showAudio = async () => { const u = pending ? URL.createObjectURL(pending.blob) : x.audio ? await audioUrl(x.audio) : null; box.innerHTML = u ? `<audio controls preload="metadata" src="${u}" style="width:100%"></audio>` : ''; };
   showAudio();
-  const rec = () => recorder(r => { pending = r; showAudio(); recB.textContent = 'Перезаписати голос'; });
+  const rec = () => recorder(r => { pending = r; showAudio(); recB.textContent = _t('Перезаписати голос'); });
   recB.onclick = rec;
   stop = dictate(sh.querySelector('#dmic'), ta, sh.querySelector('#dst'));
   sh.querySelector('[data-dsave]').onclick = async () => {
     stop(); await inkQueue;
     x.text = ta.value; x.date = sh.querySelector('#ddt').value || todayS(); x.updated = now();
-    if (!x.text.trim() && !pending && !x.audio) { toast('Запис порожній'); return; }
+    if (!x.text.trim() && !pending && !x.audio) { toast(_t('Запис порожній')); return; }
     if (pending) {
       const aid = uid(); await dbPut('audio', { id: aid, blob: pending.blob, type: pending.type, duration: pending.duration, created: now() });
       if (x.audio) { await dbDel('audio', x.audio); urls.delete(x.audio); }
       x.audio = aid; x.duration = pending.duration;
     }
     if (old) Object.assign(old, x); else D.list.push(x);
-    await saveX('diary'); closeSheet(); render(); toast('Записано');
+    await saveX('diary'); closeSheet(); render(); toast(_t('Записано'));
   };
   const del = sh.querySelector('[data-ddel]');
-  if (del) del.onclick = async () => { if (!await confirmBox('Видалити запис?', 'Видалити')) return; if (x.audio) await dbDel('audio', x.audio); D.list = D.list.filter(e => e.id !== x.id); await saveX('diary'); closeSheet(); render(); };
+  if (del) del.onclick = async () => { if (!await confirmBox(_t('Видалити запис?'), _t('Видалити'))) return; if (x.audio) await dbDel('audio', x.audio); D.list = D.list.filter(e => e.id !== x.id); await saveX('diary'); closeSheet(); render(); };
   if (mode === 'dict') setTimeout(() => sh.querySelector('#dmic').click(), 250);
   else if (mode === 'voice') setTimeout(rec, 250);
   else if (!old) setTimeout(() => ta.focus(), 250);
 }
 function editLine(d) {
   const D = DIA();
-  const sh = openSheet(`${sheetHead('Рядок дня · ' + fmtDate(d))}<div class="sb"><input class="in inkfield" id="dl" value="${esc(D.days[d] || '')}" placeholder="Головне за день одним рядком">
+  const sh = openSheet(_t`${sheetHead(_t('Рядок дня · ') + fmtDate(d))}<div class="sb"><input class="in inkfield" id="dl" value="${esc(D.days[d] || '')}" placeholder="Головне за день одним рядком">
     <div class="rec" style="padding:2px 0;flex-direction:row;gap:12px;justify-content:flex-start"><button class="recbtn" id="dlm" aria-label="Диктувати" style="width:48px;height:48px;flex:none">${ICON.mic}</button><span id="dls" style="color:var(--mute);font-size:14px">Можна надиктувати</span></div></div>
     <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-ls>Зберегти</button></div>`, { sticky: true, onClose: () => stop() });
   bindClose(sh);
@@ -3452,14 +3454,14 @@ document.addEventListener('click', e => {
   if (t.dataset.dnew) editDiary(null, t.dataset.dnew);
   else if (t.dataset.dopen) editDiary(t.dataset.dopen);
   else if (t.dataset.dline) editLine(t.dataset.dline);
-  else if ('dtoday' in t.dataset) { const i = $('#diaryIn'); if (!i) return; const st = { textContent: '' }; t.classList.add('live'); const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { i.focus(); toast('Натисни мікрофон на клавіатурі й диктуй'); t.classList.remove('live'); return; } const r = new SR(); r.lang = 'uk-UA'; r.interimResults = false; r.onresult = ev => inkType(i, ev.results[0][0].transcript.trim()); r.onend = () => t.classList.remove('live'); r.onerror = ev => { t.classList.remove('live'); toast(ev.error === 'not-allowed' ? 'Немає доступу до мікрофона' : 'Не почув, спробуй ще'); }; try { r.start(); } catch (er) { t.classList.remove('live'); } }
+  else if ('dtoday' in t.dataset) { const i = $('#diaryIn'); if (!i) return; const st = { textContent: '' }; t.classList.add('live'); const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { i.focus(); toast(_t('Натисни мікрофон на клавіатурі й диктуй')); t.classList.remove('live'); return; } const r = new SR(); r.lang = LOC; r.interimResults = false; r.onresult = ev => inkType(i, ev.results[0][0].transcript.trim()); r.onend = () => t.classList.remove('live'); r.onerror = ev => { t.classList.remove('live'); toast(ev.error === 'not-allowed' ? _t('Немає доступу до мікрофона') : _t('Не почув, спробуй ще')); }; try { r.start(); } catch (er) { t.classList.remove('live'); } }
 }, true);
 document.addEventListener('input', e => { if (e.target.id === 'dq') { ui.dq = e.target.value; const pos = e.target.selectionStart; render(); const q = $('#dq'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) {} } } });
 { const prevFab2 = $('#fab').onclick; $('#fab').onclick = () => { if (ui.view === 'bookmarks' && ui.plug === 'diary') return editDiary(null, 'text'); prevFab2(); }; }
 
 /* ---------- «Мудрість дня»: одна порада на день (за датою), розділи і «ще одну» ---------- */
-const WIS_CATS = [['all', 'Усе'], ['wise', 'Мудрість'], ['money', 'Гроші'], ['family', 'Родина']];
-const WIS_NAME = { wise: 'Мудрість', money: 'Фінансова порада', family: 'Родина' };
+const WIS_CATS = [['all', _t('Усе')], ['wise', _t('Мудрість')], ['money', _t('Гроші')], ['family', _t('Родина')]];
+const WIS_NAME = { wise: _t('Мудрість'), money: _t('Фінансова порада'), family: _t('Родина') };
 const wisHash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 function wisPick(cat, day, off) {
   const W = window.WISDOM || {};
@@ -3469,7 +3471,7 @@ function wisPick(cat, day, off) {
   const n = pool.length, k = Math.floor(day / 86400000) + off, cycle = Math.floor(k / n);
   const order = pool.map((p, i) => [wisHash(cat + cycle + ':' + i), p]).sort((a, b) => a[0] - b[0]);
   const [c, i] = order[((k % n) + n) % n][1];
-  return { cat: c, text: W[c][i] };
+  return { cat: c, text: _t(W[c][i]) };
 }
 function wisState() {
   const t = todayS(); let st = null; try { st = JSON.parse(lsGet('wisdom', 'null')); } catch (e) {}
@@ -3481,7 +3483,7 @@ function wisdomToday() {
   if (!window.WISDOM) return '';
   const st = wisState();
   const p = wisPick(st.cat, Date.parse(todayS() + 'T00:00:00Z'), st.off || 0); if (!p) return '';
-  return `<div class="wis"><div class="wis-h"><b>Мудрість дня</b><span>${WIS_NAME[p.cat]}</span></div>
+  return _t`<div class="wis"><div class="wis-h"><b>Мудрість дня</b><span>${WIS_NAME[p.cat]}</span></div>
     <p class="wis-t">${esc(p.text)}</p>
     <div class="wis-b"><div class="wis-c">${WIS_CATS.map(([k, n]) => `<button class="${st.cat === k ? 'on' : ''}" data-wiscat="${k}">${n}</button>`).join('')}</div>
     <button class="wis-more" data-wismore aria-label="Ще одна порада">ще одну ↻</button></div></div>`;
@@ -3500,7 +3502,7 @@ document.addEventListener('click', e => {
    extra.goals = { list: [ { id, title, measure, have, why, deadline, tpl, done, created, updated,
      ms: [ { id, title, date, steps: [ { id, title, done, taskId } ] } ] } ] }
    A step can become a task in «Справи» (task.goal, task.gstep); then the task's done state is the step's. */
-BK.goals = { name: 'Цілі', hint: 'дерево цілі: віхи й кроки з прогресом', c: '#4f7a3a' };
+BK.goals = { name: _t('Цілі'), hint: _t('дерево цілі: віхи й кроки з прогресом'), c: '#4f7a3a' };
 ui.goal = null;
 const XG = () => { const G = S.extra.goals = S.extra.goals || {}; G.list = G.list || []; return G; };
 const goalById = id => XG().list.find(g => g.id === id);
@@ -3513,48 +3515,48 @@ function goalProg(g) {
 }
 const msProg = m => { const L = m.steps || []; const d = L.filter(stDone).length; return { done: d, total: L.length, full: L.length > 0 && d === L.length }; };
 const nextStep = g => { for (const m of g.ms || []) for (const s of m.steps || []) if (!stDone(s)) return { m, s }; return null; };
-const fmtDl = d => d ? 'до ' + fmtDate(d) : '';
+const fmtDl = d => d ? _t('до ') + fmtDate(d) : '';
 
 const GTPL = [
-  { k: 'youtube', name: 'Свій YouTube-канал', hint: '7 віх: від ніші до аналітики', measure: '12 відео за 3 місяці й перші 100 підписників', ms: [
-    ['Ніша й аудиторія', ['Про що канал: 3 теми, які я люблю і знаю', 'Для кого: описати свого глядача', 'Знайти 3 канали-приклади', 'Чим я відрізняюсь від них']],
-    ['Назва й оформлення', ['Придумати 5 назв і вибрати одну', 'Аватар', 'Шапка каналу', 'Опис каналу', 'Створити канал']],
-    ['Обладнання', ['Телефон: перевірити камеру й памʼять', 'Мікрофон-петличка', 'Світло (вікно або лампа)', 'Штатив', 'Програма монтажу']],
-    ['Контент-план', ['10 ідей відео', 'Сценарії перших 3 відео', 'Вибрати формат: довгі чи Shorts']],
-    ['Перше відео', ['Сценарій', 'Зйомка', 'Монтаж', 'Обкладинка', 'Назва й опис', 'Публікація']],
-    ['Графік', ['1 відео на тиждень: вибрати день публікації', 'День зйомки в календарі', 'День монтажу в календарі']],
-    ['Аналітика', ['Через місяць: перегляди, утримання, підписники', 'Що спрацювало, що змінити', 'Оновити контент-план']]
+  { k: 'youtube', name: _t('Свій YouTube-канал'), hint: _t('7 віх: від ніші до аналітики'), measure: _t('12 відео за 3 місяці й перші 100 підписників'), ms: [
+    [_t('Ніша й аудиторія'), [_t('Про що канал: 3 теми, які я люблю і знаю'), _t('Для кого: описати свого глядача'), _t('Знайти 3 канали-приклади'), _t('Чим я відрізняюсь від них')]],
+    [_t('Назва й оформлення'), [_t('Придумати 5 назв і вибрати одну'), _t('Аватар'), _t('Шапка каналу'), _t('Опис каналу'), _t('Створити канал')]],
+    [_t('Обладнання'), [_t('Телефон: перевірити камеру й памʼять'), _t('Мікрофон-петличка'), _t('Світло (вікно або лампа)'), _t('Штатив'), _t('Програма монтажу')]],
+    [_t('Контент-план'), [_t('10 ідей відео'), _t('Сценарії перших 3 відео'), _t('Вибрати формат: довгі чи Shorts')]],
+    [_t('Перше відео'), [_t('Сценарій'), _t('Зйомка'), _t('Монтаж'), _t('Обкладинка'), _t('Назва й опис'), _t('Публікація')]],
+    [_t('Графік'), [_t('1 відео на тиждень: вибрати день публікації'), _t('День зйомки в календарі'), _t('День монтажу в календарі')]],
+    [_t('Аналітика'), [_t('Через місяць: перегляди, утримання, підписники'), _t('Що спрацювало, що змінити'), _t('Оновити контент-план')]]
   ] },
-  { k: 'repair', name: 'Ремонт кімнати', hint: 'план, матеріали, роботи, фініш', measure: 'кімната готова, бюджет не перевищено', ms: [
-    ['План і бюджет', ['Заміри кімнати', 'Стиль: зібрати фото-приклади', 'Кошторис', 'Відкласти 10% на непередбачене']],
-    ['Матеріали', ['Список матеріалів', 'Порівняти ціни в 3 магазинах', 'Купити й домовитись про доставку']],
-    ['Підготовка', ['Винести меблі', 'Демонтаж старого', 'Вирівняти стіни']],
-    ['Чорнові роботи', ['Електрика й розетки', 'Сантехніка (якщо треба)', 'Стяжка підлоги']],
-    ['Оздоблення', ['Стеля', 'Стіни', 'Підлога', 'Двері й плінтуси']],
-    ['Фініш', ['Меблі', 'Світло', 'Текстиль і декор', 'Генеральне прибирання']]
+  { k: 'repair', name: _t('Ремонт кімнати'), hint: _t('план, матеріали, роботи, фініш'), measure: _t('кімната готова, бюджет не перевищено'), ms: [
+    [_t('План і бюджет'), [_t('Заміри кімнати'), _t('Стиль: зібрати фото-приклади'), _t('Кошторис'), _t('Відкласти 10% на непередбачене')]],
+    [_t('Матеріали'), [_t('Список матеріалів'), _t('Порівняти ціни в 3 магазинах'), _t('Купити й домовитись про доставку')]],
+    [_t('Підготовка'), [_t('Винести меблі'), _t('Демонтаж старого'), _t('Вирівняти стіни')]],
+    [_t('Чорнові роботи'), [_t('Електрика й розетки'), _t('Сантехніка (якщо треба)'), _t('Стяжка підлоги')]],
+    [_t('Оздоблення'), [_t('Стеля'), _t('Стіни'), _t('Підлога'), _t('Двері й плінтуси')]],
+    [_t('Фініш'), [_t('Меблі'), _t('Світло'), _t('Текстиль і декор'), _t('Генеральне прибирання')]]
   ] },
-  { k: 'lang', name: 'Вивчити мову', hint: 'щоденна практика, слухання, розмова', measure: 'рівень B1 за рік, розмова 10 хвилин без пауз', ms: [
-    ['Мета й рівень', ['Пройти тест рівня', 'Навіщо мені мова (подорож, робота)', 'Якого рівня хочу за рік']],
-    ['Інструменти', ['Вибрати застосунок', 'Підручник або курс', 'Словник-картки']],
-    ['Щоденна практика', ['15 хвилин щодня (зробити звичкою)', '10 нових слів на день', 'Повторення карток']],
-    ['Слухання', ['Подкаст для мого рівня', 'Серіал із субтитрами']],
-    ['Розмова', ['Розмовний клуб або репетитор', 'Перша розмова 10 хвилин']],
-    ['Перевірка', ['Тест рівня через 3 місяці', 'Підправити план']]
+  { k: 'lang', name: _t('Вивчити мову'), hint: _t('щоденна практика, слухання, розмова'), measure: _t('рівень B1 за рік, розмова 10 хвилин без пауз'), ms: [
+    [_t('Мета й рівень'), [_t('Пройти тест рівня'), _t('Навіщо мені мова (подорож, робота)'), _t('Якого рівня хочу за рік')]],
+    [_t('Інструменти'), [_t('Вибрати застосунок'), _t('Підручник або курс'), _t('Словник-картки')]],
+    [_t('Щоденна практика'), [_t('15 хвилин щодня (зробити звичкою)'), _t('10 нових слів на день'), _t('Повторення карток')]],
+    [_t('Слухання'), [_t('Подкаст для мого рівня'), _t('Серіал із субтитрами')]],
+    [_t('Розмова'), [_t('Розмовний клуб або репетитор'), _t('Перша розмова 10 хвилин')]],
+    [_t('Перевірка'), [_t('Тест рівня через 3 місяці'), _t('Підправити план')]]
   ] },
-  { k: 'weight', name: 'Схуднути', hint: 'харчування, рух, сон, контроль', measure: 'мінус 6 кг за 3 місяці (0,5 кг на тиждень)', ms: [
-    ['Старт', ['Зважитись і зробити заміри', 'Здорова ціль: 0,5–1 кг на тиждень', 'Порадитись з лікарем']],
-    ['Харчування', ['Тиждень записувати, що їм', 'Прибрати солодкі напої', 'Половина тарілки овочі', 'Вода 1,5–2 л на день']],
-    ['Рух', ['10 000 кроків на день', '3 тренування на тиждень', 'План тренувань на місяць']],
-    ['Сон і спокій', ['Сон 7–8 годин', 'Без екрана за годину до сну']],
-    ['Контроль', ['Зважування раз на тиждень', 'Фото-прогрес раз на місяць', 'Нагорода за кожні 3 кг']]
+  { k: 'weight', name: _t('Схуднути'), hint: _t('харчування, рух, сон, контроль'), measure: _t('мінус 6 кг за 3 місяці (0,5 кг на тиждень)'), ms: [
+    [_t('Старт'), [_t('Зважитись і зробити заміри'), _t('Здорова ціль: 0,5–1 кг на тиждень'), _t('Порадитись з лікарем')]],
+    [_t('Харчування'), [_t('Тиждень записувати, що їм'), _t('Прибрати солодкі напої'), _t('Половина тарілки овочі'), _t('Вода 1,5–2 л на день')]],
+    [_t('Рух'), [_t('10 000 кроків на день'), _t('3 тренування на тиждень'), _t('План тренувань на місяць')]],
+    [_t('Сон і спокій'), [_t('Сон 7–8 годин'), _t('Без екрана за годину до сну')]],
+    [_t('Контроль'), [_t('Зважування раз на тиждень'), _t('Фото-прогрес раз на місяць'), _t('Нагорода за кожні 3 кг')]]
   ] },
-  { k: 'trip', name: 'Подорож', hint: 'куди, документи, бронювання, збори', measure: 'поїздка відбулась у межах бюджету', ms: [
-    ['Куди й коли', ['Вибрати напрямок', 'Дати', 'Бюджет']],
-    ['Документи', ['Паспорт дійсний ще 6 місяців', 'Страховка', 'Чи потрібна віза']],
-    ['Бронювання', ['Квитки', 'Житло', 'Трансфер']],
-    ['Маршрут', ['Що побачити', 'План по днях', 'Офлайн-мапи']],
-    ['Збори', ['Список речей', 'Картка й готівка', 'Аптечка']],
-    ['Після', ['Фото й враження в «Подорожі»', 'Що візьму наступного разу']]
+  { k: 'trip', name: _t('Подорож'), hint: _t('куди, документи, бронювання, збори'), measure: _t('поїздка відбулась у межах бюджету'), ms: [
+    [_t('Куди й коли'), [_t('Вибрати напрямок'), _t('Дати'), _t('Бюджет')]],
+    [_t('Документи'), [_t('Паспорт дійсний ще 6 місяців'), _t('Страховка'), _t('Чи потрібна віза')]],
+    [_t('Бронювання'), [_t('Квитки'), _t('Житло'), _t('Трансфер')]],
+    [_t('Маршрут'), [_t('Що побачити'), _t('План по днях'), _t('Офлайн-мапи')]],
+    [_t('Збори'), [_t('Список речей'), _t('Картка й готівка'), _t('Аптечка')]],
+    [_t('Після'), [_t('Фото й враження в «Подорожі»'), _t('Що візьму наступного разу')]]
   ] }
 ];
 const tplMs = tpl => (tpl ? tpl.ms : []).map(([title, steps]) => ({ id: uid(), title, date: '', steps: steps.map(t => ({ id: uid(), title: t, done: false })) }));
@@ -3587,71 +3589,71 @@ function goalTreeSvg(g) {
     <path d="M${cx - 9} ${H - 6} q-14 2 -26 6 M${cx + 9} ${H - 6} q14 2 26 6 M${cx - 3} ${H - 6} q-4 5 -10 8 M${cx + 3} ${H - 6} q4 5 10 8" class="gtr"/>`;
   const R = 22, circ = 2 * Math.PI * R;
   const crown = `<g transform="translate(${cx} ${top - 14})"><circle r="${R}" class="gcr"/><circle r="${R}" class="gcp" stroke-dasharray="${(circ * p.pct / 100).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90)"/><text y="5" text-anchor="middle" class="gpc">${p.pct}%</text></g>`;
-  return `<svg class="gtree" viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Дерево цілі: виконано ${p.done} з ${p.total} кроків">${trunk}${br}${lv}${bd}${crown}</svg>`;
+  return _t`<svg class="gtree" viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Дерево цілі: виконано ${p.done} з ${p.total} кроків">${trunk}${br}${lv}${bd}${crown}</svg>`;
 }
 const gRing = (pct, sz = 40) => { const r = sz / 2 - 4, c = 2 * Math.PI * r; return `<svg class="gring" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}"><circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" class="gcr"/><circle cx="${sz / 2}" cy="${sz / 2}" r="${r}" class="gcp" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${sz / 2} ${sz / 2})"/><text x="${sz / 2}" y="${sz / 2 + 4}" text-anchor="middle">${pct}</text></svg>`; };
 function goalRow(g) {
   const p = goalProg(g), nx = nextStep(g);
-  const sub = [g.done ? 'досягнуто' : fmtDl(g.deadline), `кроків ${p.done} з ${p.total}`].filter(Boolean);
-  return `<button class="row grow" data-glopen="${esc(g.id)}">${gRing(g.done ? 100 : p.pct)}<span class="main"><span class="t">${esc(g.title)}</span><span class="s">${sub.map(s => `<span>${esc(s)}</span>`).join('')}</span>${nx && !g.done ? `<span class="gnx">Наступний крок: ${esc(nx.s.title)}</span>` : ''}</span></button>`;
+  const sub = [g.done ? _t('досягнуто') : fmtDl(g.deadline), _t`кроків ${p.done} з ${p.total}`].filter(Boolean);
+  return `<button class="row grow" data-glopen="${esc(g.id)}">${gRing(g.done ? 100 : p.pct)}<span class="main"><span class="t">${esc(g.title)}</span><span class="s">${sub.map(s => `<span>${esc(s)}</span>`).join('')}</span>${nx && !g.done ? _t`<span class="gnx">Наступний крок: ${esc(nx.s.title)}</span>` : ''}</span></button>`;
 }
 function vGoals() {
   if (ui.goal && goalById(ui.goal)) return vGoal(goalById(ui.goal));
   ui.goal = null;
   const L = XG().list; const act = L.filter(g => !g.done), fin = L.filter(g => g.done);
   let h = bkStrip('goals');
-  h += `<p class="qhint" style="margin:0 0 10px">Велика ціль ділиться на віхи (гілки), віхи на маленькі кроки (листки). Виконаний крок зеленіє, а крок можна поставити у «Справи» з датою.</p>`;
-  h += act.length ? `<div class="list">${act.map(goalRow).join('')}</div>` : `<div class="list" style="padding:16px"><div class="empty" style="padding:0 0 12px">Ще немає цілей. Почни з шаблону, наприклад «Свій YouTube-канал», або з чистого аркуша.</div></div>`;
-  h += `<div style="margin-top:12px"><button class="btn pri" data-glnew style="width:100%">+ Нова ціль</button></div>`;
-  if (fin.length) h += `<h2>Досягнуті</h2><div class="list">${fin.map(goalRow).join('')}</div>`;
+  h += _t`<p class="qhint" style="margin:0 0 10px">Велика ціль ділиться на віхи (гілки), віхи на маленькі кроки (листки). Виконаний крок зеленіє, а крок можна поставити у «Справи» з датою.</p>`;
+  h += act.length ? `<div class="list">${act.map(goalRow).join('')}</div>` : _t`<div class="list" style="padding:16px"><div class="empty" style="padding:0 0 12px">Ще немає цілей. Почни з шаблону, наприклад «Свій YouTube-канал», або з чистого аркуша.</div></div>`;
+  h += _t`<div style="margin-top:12px"><button class="btn pri" data-glnew style="width:100%">+ Нова ціль</button></div>`;
+  if (fin.length) h += _t`<h2>Досягнуті</h2><div class="list">${fin.map(goalRow).join('')}</div>`;
   return h;
 }
 function vGoal(g) {
   const p = goalProg(g);
   let h = bkStrip('goals');
-  h += `<div class="ghead"><button class="btn" data-glback>‹ Усі цілі</button><button class="btn" data-gledit="${esc(g.id)}">Редагувати</button></div>`;
+  h += _t`<div class="ghead"><button class="btn" data-glback>‹ Усі цілі</button><button class="btn" data-gledit="${esc(g.id)}">Редагувати</button></div>`;
   h += `<div class="list gcard"><div class="gtitle">${esc(g.title)}</div>
-    <div class="gmeta">${[g.deadline ? fmtDl(g.deadline) : '', `виконано ${p.done} з ${p.total}`].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+    <div class="gmeta">${[g.deadline ? fmtDl(g.deadline) : '', _t`виконано ${p.done} з ${p.total}`].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>
     ${goalTreeSvg(g)}
-    ${g.measure ? `<div class="gsm"><b>Як зрозумію, що досягнув</b>${esc(g.measure)}</div>` : ''}${g.why ? `<div class="gsm"><b>Навіщо</b>${esc(g.why)}</div>` : ''}${g.have ? `<div class="gsm"><b>Що вже маю</b>${esc(g.have)}</div>` : ''}
-    ${p.total && p.done === p.total && !g.done ? `<button class="btn pri" data-gldone="${esc(g.id)}" style="width:100%;margin-top:10px">Усі кроки зроблено: позначити ціль досягнутою</button>` : ''}
-    ${g.done ? `<div class="gwin">Ціль досягнуто ${g.doneAt ? esc(fmtDate(g.doneAt.slice(0, 10))) : ''}. Так тримати!</div>` : ''}</div>`;
+    ${g.measure ? _t`<div class="gsm"><b>Як зрозумію, що досягнув</b>${esc(g.measure)}</div>` : ''}${g.why ? _t`<div class="gsm"><b>Навіщо</b>${esc(g.why)}</div>` : ''}${g.have ? _t`<div class="gsm"><b>Що вже маю</b>${esc(g.have)}</div>` : ''}
+    ${p.total && p.done === p.total && !g.done ? _t`<button class="btn pri" data-gldone="${esc(g.id)}" style="width:100%;margin-top:10px">Усі кроки зроблено: позначити ціль досягнутою</button>` : ''}
+    ${g.done ? _t`<div class="gwin">Ціль досягнуто ${g.doneAt ? esc(fmtDate(g.doneAt.slice(0, 10))) : ''}. Так тримати!</div>` : ''}</div>`;
   (g.ms || []).forEach((m, i) => {
     const mp = msProg(m);
-    h += `<div class="gms"><button class="gmh" data-glms="${esc(m.id)}"><i class="gnum${mp.full ? ' full' : ''}">${i + 1}</i><span class="main"><span class="t">${esc(m.title)}</span><span class="s"><span>${mp.done} з ${mp.total}</span>${m.date ? `<span>${esc(fmtDl(m.date))}</span>` : ''}</span></span><span class="gedit">✎</span></button>
+    h += _t`<div class="gms"><button class="gmh" data-glms="${esc(m.id)}"><i class="gnum${mp.full ? ' full' : ''}">${i + 1}</i><span class="main"><span class="t">${esc(m.title)}</span><span class="s"><span>${mp.done} з ${mp.total}</span>${m.date ? `<span>${esc(fmtDl(m.date))}</span>` : ''}</span></span><span class="gedit">✎</span></button>
       <div class="list">${(m.steps || []).map(s => { const t = stTask(s), d = stDone(s);
-        return `<div class="row${d ? ' done' : ''}"><button class="chk" data-glstep="${esc(m.id)}:${esc(s.id)}" aria-label="${d ? 'Повернути' : 'Виконано'}"><i></i></button><span class="main" data-glst="${esc(m.id)}:${esc(s.id)}" role="button" tabindex="0"><span class="t">${esc(s.title)}</span>${t ? `<span class="s"><span class="gintask">у справах${t.date ? ': ' + esc(fmtDate(t.date)) + (t.time ? ' ' + esc(t.time) : '') : ''}</span></span>` : ''}</span>${t ? '' : `<button class="gtotask" data-gltask="${esc(m.id)}:${esc(s.id)}" aria-label="Поставити у Справи">${ICON_CAL}</button>`}</div>`; }).join('')}
+        return `<div class="row${d ? ' done' : ''}"><button class="chk" data-glstep="${esc(m.id)}:${esc(s.id)}" aria-label="${d ? _t('Повернути') : _t('Виконано')}"><i></i></button><span class="main" data-glst="${esc(m.id)}:${esc(s.id)}" role="button" tabindex="0"><span class="t">${esc(s.title)}</span>${t ? _t`<span class="s"><span class="gintask">у справах${t.date ? ': ' + esc(fmtDate(t.date)) + (t.time ? ' ' + esc(t.time) : '') : ''}</span></span>` : ''}</span>${t ? '' : _t`<button class="gtotask" data-gltask="${esc(m.id)}:${esc(s.id)}" aria-label="Поставити у Справи">${ICON_CAL}</button>`}</div>`; }).join('')}
       <button class="row" data-gladds="${esc(m.id)}"><span class="main"><span class="t" style="color:var(--mute)">+ Крок</span></span></button></div></div>`;
   });
-  h += `<div style="margin-top:14px"><button class="btn" data-gladdm style="width:100%">+ Віха (нова гілка)</button></div>`;
+  h += _t`<div style="margin-top:14px"><button class="btn" data-gladdm style="width:100%">+ Віха (нова гілка)</button></div>`;
   return h;
 }
 const ICON_CAL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>';
 
 /* new goal: template, then the SMART wizard */
 function newGoalSheet() {
-  const sh = openSheet(`${sheetHead('Нова ціль')}<div class="sb"><p class="qhint" style="margin:0">Вибери готовий шаблон, його кроки можна змінити під себе, або почни з чистого аркуша.</p>
-    <div class="list">${GTPL.map(t => `<button class="row" data-gtpl="${t.k}"><span class="main"><span class="t">${esc(t.name)}</span><span class="s"><span>${esc(t.hint)}</span><span>віх ${t.ms.length}, кроків ${t.ms.reduce((s, m) => s + m[1].length, 0)}</span></span></span></button>`).join('')}
+  const sh = openSheet(_t`${sheetHead(_t('Нова ціль'))}<div class="sb"><p class="qhint" style="margin:0">Вибери готовий шаблон, його кроки можна змінити під себе, або почни з чистого аркуша.</p>
+    <div class="list">${GTPL.map(t => _t`<button class="row" data-gtpl="${t.k}"><span class="main"><span class="t">${esc(t.name)}</span><span class="s"><span>${esc(t.hint)}</span><span>віх ${t.ms.length}, кроків ${t.ms.reduce((s, m) => s + m[1].length, 0)}</span></span></span></button>`).join('')}
     <button class="row" data-gtpl=""><span class="main"><span class="t">Чистий аркуш</span><span class="s"><span>своя ціль, віхи додаси самостійно</span></span></span></button></div></div>`, { full: true });
   bindClose(sh);
   sh.addEventListener('click', e => { const b = e.target.closest('[data-gtpl]'); if (!b) return; closeSheet(); smartSheet(null, GTPL.find(t => t.k === b.dataset.gtpl) || null); });
 }
 const SMART = [
-  ['s', 'title', 'S', 'Конкретна: що саме я хочу?', 'Запустити свій YouTube-канал про…'],
-  ['m', 'measure', 'M', 'Вимірна: як зрозумію, що досягнув?', 'Число, кількість, результат'],
-  ['a', 'have', 'A', 'Досяжна: що вже маю і що допоможе?', 'Час, гроші, вміння, люди поруч'],
-  ['r', 'why', 'R', 'Важлива: навіщо мені це?', 'Що зміниться в житті'],
-  ['t', 'deadline', 'T', 'З терміном: до якої дати?', '']
+  ['s', 'title', 'S', _t('Конкретна: що саме я хочу?'), _t('Запустити свій YouTube-канал про…')],
+  ['m', 'measure', 'M', _t('Вимірна: як зрозумію, що досягнув?'), _t('Число, кількість, результат')],
+  ['a', 'have', 'A', _t('Досяжна: що вже маю і що допоможе?'), _t('Час, гроші, вміння, люди поруч')],
+  ['r', 'why', 'R', _t('Важлива: навіщо мені це?'), _t('Що зміниться в житті')],
+  ['t', 'deadline', 'T', _t('З терміном: до якої дати?'), '']
 ];
 function smartSheet(id, tpl) {
   const g = id ? goalById(id) : { id: uid(), title: tpl ? tpl.name : '', measure: tpl ? tpl.measure : '', have: '', why: '', deadline: tpl ? addDays(todayS(), 90) : '', tpl: tpl ? tpl.k : '', done: false, created: now(), ms: tplMs(tpl) };
   const fld = ([k, f, L, q, ph]) => `<label class="fld gsf"><span><i class="gsl" data-sl="${k}">${L}</i>${esc(q)}</span>${f === 'deadline' ? `<input class="in" type="date" name="${f}" value="${esc(g[f] || '')}">` : f === 'title' ? `<input class="in" name="${f}" value="${esc(g[f] || '')}" placeholder="${esc(ph)}" ${id ? '' : 'autofocus'}>` : `<textarea class="in" name="${f}" rows="2" placeholder="${esc(ph)}">${esc(g[f] || '')}</textarea>`}</label>`;
-  const sh = openSheet(`${sheetHead(id ? 'Ціль' : 'SMART-майстер')}<form class="sb" id="gsf">
+  const sh = openSheet(_t`${sheetHead(id ? _t('Ціль') : _t('SMART-майстер'))}<form class="sb" id="gsf">
     <p class="qhint" style="margin:0">П'ять коротких питань роблять ціль ясною. Заповнити все не обовʼязково, головне назва.</p>
     <div class="gsmart">${SMART.map(x => `<i class="gsl" data-sl="${x[0]}">${x[2]}</i>`).join('')}</div>
     ${SMART.map(fld).join('')}
-    ${!id && tpl ? `<p class="qhint" style="margin:0">Шаблон «${esc(tpl.name)}» додасть ${tpl.ms.length} віх. Терміни віх розставиш потім.</p>` : ''}
-  </form><div class="btns">${id ? '<button class="btn del" data-gdel>Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-gsave>${id ? 'Зберегти' : 'Посадити дерево'}</button></div>`, { full: true, noFocus: !!id });
+    ${!id && tpl ? _t`<p class="qhint" style="margin:0">Шаблон «${esc(tpl.name)}» додасть ${tpl.ms.length} віх. Терміни віх розставиш потім.</p>` : ''}
+  </form><div class="btns">${id ? _t('<button class="btn del" data-gdel>Видалити</button>') : _t('<button class="btn" data-close>Скасувати</button>')}<button class="btn pri" data-gsave>${id ? _t('Зберегти') : _t('Посадити дерево')}</button></div>`, { full: true, noFocus: !!id });
   bindClose(sh);
   const f = sh.querySelector('#gsf');
   const mark = () => { const fd = new FormData(f); SMART.forEach(([k, n]) => sh.querySelectorAll(`[data-sl="${k}"]`).forEach(x => x.classList.toggle('on', !!String(fd.get(n) || '').trim()))); };
@@ -3659,15 +3661,15 @@ function smartSheet(id, tpl) {
   f.onsubmit = e => { e.preventDefault(); sh.querySelector('[data-gsave]').click(); };
   sh.querySelector('[data-gsave]').onclick = async () => {
     const fd = new FormData(f); const title = String(fd.get('title') || '').trim();
-    if (!title) { toast('Назви ціль'); f.title.focus(); return; }
+    if (!title) { toast(_t('Назви ціль')); f.title.focus(); return; }
     SMART.forEach(([, n]) => g[n] = String(fd.get(n) || '').trim()); g.title = title; g.updated = now();
     if (!id) XG().list.push(g);
     await saveE('goals'); closeSheet(); ui.goal = g.id; if (ui.view === 'book' && ui.book === 'goals') render(); else { ui.book = 'goals'; go('book'); }
-    if (!id) toast('Дерево посаджено');
+    if (!id) toast(_t('Дерево посаджено'));
   };
   const del = sh.querySelector('[data-gdel]');
   if (del) del.onclick = async () => {
-    if (!await confirmBox(`Видалити ціль «${g.title}» з усіма віхами? Справи, створені з кроків, лишаться у «Справах».`, 'Видалити')) return;
+    if (!await confirmBox(_t`Видалити ціль «${g.title}» з усіма віхами? Справи, створені з кроків, лишаться у «Справах».`, _t('Видалити'))) return;
     S.tasks.filter(t => t.goal === g.id).forEach(t => { delete t.goal; delete t.gstep; save('tasks', t); });
     XG().list = XG().list.filter(x => x !== g); await saveE('goals'); closeSheet(); ui.goal = null; render();
   };
@@ -3675,46 +3677,46 @@ function smartSheet(id, tpl) {
 function msSheet(g, mid) {
   const m = (g.ms || []).find(x => x.id === mid) || { id: uid(), title: '', date: '', steps: [] };
   const i = g.ms.indexOf(m);
-  const sh = openSheet(`${sheetHead(mid ? 'Віха' : 'Нова віха')}<div class="sb"><label class="fld"><span>Назва віхи</span><input class="in" id="gmt" value="${esc(m.title)}" placeholder="Наприклад: Перше відео" ${mid ? '' : 'autofocus'}></label>
+  const sh = openSheet(_t`${sheetHead(mid ? _t('Віха') : _t('Нова віха'))}<div class="sb"><label class="fld"><span>Назва віхи</span><input class="in" id="gmt" value="${esc(m.title)}" placeholder="Наприклад: Перше відео" ${mid ? '' : 'autofocus'}></label>
     <label class="fld"><span>Дата, до якої хочу дійти (необовʼязково)</span><input class="in" type="date" id="gmd" value="${esc(m.date || '')}"></label>
-    ${!mid ? `<label class="fld"><span>Кроки, кожен з нового рядка</span><textarea class="in" id="gms" rows="4" placeholder="Сценарій\nЗйомка\nМонтаж"></textarea></label>` : ''}
-    ${mid && g.ms.length > 1 ? `<div class="two"><button type="button" class="btn" data-gmv="-1"${i === 0 ? ' disabled' : ''}>↓ Нижче</button><button type="button" class="btn" data-gmv="1"${i === g.ms.length - 1 ? ' disabled' : ''}>↑ Вище</button></div>` : ''}
-  </div><div class="btns">${mid ? '<button class="btn del" data-gmdel>Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-gmok>Зберегти</button></div>`, { noFocus: !!mid });
+    ${!mid ? _t`<label class="fld"><span>Кроки, кожен з нового рядка</span><textarea class="in" id="gms" rows="4" placeholder="Сценарій\nЗйомка\nМонтаж"></textarea></label>` : ''}
+    ${mid && g.ms.length > 1 ? _t`<div class="two"><button type="button" class="btn" data-gmv="-1"${i === 0 ? ' disabled' : ''}>↓ Нижче</button><button type="button" class="btn" data-gmv="1"${i === g.ms.length - 1 ? ' disabled' : ''}>↑ Вище</button></div>` : ''}
+  </div><div class="btns">${mid ? _t('<button class="btn del" data-gmdel>Видалити</button>') : _t('<button class="btn" data-close>Скасувати</button>')}<button class="btn pri" data-gmok>Зберегти</button></div>`, { noFocus: !!mid });
   bindClose(sh);
   const q = s => sh.querySelector(s);
   q('[data-gmok]').onclick = async () => {
-    const t = q('#gmt').value.trim(); if (!t) { toast('Назви віху'); return; }
+    const t = q('#gmt').value.trim(); if (!t) { toast(_t('Назви віху')); return; }
     m.title = t; m.date = q('#gmd').value;
     if (!mid) { m.steps = q('#gms').value.split('\n').map(x => x.trim()).filter(Boolean).map(x => ({ id: uid(), title: x, done: false })); g.ms.push(m); }
     await saveE('goals'); closeSheet(); render();
   };
   sh.querySelectorAll('[data-gmv]').forEach(b => b.onclick = async () => { const j = i + +b.dataset.gmv; if (j < 0 || j >= g.ms.length) return; g.ms.splice(i, 1); g.ms.splice(j, 0, m); await saveE('goals'); closeSheet(); render(); });
-  const del = q('[data-gmdel]'); if (del) del.onclick = async () => { if (!await confirmBox(`Видалити віху «${m.title}» і її кроки?`, 'Видалити')) return; g.ms = g.ms.filter(x => x !== m); await saveE('goals'); closeSheet(); render(); };
+  const del = q('[data-gmdel]'); if (del) del.onclick = async () => { if (!await confirmBox(_t`Видалити віху «${m.title}» і її кроки?`, _t('Видалити'))) return; g.ms = g.ms.filter(x => x !== m); await saveE('goals'); closeSheet(); render(); };
 }
 function stepSheet(g, mid, sid, toTask) {
   const m = g.ms.find(x => x.id === mid); if (!m) return;
   const s = m.steps.find(x => x.id === sid) || { id: uid(), title: '', done: false };
   const t = sid ? stTask(s) : null;
-  const sh = openSheet(`${sheetHead(sid ? 'Крок' : 'Новий крок')}<div class="sb"><label class="fld"><span>Крок у віхі «${esc(m.title)}»</span><input class="in" id="gst" value="${esc(s.title)}" placeholder="Маленька дія на 5–30 хвилин" ${toTask ? '' : 'autofocus'}></label>
-    <div class="gtaskbox"><b>${t ? 'Уже у «Справах»' : 'Поставити у «Справи»'}</b><span class="qhint">${t ? 'Зміни дату тут або відкрий справу.' : 'Вибери дату, і крок зʼявиться у «Справах», календарі й на «Сьогодні». Виконана справа зеленить листок.'}</span>
+  const sh = openSheet(_t`${sheetHead(sid ? _t('Крок') : _t('Новий крок'))}<div class="sb"><label class="fld"><span>Крок у віхі «${esc(m.title)}»</span><input class="in" id="gst" value="${esc(s.title)}" placeholder="Маленька дія на 5–30 хвилин" ${toTask ? '' : 'autofocus'}></label>
+    <div class="gtaskbox"><b>${t ? _t('Уже у «Справах»') : _t('Поставити у «Справи»')}</b><span class="qhint">${t ? _t('Зміни дату тут або відкрий справу.') : _t('Вибери дату, і крок зʼявиться у «Справах», календарі й на «Сьогодні». Виконана справа зеленить листок.')}</span>
     <div class="two"><label class="fld"><span>Дата</span><input class="in" type="date" id="gsd" value="${esc(t ? t.date || '' : toTask ? todayS() : '')}"></label><label class="fld"><span>Час</span><input class="in" type="time" id="gsh" value="${esc(t ? t.time || '' : '')}"></label></div>
-    ${t ? '<button type="button" class="btn" data-gstopen style="width:100%">Відкрити справу</button>' : ''}</div>
-    ${sid && s.title.split(' ').length > 6 ? '<p class="qhint" style="margin:0">Крок здається великим? Розбий його на два-три менших, так легше почати.</p>' : ''}
-  </div><div class="btns">${sid ? '<button class="btn del" data-gsdel>Видалити</button>' : '<button class="btn" data-close>Скасувати</button>'}<button class="btn pri" data-gsok>${toTask && !t ? 'У справи' : 'Зберегти'}</button></div>`, { noFocus: !!sid && !toTask });
+    ${t ? _t('<button type="button" class="btn" data-gstopen style="width:100%">Відкрити справу</button>') : ''}</div>
+    ${sid && s.title.split(' ').length > 6 ? _t('<p class="qhint" style="margin:0">Крок здається великим? Розбий його на два-три менших, так легше почати.</p>') : ''}
+  </div><div class="btns">${sid ? _t('<button class="btn del" data-gsdel>Видалити</button>') : _t('<button class="btn" data-close>Скасувати</button>')}<button class="btn pri" data-gsok>${toTask && !t ? _t('У справи') : _t('Зберегти')}</button></div>`, { noFocus: !!sid && !toTask });
   bindClose(sh);
   const q = x => sh.querySelector(x);
   if (toTask) setTimeout(() => q('#gsd').focus(), 80);
   q('[data-gsok]').onclick = async () => {
-    const title = q('#gst').value.trim(); if (!title) { toast('Опиши крок'); return; }
+    const title = q('#gst').value.trim(); if (!title) { toast(_t('Опиши крок')); return; }
     s.title = title; if (!sid) m.steps.push(s);
     const date = q('#gsd').value, time = q('#gsh').value;
     let task = stTask(s);
     if (task) { Object.assign(task, { title, date, time }); await save('tasks', task); if (task.gEvId || task.gOn) gPushTask(task, true); }
     else if (date) {
-      task = { id: uid(), title, notes: `Крок цілі «${g.title}» · ${m.title}`, section: '', date, time, important: false, urgent: false, done: !!s.done, created: now(), goal: g.id, gstep: s.id };
+      task = { id: uid(), title, notes: _t`Крок цілі «${g.title}» · ${m.title}`, section: '', date, time, important: false, urgent: false, done: !!s.done, created: now(), goal: g.id, gstep: s.id };
       await save('tasks', task); s.taskId = task.id;
     }
-    await saveE('goals'); closeSheet(); render(); toast(task && !t ? 'Крок у «Справах» на ' + fmtDate(date) : 'Збережено');
+    await saveE('goals'); closeSheet(); render(); toast(task && !t ? _t('Крок у «Справах» на ') + fmtDate(date) : _t('Збережено'));
   };
   const op = q('[data-gstopen]'); if (op) op.onclick = () => { closeSheet(); editTask(t.id); };
   const del = q('[data-gsdel]'); if (del) del.onclick = async () => { m.steps = m.steps.filter(x => x !== s); if (t) { delete t.goal; delete t.gstep; await save('tasks', t); } await saveE('goals'); closeSheet(); render(); };
@@ -3727,7 +3729,7 @@ async function toggleStep(g, mid, sid, el) {
   const t = stTask(s); if (t) { t.done = nd; await save('tasks', t); if (t.gEvId) gPushTask(t, false); }
   await saveE('goals'); render();
   const p = goalProg(g);
-  if (nd && msProg(m).full) toast(p.pct === 100 && before < 100 ? 'Усі кроки зроблено! Дерево цілі зелене 🌳' : `Віху «${m.title}» пройдено, на гілці жолудь`);
+  if (nd && msProg(m).full) toast(p.pct === 100 && before < 100 ? _t('Усі кроки зроблено! Дерево цілі зелене 🌳') : _t`Віху «${m.title}» пройдено, на гілці жолудь`);
 }
 async function goalSyncTask(t) { // a step's task was ticked in «Справи»: keep the stored step in step
   const g = goalById(t.goal); const s = g && (g.ms || []).flatMap(m => m.steps || []).find(x => x.id === t.gstep);
@@ -3735,13 +3737,13 @@ async function goalSyncTask(t) { // a step's task was ticked in «Справи»
 }
 function goalsToday() {
   const L = XG().list.filter(g => !g.done && (g.ms || []).length).slice(0, 3); if (!L.length) return '';
-  return `<h2>Цілі</h2><div class="list">${L.map(g => { const p = goalProg(g), nx = nextStep(g);
-    return `<button class="row grow" data-glopen="${esc(g.id)}">${gRing(p.pct, 36)}<span class="main"><span class="t">${esc(g.title)}</span>${nx ? `<span class="gnx">Наступний маленький крок: ${esc(nx.s.title)}</span>` : '<span class="gnx">Усі кроки зроблено</span>'}</span></button>`; }).join('')}</div>`;
+  return _t`<h2>Цілі</h2><div class="list">${L.map(g => { const p = goalProg(g), nx = nextStep(g);
+    return `<button class="row grow" data-glopen="${esc(g.id)}">${gRing(p.pct, 36)}<span class="main"><span class="t">${esc(g.title)}</span>${nx ? _t`<span class="gnx">Наступний маленький крок: ${esc(nx.s.title)}</span>` : _t('<span class="gnx">Усі кроки зроблено</span>')}</span></button>`; }).join('')}</div>`;
 }
 function goalSearch(hit) {
   const R = [];
   XG().list.forEach(g => { if (hit(g.title, g.measure, g.why, g.have)) R.push(goalRow(g)); else if ((g.ms || []).some(m => hit(m.title, (m.steps || []).map(s => s.title).join(' ')))) R.push(goalRow(g)); });
-  return R.length ? `<h2>Цілі · ${R.length}</h2><div class="list">${R.slice(0, 20).join('')}</div>` : '';
+  return R.length ? _t`<h2>Цілі · ${R.length}</h2><div class="list">${R.slice(0, 20).join('')}</div>` : '';
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-bk]'); if (b) ui.goal = null; }, true);
 document.addEventListener('click', async e => {
@@ -3751,7 +3753,7 @@ document.addEventListener('click', async e => {
   else if ('glnew' in d) newGoalSheet();
   else if ('glback' in d) { ui.goal = null; render(); window.scrollTo(0, 0); }
   else if (d.gledit) smartSheet(d.gledit);
-  else if (d.gldone && g) { g.done = true; g.doneAt = now(); spark(el); await saveE('goals'); render(); toast('Вітаю! Ціль досягнуто 🌳'); }
+  else if (d.gldone && g) { g.done = true; g.doneAt = now(); spark(el); await saveE('goals'); render(); toast(_t('Вітаю! Ціль досягнуто 🌳')); }
   else if ('gladdm' in d && g) msSheet(g, null);
   else if (d.glms && g) msSheet(g, d.glms);
   else if (d.gladds && g) stepSheet(g, d.gladds, null);
@@ -3764,7 +3766,7 @@ document.addEventListener('click', async e => {
    Справи «на сьогодні» це звичайні справи з датою сьогодні (ті самі, що у «Справах» і матриці, без копій);
    «до якої години» = поле time справи. Покупки = закладка «Покупки», when 'today'.
    Додавання: кілька пунктів за раз, поділ за новим рядком, «;», словами-роздільниками і паузою в диктуванні. */
-const QK_SEPS_DEF = 'далі, наступне, наступний, потім, новий пункт';
+const QK_SEPS_DEF = _t('далі, наступне, наступний, потім, новий пункт');
 const qkSeps = () => lsGet('qkSeps', QK_SEPS_DEF).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const qkPause = () => lsGet('qkPause', '1') === '1';
 const qkComma = () => lsGet('qkComma', '0') === '1';
@@ -3796,76 +3798,76 @@ async function qkAdd(kind, text) {
     let later = 0;
     for (const it of items) { const r = qkParseTask(it); if (r.date !== todayS()) later++;
       await save('tasks', { id: uid(), title: r.title, notes: '', section: r.section || '', date: r.date, time: r.time, important: r.important, urgent: r.urgent, done: false, created: now(), quick: true }); }
-    if (later) setTimeout(() => toast(later === 1 ? '1 справа пішла на інший день' : later + ' справ пішли на інші дні'), 2700);
+    if (later) setTimeout(() => toast(later === 1 ? _t('1 справа пішла на інший день') : later + _t(' справ пішли на інші дні')), 2700);
   }
   return items.length;
 }
-const qkWord = (n, kind) => kind === 'shop' ? (n === 1 ? 'покупку' : n < 5 ? 'покупки' : 'покупок') : (n === 1 ? 'пункт' : n < 5 ? 'пункти' : 'пунктів');
+const qkWord = (n, kind) => kind === 'shop' ? (n === 1 ? _t('покупку') : n < 5 ? _t('покупки') : _t('покупок')) : (n === 1 ? _t('пункт') : n < 5 ? _t('пункти') : _t('пунктів'));
 const qkNowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const qkTasks = () => S.tasks.filter(x => x.date === todayS()).sort((a, b) => a.done - b.done || rankOf(a) - rankOf(b) || (a.time || '99').localeCompare(b.time || '99') || (b.important - a.important) || (b.urgent - a.urgent) || String(a.created || '').localeCompare(String(b.created || '')));
 const qkShop = () => { const t = todayS(); return X('shopping').list.filter(x => shopWhen(x) === 'today' && (!x.done || x.doneAt === t)).sort((a, b) => a.done - b.done); };
 const qkOver = () => S.tasks.filter(x => !x.done && x.date && x.date < todayS()).sort(byTaskOrder);
 function qkTaskRow(t) {
   const late = !t.done && t.time && t.time < qkNowHM();
-  const flags = (t.important ? '<span class="flag f-i">важливо</span>' : '') + (t.urgent ? '<span class="flag f-u">терміново</span>' : '');
-  return `<div class="row qkrow${t.done ? ' done' : ''}" data-qktap="t:${esc(t.id)}"${t.done ? '' : ` data-rid="${esc(t.id)}"`} role="button" tabindex="0" aria-label="${esc(t.title)}: ${t.done ? 'виконано, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}">${t.done ? '<span class="grip off"></span>' : '<span class="grip" aria-label="Перетягни, щоб змінити чергу">⠿</span>'}
+  const flags = (t.important ? _t('<span class="flag f-i">важливо</span>') : '') + (t.urgent ? _t('<span class="flag f-u">терміново</span>') : '');
+  return _t`<div class="row qkrow${t.done ? ' done' : ''}" data-qktap="t:${esc(t.id)}"${t.done ? '' : ` data-rid="${esc(t.id)}"`} role="button" tabindex="0" aria-label="${esc(t.title)}: ${t.done ? _t('виконано, торкнись, щоб повернути') : _t('торкнись, щоб закреслити')}">${t.done ? '<span class="grip off"></span>' : _t('<span class="grip" aria-label="Перетягни, щоб змінити чергу">⠿</span>')}
     <span class="main"><span class="t">${esc(t.title)}</span>${flags || t.date < todayS() ? `<span class="s">${t.date < todayS() ? `<span class="over">${esc(fmtDate(t.date))}</span>` : ''}${flags}</span>` : ''}</span>
-    <button class="qktime${t.time ? ' set' : ''}${late ? ' late' : ''}" data-qktime="${esc(t.id)}" aria-label="${t.time ? 'До ' + t.time + ', змінити' : 'Додати час «до»'}">${t.time ? 'до ' + esc(t.time) : '+ час'}</button>
+    <button class="qktime${t.time ? ' set' : ''}${late ? ' late' : ''}" data-qktime="${esc(t.id)}" aria-label="${t.time ? _t('До ') + t.time + _t(', змінити') : _t('Додати час «до»')}">${t.time ? _t('до ') + esc(t.time) : _t('+ час')}</button>
     <button class="ib qkmore" data-qkedit="${esc(t.id)}" aria-label="Редагувати справу">⋯</button></div>`;
 }
-const qkShopRow = x => `<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" data-rx="shopping:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? 'куплено, торкнись, щоб повернути' : 'торкнись, щоб закреслити'}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span>${shopDot(x)}
+const qkShopRow = x => _t`<div class="row qkrow${x.done ? ' done' : ''}" data-qktap="s:${esc(x.id)}" data-rx="shopping:${esc(x.id)}" role="button" tabindex="0" aria-label="${esc(x.name)}: ${x.done ? _t('куплено, торкнись, щоб повернути') : _t('торкнись, щоб закреслити')}"><span class="grip" aria-label="Перетягни, щоб змінити порядок">⠿</span>${shopDot(x)}
     <span class="main"><span class="t">${esc(x.name)}</span></span><button class="ib qkmore" data-qkshopedit="${esc(x.id)}" aria-label="Змінити покупку">⋯</button></div>`;
-const qkBar = (kind, ph) => `<div class="qkadd" data-qkbar="${kind}"><textarea class="in" id="qk-${kind}" rows="1" placeholder="${esc(ph)}" enterkeyhint="enter"></textarea>
+const qkBar = (kind, ph) => _t`<div class="qkadd" data-qkbar="${kind}"><textarea class="in" id="qk-${kind}" rows="1" placeholder="${esc(ph)}" enterkeyhint="enter"></textarea>
     <button class="ib qkmic" data-qkmic="${kind}" aria-label="Надиктувати">${ICON.mic}</button><button class="btn pri qkgo" data-qkadd="${kind}">Додати</button>
     <div class="qkpv" id="qkpv-${kind}"></div></div>`;
 function qkSection(kind, full) {
   if (kind === 'task') {
     const L = qkTasks(), left = L.filter(x => !x.done).length;
     const ov = full ? qkOver() : [];
-    return `<section class="qksec"><h2>${full ? 'Справи на сьогодні' : '<button class="qklink" data-qkopen="task">Справи на сьогодні ›</button>'}<small>${L.length ? (left ? `залишилось ${left} з ${L.length}` : 'усе зроблено') : ''}</small></h2>
-      ${qkBar('task', 'Що зробити сьогодні?')}
-      ${listOr(L.map(qkTaskRow), 'Порожньо. Надиктуй кілька справ одразу: між ними скажи «далі» або зроби паузу.')}
-      ${ov.length ? `<h2 style="color:var(--acc)">Не встиг раніше<small>${ov.length}</small></h2>${listOr(ov.map(qkTaskRow), '')}<button class="btn" data-qkmoveall style="width:100%;margin-top:8px">Перенести всі на сьогодні</button>` : ''}</section>`;
+    return `<section class="qksec"><h2>${full ? _t('Справи на сьогодні') : _t('<button class="qklink" data-qkopen="task">Справи на сьогодні ›</button>')}<small>${L.length ? (left ? _t`залишилось ${left} з ${L.length}` : _t('усе зроблено')) : ''}</small></h2>
+      ${qkBar('task', _t('Що зробити сьогодні?'))}
+      ${listOr(L.map(qkTaskRow), _t('Порожньо. Надиктуй кілька справ одразу: між ними скажи «далі» або зроби паузу.'))}
+      ${ov.length ? _t`<h2 style="color:var(--acc)">Не встиг раніше<small>${ov.length}</small></h2>${listOr(ov.map(qkTaskRow), '')}<button class="btn" data-qkmoveall style="width:100%;margin-top:8px">Перенести всі на сьогодні</button>` : ''}</section>`;
   }
   const L = qkShop(), left = L.filter(x => !x.done).length;
-  return `<section class="qksec"><h2>${full ? 'Покупки на сьогодні' : '<button class="qklink" data-qkopen="shop">Купити сьогодні ›</button>'}<small>${L.length ? (left ? `ще ${left} з ${L.length}` : 'усе куплено') : ''}</small></h2>
-    ${qkBar('shop', 'Що купити? Хліб, молоко…')}
-    ${full && L.length ? shopBar(L) : ''}${shopList(L, qkShopRow, 'Список покупок порожній.', { filter: full })}
-    ${full && L.some(x => x.done) ? `<div class="two" style="margin-top:8px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-qkshopclear>Прибрати куплене</button></div>` : ''}</section>`;
+  return `<section class="qksec"><h2>${full ? _t('Покупки на сьогодні') : _t('<button class="qklink" data-qkopen="shop">Купити сьогодні ›</button>')}<small>${L.length ? (left ? _t`ще ${left} з ${L.length}` : _t('усе куплено')) : ''}</small></h2>
+    ${qkBar('shop', _t('Що купити? Хліб, молоко…'))}
+    ${full && L.length ? shopBar(L) : ''}${shopList(L, qkShopRow, _t('Список покупок порожній.'), { filter: full })}
+    ${full && L.some(x => x.done) ? _t`<div class="two" style="margin-top:8px"><button class="btn" data-shopspent>Записати витрату</button><button class="btn" data-qkshopclear>Прибрати куплене</button></div>` : ''}</section>`;
 }
 function vQuick() {
-  return `<div class="qkhead"><p class="qhint" style="margin:0">Торкнись пункту, і перо його закреслить; ще раз, і він повернеться. Ці справи ті самі, що у «Справах» і матриці.</p>
+  return _t`<div class="qkhead"><p class="qhint" style="margin:0">Торкнись пункту, і перо його закреслить; ще раз, і він повернеться. Ці справи ті самі, що у «Справах» і матриці.</p>
     <button class="ib" data-qkset aria-label="Налаштування швидкого списку">⚙</button></div>
     ${qkSection('task', true)}<div id="qk-shop-anchor"></div>${qkSection('shop', true)}`;
 }
 const quickToday = () => qkSection('task', false) + (plugOn('shopping') ? qkSection('shop', false) : '');
 function qkTimeSheet(id) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
-  const h = new Date().getHours(); const rel = [1, 2, 3].map(n => [pad(Math.min(23, h + n)) + ':' + pad(new Date().getMinutes()), `+${n} год`]);
+  const h = new Date().getHours(); const rel = [1, 2, 3].map(n => [pad(Math.min(23, h + n)) + ':' + pad(new Date().getMinutes()), _t`+${n} год`]);
   const fixed = ['10:00', '12:00', '13:00', '15:00', '17:00', '18:00', '19:00', '21:00'].map(x => [x, x]);
-  const sh = openSheet(`${sheetHead('До якої години?')}<div class="sb"><p class="qhint" style="margin:0">${esc(t.title)}</p>
+  const sh = openSheet(_t`${sheetHead(_t('До якої години?'))}<div class="sb"><p class="qhint" style="margin:0">${esc(t.title)}</p>
     <div class="qkchips">${[...rel, ...fixed].map(([v, n]) => `<button class="chip${t.time === v ? ' on' : ''}" data-v="${v}">${n}</button>`).join('')}</div>
     <label class="fld"><span>Свій час</span><input class="in" type="time" id="qkt" value="${esc(t.time || '')}"></label></div>
     <div class="btns"><button class="btn" data-v="">Без часу</button><button class="btn pri" data-ok>Готово</button></div>`);
   bindClose(sh);
-  const set = async v => { t.time = v; await save('tasks', t); closeSheet(); render(); if (t.gEvId) gPushTask(t, false); toast(v ? 'До ' + v : 'Без часу'); };
+  const set = async v => { t.time = v; await save('tasks', t); closeSheet(); render(); if (t.gEvId) gPushTask(t, false); toast(v ? _t('До ') + v : _t('Без часу')); };
   sh.querySelectorAll('[data-v]').forEach(b => b.onclick = () => set(b.dataset.v));
   sh.querySelector('[data-ok]').onclick = () => set(sh.querySelector('#qkt').value);
 }
 function qkShopSheet(id) {
   const x = X('shopping').list.find(x => x.id === id); if (!x) return;
-  const sh = openSheet(`${sheetHead('Покупка')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="qkn" value="${esc(x.name)}" enterkeyhint="done"></label>
+  const sh = openSheet(_t`${sheetHead(_t('Покупка'))}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="qkn" value="${esc(x.name)}" enterkeyhint="done"></label>
     <label class="fld"><span>Група</span><select class="in" id="qkg">${shopGroups().map(g => `<option value="${esc(g.k)}"${shopCat(x) === g.k ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label></div>
     <div class="btns"><button class="btn del" data-del>Видалити</button><button class="btn" data-later>У довгострокові</button><button class="btn pri" data-ok>Зберегти</button></div>`);
   bindClose(sh);
   const fin = async msg => { await saveX('shopping'); closeSheet(); render(); if (msg) toast(msg); };
   sh.querySelector('[data-ok]').onclick = () => { const v = sh.querySelector('#qkn').value.trim(); if (v) x.name = v; const g = sh.querySelector('#qkg').value; if (g !== shopCat(x) || x.cat) shopLearn(x, g); fin(); };
   sh.querySelector('#qkn').onkeydown = e => { if (e.key === 'Enter') sh.querySelector('[data-ok]').click(); };
-  sh.querySelector('[data-later]').onclick = () => { x.when = 'later'; fin('Перенесено в довгострокові'); };
-  sh.querySelector('[data-del]').onclick = () => { X('shopping').list = X('shopping').list.filter(y => y.id !== id); fin('Видалено'); };
+  sh.querySelector('[data-later]').onclick = () => { x.when = 'later'; fin(_t('Перенесено в довгострокові')); };
+  sh.querySelector('[data-del]').onclick = () => { X('shopping').list = X('shopping').list.filter(y => y.id !== id); fin(_t('Видалено')); };
 }
 function qkSettings() {
-  const sh = openSheet(`${sheetHead('Швидкий список')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(_t('Швидкий список'))}<div class="sb">
     <label class="fld"><span>Слова, після яких починається новий пункт (через кому)</span><textarea class="in" id="qks" rows="2">${esc(qkSeps().join(', '))}</textarea></label>
     <p class="qhint" style="margin:-4px 0 0">Наприклад, кажеш: «купити ялинку <b>далі</b> побілити стелю <b>далі</b> зварити їсти до 18», і буде три справи. Новий рядок і «;» теж розділяють.</p>
     <label class="row" style="border:1px solid var(--line);border-radius:12px"><input type="checkbox" id="qkp" ${qkPause() ? 'checked' : ''} style="width:22px;height:22px"><span class="main"><span class="t">Пауза в диктуванні = новий пункт</span><span class="s"><span>мікрофон слухає далі, доки не натиснеш його ще раз</span></span></span></label>
@@ -3874,20 +3876,20 @@ function qkSettings() {
     <div class="btns"><button class="btn" data-def>Як було</button><button class="btn pri" data-ok>Зберегти</button></div>`);
   bindClose(sh);
   sh.querySelector('[data-def]').onclick = () => { sh.querySelector('#qks').value = QK_SEPS_DEF; };
-  sh.querySelector('[data-ok]').onclick = () => { lsSet('qkSeps', sh.querySelector('#qks').value.split(',').map(s => s.trim()).filter(Boolean).join(', ')); lsSet('qkPause', sh.querySelector('#qkp').checked ? '1' : '0'); lsSet('qkComma', sh.querySelector('#qkc').checked ? '1' : '0'); closeSheet(); render(); toast('Збережено'); };
+  sh.querySelector('[data-ok]').onclick = () => { lsSet('qkSeps', sh.querySelector('#qks').value.split(',').map(s => s.trim()).filter(Boolean).join(', ')); lsSet('qkPause', sh.querySelector('#qkp').checked ? '1' : '0'); lsSet('qkComma', sh.querySelector('#qkc').checked ? '1' : '0'); closeSheet(); render(); toast(_t('Збережено')); };
 }
 // live preview of how the text will be split
 function qkPreview(kind) {
   const ta = $('#qk-' + kind), pv = $('#qkpv-' + kind); if (!ta || !pv) return;
   const items = qkSplit(ta.value, kind);
   ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight + 2) + 'px';
-  pv.innerHTML = items.length > 1 || (items.length && kind === 'task') ? items.map(s => { if (kind !== 'task') return `<span>${esc(s)}</span>`; const r = qkParseTask(s); return `<span>${esc(r.title)}${r.time ? ` <b>до ${esc(r.time)}</b>` : ''}${r.date !== todayS() ? ` <b>${esc(fmtDate(r.date))}</b>` : ''}</span>`; }).join('') : '';
-  const go = document.querySelector(`[data-qkadd="${kind}"]`); if (go) go.textContent = items.length > 1 ? `Додати ${items.length}` : 'Додати';
+  pv.innerHTML = items.length > 1 || (items.length && kind === 'task') ? items.map(s => { if (kind !== 'task') return `<span>${esc(s)}</span>`; const r = qkParseTask(s); return `<span>${esc(r.title)}${r.time ? _t` <b>до ${esc(r.time)}</b>` : ''}${r.date !== todayS() ? ` <b>${esc(fmtDate(r.date))}</b>` : ''}</span>`; }).join('') : '';
+  const go = document.querySelector(`[data-qkadd="${kind}"]`); if (go) go.textContent = items.length > 1 ? _t`Додати ${items.length}` : _t('Додати');
 }
 async function qkSubmit(kind) {
   const ta = $('#qk-' + kind); if (!ta) return;
-  const n = await qkAdd(kind, ta.value); if (!n) { ta.focus(); toast(kind === 'shop' ? 'Напиши, що купити' : 'Напиши або надиктуй справу'); return; }
-  ta.value = ''; QK.keep = null; render(); toast(`Додано ${n} ${qkWord(n, kind)}`);
+  const n = await qkAdd(kind, ta.value); if (!n) { ta.focus(); toast(kind === 'shop' ? _t('Напиши, що купити') : _t('Напиши або надиктуй справу')); return; }
+  ta.value = ''; QK.keep = null; render(); toast(_t`Додано ${n} ${qkWord(n, kind)}`);
 }
 // dictation: each pause ends a recognition session → one line → one item; listens again until the mic is tapped
 const QK = { rec: null, kind: null, stop: false, empty: 0, keep: null };
@@ -3895,13 +3897,13 @@ function qkMic(kind, btn) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const ta = $('#qk-' + kind);
   if (QK.rec) { QK.stop = true; try { QK.rec.stop(); } catch (e) {} return; }
-  if (!SR) { ta && ta.focus(); toast('Натисни мікрофон на клавіатурі й диктуй'); return; }
+  if (!SR) { ta && ta.focus(); toast(_t('Натисни мікрофон на клавіатурі й диктуй')); return; }
   QK.kind = kind; QK.stop = false; QK.empty = 0;
   const startOne = () => {
-    const r = new SR(); QK.rec = r; r.lang = 'uk-UA'; r.interimResults = true; r.continuous = false;
+    const r = new SR(); QK.rec = r; r.lang = LOC; r.interimResults = true; r.continuous = false;
     let got = '';
     r.onresult = ev => { const res = [...ev.results]; got = res.map(x => x[0].transcript).join(' ').trim(); const pv = $('#qkpv-' + kind); if (pv && !res[res.length - 1].isFinal) pv.innerHTML = `<span class="qklive">${esc(got)}…</span>`; };
-    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { QK.stop = true; toast('Немає доступу до мікрофона'); } };
+    r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { QK.stop = true; toast(_t('Немає доступу до мікрофона')); } };
     r.onend = async () => {
       const t = $('#qk-' + kind);
       if (got && t) { const pre = t.value.trim() ? '\n' : ''; t.value = t.value.replace(/\s+$/, '') + pre + got; inkFlash(t); qkPreview(kind); QK.empty = 0; } else QK.empty++;
@@ -3913,7 +3915,7 @@ function qkMic(kind, btn) {
     try { r.start(); } catch (e) { QK.rec = null; }
     const b = document.querySelector(`[data-qkmic="${kind}"]`); if (b) b.classList.add('live');
   };
-  startOne(); toast(qkPause() ? 'Слухаю. Пауза = новий пункт, ще раз мікрофон = готово' : 'Слухаю');
+  startOne(); toast(qkPause() ? _t('Слухаю. Пауза = новий пункт, ще раз мікрофон = готово') : _t('Слухаю'));
 }
 async function qkToggle(code, row) {
   const [k, id] = [code.slice(0, 1), code.slice(2)];
@@ -3941,7 +3943,7 @@ document.addEventListener('click', async e => {
   else if (d.qkmic) qkMic(d.qkmic, el);
   else if ('qkset' in d) qkSettings();
   else if (d.qkopen) { ui.qkFocus = d.qkopen === 'shop' ? 'shop' : ''; go('quick'); }
-  else if ('qkmoveall' in d) { for (const t of qkOver()) { t.date = todayS(); await save('tasks', t); } render(); toast('Перенесено на сьогодні'); }
+  else if ('qkmoveall' in d) { for (const t of qkOver()) { t.date = todayS(); await save('tasks', t); } render(); toast(_t('Перенесено на сьогодні')); }
   else if ('qkshopclear' in d) { X('shopping').list = X('shopping').list.filter(x => !(x.done && shopWhen(x) === 'today')); await saveX('shopping'); render(); }
 });
 document.addEventListener('keydown', e => {
@@ -4003,8 +4005,8 @@ const RD = (() => {
       const at = nx ? L.findIndex(x => x.id === nx) : pv ? L.findIndex(x => x.id === pv) + 1 : -1;
       if (at >= 0) L.splice(at, 0, it); else L.push(it);
       const gb = k === 'shopping' && s.row.closest('.sgblk'); let gmsg = '';
-      if (gb && gb.dataset.sg !== shopCat(it)) { shopLearn(it, gb.dataset.sg); gmsg = 'Тепер у групі «' + shopGroup(gb.dataset.sg).name + '»'; }
-      await saveX(k); render(); if (gmsg) toast(gmsg); else if (s.moved) toast('Порядок змінено'); return;
+      if (gb && gb.dataset.sg !== shopCat(it)) { shopLearn(it, gb.dataset.sg); gmsg = _t('Тепер у групі «') + shopGroup(gb.dataset.sg).name + '»'; }
+      await saveX(k); render(); if (gmsg) toast(gmsg); else if (s.moved) toast(_t('Порядок змінено')); return;
     }
     const t = S.tasks.find(x => x.id === s.id); if (!t) return render();
     const box = s.row.parentElement; const ids = [...box.querySelectorAll(':scope > [data-rid]')].map(r => r.dataset.rid);
@@ -4019,9 +4021,9 @@ const RD = (() => {
     changed.add(t);
     let msg = '';
     if (s.mx) { const q = s.row.closest('.q'); const Q = q && QUADS.find(z => z.k === +q.dataset.q);
-      if (Q && (!!t.important !== Q.i || !!t.urgent !== Q.u)) { t.important = Q.i; t.urgent = Q.u; msg = 'Тепер: ' + Q.name; } }
+      if (Q && (!!t.important !== Q.i || !!t.urgent !== Q.u)) { t.important = Q.i; t.urgent = Q.u; msg = _t('Тепер: ') + Q.name; } }
     for (const x of changed) await save('tasks', x);
-    render(); if (msg) toast(msg); else if (s.moved) toast(i === 0 ? 'Першою в черзі' : 'Черга змінена');
+    render(); if (msg) toast(msg); else if (s.moved) toast(i === 0 ? _t('Першою в черзі') : _t('Черга змінена'));
   }
   // grip: drag at once, by mouse, pen or finger (touch-action:none on the grip keeps the page from scrolling)
   document.addEventListener('pointerdown', e => {
@@ -4053,32 +4055,32 @@ function projRow(t, opts = {}) {
   const meta = [`<span class="pcount">${pg.d}/${pg.n}</span>`];
   if (t.date && !opts.noDate) meta.push(`<span class="${over ? 'over' : ''}">${esc(fmtDate(t.date))}${t.time ? ' ' + esc(t.time) : ''}</span>`);
   if (!opts.noSec && t.section) meta.push(secPill(t.section));
-  if (!opts.noFlags) { if (t.important) meta.push('<span class="flag f-i">важливо</span>'); if (t.urgent) meta.push('<span class="flag f-u">терміново</span>'); }
+  if (!opts.noFlags) { if (t.important) meta.push(_t('<span class="flag f-i">важливо</span>')); if (t.urgent) meta.push(_t('<span class="flag f-u">терміново</span>')); }
   const next = projKids(t.id).filter(x => !x.done).sort(byTaskOrder);
   const exp = ui.pexp && ui.pexp.has(t.id);
   return `<div class="row prow${t.done ? ' done' : ''}" data-prow="${esc(t.id)}" style="--pc:${esc(c)}">
-    <button class="chk" data-ptoggle="${esc(t.id)}" aria-label="${t.done ? 'Відкрити проєкт знову' : 'Закрити проєкт'}"><i></i></button>
+    <button class="chk" data-ptoggle="${esc(t.id)}" aria-label="${t.done ? _t('Відкрити проєкт знову') : _t('Закрити проєкт')}"><i></i></button>
     <div class="main" data-open-proj="${esc(t.id)}" role="button" tabindex="0"><span class="t">${ICON_PROJ}${esc(t.title)}</span>
-    <span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>${projBar(pg, c)}${!exp && next[0] && !t.done ? `<span class="pnext">далі: ${esc(next[0].title)}</span>` : ''}</div>
-    ${pg.n && !t.done ? `<button class="ib pexp${exp ? ' on' : ''}" data-pexp="${esc(t.id)}" aria-label="${exp ? 'Згорнути' : 'Розгорнути'} підсправи">${ICON.r}</button>` : ''}</div>` +
-    (exp && !t.done ? `<div class="psub" style="--pc:${esc(c)}">${next.map(x => taskRow(x, { noProj: true, noSec: true })).join('') || '<div class="empty" style="padding:8px 12px">Усі підсправи виконано</div>'}</div>` : '');
+    <span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>${projBar(pg, c)}${!exp && next[0] && !t.done ? _t`<span class="pnext">далі: ${esc(next[0].title)}</span>` : ''}</div>
+    ${pg.n && !t.done ? _t`<button class="ib pexp${exp ? ' on' : ''}" data-pexp="${esc(t.id)}" aria-label="${exp ? _t('Згорнути') : _t('Розгорнути')} підсправи">${ICON.r}</button>` : ''}</div>` +
+    (exp && !t.done ? `<div class="psub" style="--pc:${esc(c)}">${next.map(x => taskRow(x, { noProj: true, noSec: true })).join('') || _t('<div class="empty" style="padding:8px 12px">Усі підсправи виконано</div>')}</div>` : '');
 }
 function vProject() {
   const p = projById(ui.proj); if (!p) { ui.proj = null; return vTasks(); }
   const kids = projKids(p.id); const open = kids.filter(x => !x.done).sort(byTaskOrder); const done = kids.filter(x => x.done).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   const pg = { n: kids.length, d: done.length }; const c = projColor(p);
-  const meta = [p.date ? esc(fmtDate(p.date)) + (p.time ? ' ' + esc(p.time) : '') : '', p.section ? secPill(p.section) : '', p.important ? '<span class="flag f-i">важливо</span>' : '', p.urgent ? '<span class="flag f-u">терміново</span>' : ''].filter(Boolean);
+  const meta = [p.date ? esc(fmtDate(p.date)) + (p.time ? ' ' + esc(p.time) : '') : '', p.section ? secPill(p.section) : '', p.important ? _t('<span class="flag f-i">важливо</span>') : '', p.urgent ? _t('<span class="flag f-u">терміново</span>') : ''].filter(Boolean);
   const comma = lsGet('qkComma', '0') === '1';
-  return `<div class="chips"><button class="chip" data-pback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі справи</button><button class="chip" data-pedit="${esc(p.id)}">Змінити</button><button class="chip" data-pshare="${esc(p.id)}">${IC.share.replace('<svg', '<svg width="16" height="16"')}Поділитися</button></div>
-    <div class="phead${p.done ? ' done' : ''}" style="--pc:${esc(c)}"><button class="chk" data-ptoggle="${esc(p.id)}" aria-label="${p.done ? 'Відкрити проєкт знову' : 'Закрити проєкт'}"><i></i></button>
+  return _t`<div class="chips"><button class="chip" data-pback>${ICON.l.replace('<svg', '<svg width="18" height="18"')}Усі справи</button><button class="chip" data-pedit="${esc(p.id)}">Змінити</button><button class="chip" data-pshare="${esc(p.id)}">${IC.share.replace('<svg', '<svg width="16" height="16"')}Поділитися</button></div>
+    <div class="phead${p.done ? ' done' : ''}" style="--pc:${esc(c)}"><button class="chk" data-ptoggle="${esc(p.id)}" aria-label="${p.done ? _t('Відкрити проєкт знову') : _t('Закрити проєкт')}"><i></i></button>
       <div class="main" data-pedit="${esc(p.id)}" role="button" tabindex="0"><b>${esc(p.title)}</b>${meta.length ? `<span class="s">${meta.map(m => '<span>' + m + '</span>').join('')}</span>` : ''}
-      <span class="pline">${projBar(pg, c)}<span class="pcount">${pg.n ? `${pg.d} з ${pg.n}` : 'ще без підсправ'}</span></span>${p.notes ? `<span class="pv">${esc(p.notes)}</span>` : ''}</div></div>
+      <span class="pline">${projBar(pg, c)}<span class="pcount">${pg.n ? _t`${pg.d} з ${pg.n}` : _t('ще без підсправ')}</span></span>${p.notes ? `<span class="pv">${esc(p.notes)}</span>` : ''}</div></div>
     <div class="padd"><textarea class="in" id="pq" rows="2" placeholder="Додай підсправи: кожна з нового рядка, або через ; чи слова «далі», «потім»"></textarea>
       <div class="padd-b"><button class="recbtn" id="pqmic" aria-label="Диктувати підсправи">${ICON.mic}</button><button class="btn pri" data-padd="${esc(p.id)}" style="flex:1">Додати</button></div>
-      <div id="pqst" class="qhint" style="margin-top:6px">${SR_OK() ? 'Мікрофон: диктуй, пауза = нова підсправа' : 'Пиши або диктуй з клавіатури'}</div>
+      <div id="pqst" class="qhint" style="margin-top:6px">${SR_OK() ? _t('Мікрофон: диктуй, пауза = нова підсправа') : _t('Пиши або диктуй з клавіатури')}</div>
       <label class="pcomma"><input type="checkbox" id="pqcomma" ${comma ? 'checked' : ''}> кома теж розділяє</label><div id="pqpv"></div></div>
-    <h2>Зробити · ${open.length}</h2>${listOr(open.map(x => taskRow(x, { noProj: true, noSec: true })), kids.length ? 'Усе зроблено. Проєкт закрито.' : 'Підсправ поки немає. Додай їх списком вище або кнопкою +.')}
-    ${done.length ? `<h2>Виконано · ${done.length}</h2>${listOr(done.map(x => taskRow(x, { noProj: true, noSec: true })), '')}` : ''}
+    <h2>Зробити · ${open.length}</h2>${listOr(open.map(x => taskRow(x, { noProj: true, noSec: true })), kids.length ? _t('Усе зроблено. Проєкт закрито.') : _t('Підсправ поки немає. Додай їх списком вище або кнопкою +.'))}
+    ${done.length ? _t`<h2>Виконано · ${done.length}</h2>${listOr(done.map(x => taskRow(x, { noProj: true, noSec: true })), '')}` : ''}
     <p class="qhint">Кожна підсправа сама собі справа: дай їй дату, «важливо» чи «терміново», і вона з'явиться в «Сьогодні», календарі та матриці з міткою проєкту. Коли викреслиш усі, проєкт закриється сам.</p>`;
 }
 const SR_OK = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -4089,53 +4091,53 @@ function projSplit(text, comma) {
 function projPreview() {
   const ta = $('#pq'), pv = $('#pqpv'); if (!ta || !pv) return;
   const L = projSplit(ta.value, $('#pqcomma')?.checked);
-  pv.innerHTML = L.length > 1 ? `<div class="qhint" style="margin-top:6px">Буде ${L.length}: ${L.map(x => '«' + esc(x) + '»').join(', ')}</div>` : '';
+  pv.innerHTML = L.length > 1 ? _t`<div class="qhint" style="margin-top:6px">Буде ${L.length}: ${L.map(x => '«' + esc(x) + '»').join(', ')}</div>` : '';
 }
 async function projAddMany(pid) {
   const p = projById(pid); const ta = $('#pq'); if (!p || !ta) return;
   await inkQueue; const L = projSplit(ta.value, $('#pqcomma')?.checked);
-  if (!L.length) { ta.focus(); toast('Напиши хоча б одну підсправу'); return; }
+  if (!L.length) { ta.focus(); toast(_t('Напиши хоча б одну підсправу')); return; }
   for (const title of L) await save('tasks', { id: uid(), title: title.slice(0, 300), notes: '', section: p.section || '', date: '', time: '', important: false, urgent: false, done: false, created: now(), parent: p.id });
   if (p.done) { p.done = false; await save('tasks', p); }
-  PQ.stop(); render(); toast(L.length === 1 ? 'Додано підсправу' : `Додано підсправ: ${L.length}`);
+  PQ.stop(); render(); toast(L.length === 1 ? _t('Додано підсправу') : _t`Додано підсправ: ${L.length}`);
 }
 const PQ = { rec: null, stop() { try { PQ.rec && PQ.rec.stop(); } catch (e) {} PQ.rec = null; } };
 function projDictate(btn) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const ta = $('#pq'), st = $('#pqst');
   if (!SR) { ta.focus(); return; }
   if (PQ.rec) { PQ.stop(); return; }
-  const r = new SR(); PQ.rec = r; r.lang = 'uk-UA'; r.interimResults = true; r.continuous = true;
-  r.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) { const tx = x[0].transcript.trim(); if (tx) { if (ta.value.trim() && !/\n$/.test(ta.value)) ta.value += '\n'; inkType(ta, tx).then(projPreview); } } else interim += x[0].transcript; } st.textContent = interim ? '…' + interim : 'Слухаю… пауза = нова підсправа'; };
-  r.onerror = e => { st.textContent = e.error === 'not-allowed' ? 'Немає доступу до мікрофона' : 'Не почув, натисни ще раз'; };
-  r.onend = () => { btn.classList.remove('live'); if (PQ.rec === r) PQ.rec = null; if (/Слухаю|…/.test(st.textContent)) st.textContent = 'Натисни мікрофон, щоб продовжити, або «Додати»'; };
-  try { r.start(); btn.classList.add('live'); st.textContent = 'Слухаю… пауза = нова підсправа'; } catch (e) { PQ.rec = null; }
+  const r = new SR(); PQ.rec = r; r.lang = LOC; r.interimResults = true; r.continuous = true;
+  r.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) { const tx = x[0].transcript.trim(); if (tx) { if (ta.value.trim() && !/\n$/.test(ta.value)) ta.value += '\n'; inkType(ta, tx).then(projPreview); } } else interim += x[0].transcript; } st.textContent = interim ? '…' + interim : _t('Слухаю… пауза = нова підсправа'); };
+  r.onerror = e => { st.textContent = e.error === 'not-allowed' ? _t('Немає доступу до мікрофона') : _t('Не почув, натисни ще раз'); };
+  r.onend = () => { btn.classList.remove('live'); if (PQ.rec === r) PQ.rec = null; if (/Слухаю|…/.test(st.textContent)) st.textContent = _t('Натисни мікрофон, щоб продовжити, або «Додати»'); };
+  try { r.start(); btn.classList.add('live'); st.textContent = _t('Слухаю… пауза = нова підсправа'); } catch (e) { PQ.rec = null; }
 }
 // after a task changed: a project closes itself when every subtask is done, and reopens when one is reopened
 async function projAfter(t) {
   const p = t && projById(t.parent); if (!p) return;
   const pg = projProg(p.id);
-  if (pg.n && pg.d === pg.n && !p.done) { p.done = true; await save('tasks', p); toast(`Проєкт «${p.title}» виконано`); }
+  if (pg.n && pg.d === pg.n && !p.done) { p.done = true; await save('tasks', p); toast(_t`Проєкт «${p.title}» виконано`); }
   else if (pg.d < pg.n && p.done) { p.done = false; await save('tasks', p); }
 }
 async function projToggle(id, el) {
   const p = projById(id); if (!p) return;
   const open = projKids(id).filter(x => !x.done);
-  if (!p.done && open.length && !await confirmBox(`Закрити проєкт і позначити виконаними ще ${open.length} ${open.length === 1 ? 'підсправу' : open.length < 5 ? 'підсправи' : 'підсправ'}?`, 'Закрити', false)) return;
+  if (!p.done && open.length && !await confirmBox(_t`Закрити проєкт і позначити виконаними ще ${open.length} ${open.length === 1 ? _t('підсправу') : open.length < 5 ? _t('підсправи') : _t('підсправ')}?`, _t('Закрити'), false)) return;
   p.done = !p.done;
   if (p.done) { spark(el); await penDone(el.closest('.row,.phead')); for (const k of open) { k.done = true; await save('tasks', k); if (k.gEvId) gPushTask(k, false); } }
   await save('tasks', p); render(); if (p.gEvId) gPushTask(p, false);
 }
 function projFields(t, kids) {
   const projs = S.tasks.filter(x => x.proj && x.id !== t.id && (!x.done || x.id === t.parent)).sort(byProj);
-  return `<input type="hidden" name="pkind" value="${t.proj ? 'proj' : 'task'}"><input type="hidden" name="pcolor" value="${esc(t.pcolor || projNextColor())}">
+  return _t`<input type="hidden" name="pkind" value="${t.proj ? 'proj' : 'task'}"><input type="hidden" name="pcolor" value="${esc(t.pcolor || projNextColor())}">
     <div class="seg pkind"><button type="button" data-pk="task" class="${t.proj ? '' : 'on'}">Звичайна справа</button><button type="button" data-pk="proj" class="${t.proj ? 'on' : ''}">${ICON_PROJ.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px;margin-right:4px"')}Проєкт з підсправами</button></div>
-    <div class="pk-proj"><div class="pcols">${SEC_COLORS.map(c => `<button type="button" class="pcol" data-pc="${c}" style="background:${c}" aria-label="Колір мітки"></button>`).join('')}</div>
-      <div class="qhint">${kids.length ? `Підсправ: ${kids.length}. Якщо зробити звичайною справою, вони стануть окремими справами.` : 'Підсправи додаси списком на екрані проєкту.'}</div></div>
+    <div class="pk-proj"><div class="pcols">${SEC_COLORS.map(c => _t`<button type="button" class="pcol" data-pc="${c}" style="background:${c}" aria-label="Колір мітки"></button>`).join('')}</div>
+      <div class="qhint">${kids.length ? _t`Підсправ: ${kids.length}. Якщо зробити звичайною справою, вони стануть окремими справами.` : _t('Підсправи додаси списком на екрані проєкту.')}</div></div>
     <label class="fld pk-task"><span>Входить у проєкт</span><select class="in" name="parent"><option value="">Ні, окрема справа</option>${projs.map(x => `<option value="${esc(x.id)}"${x.id === t.parent ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>`;
 }
 function projFieldsBind(sh, t) {
   const kind = sh.querySelector('[name=pkind]'), col = sh.querySelector('[name=pcolor]');
-  const upd = () => { const pr = kind.value === 'proj'; sh.querySelector('.pk-proj').style.display = pr ? '' : 'none'; sh.querySelector('.pk-task').style.display = pr ? 'none' : ''; const qh = sh.querySelector('#qh'); if (qh) qh.style.display = pr ? 'none' : ''; sh.querySelectorAll('[data-pk]').forEach(b => b.classList.toggle('on', b.dataset.pk === kind.value)); sh.querySelectorAll('[data-pc]').forEach(b => b.classList.toggle('on', b.dataset.pc === col.value)); const h = sh.querySelector('.sh b'); if (h && !t.title) h.textContent = pr ? 'Новий проєкт' : 'Нова справа'; };
+  const upd = () => { const pr = kind.value === 'proj'; sh.querySelector('.pk-proj').style.display = pr ? '' : 'none'; sh.querySelector('.pk-task').style.display = pr ? 'none' : ''; const qh = sh.querySelector('#qh'); if (qh) qh.style.display = pr ? 'none' : ''; sh.querySelectorAll('[data-pk]').forEach(b => b.classList.toggle('on', b.dataset.pk === kind.value)); sh.querySelectorAll('[data-pc]').forEach(b => b.classList.toggle('on', b.dataset.pc === col.value)); const h = sh.querySelector('.sh b'); if (h && !t.title) h.textContent = pr ? _t('Новий проєкт') : _t('Нова справа'); };
   sh.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { kind.value = b.dataset.pk; upd(); });
   sh.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { col.value = b.dataset.pc; upd(); });
   upd();
@@ -4143,7 +4145,7 @@ function projFieldsBind(sh, t) {
 async function projFieldsSave(t, fd, kids) {
   if (fd.get('pkind') === 'proj') { t.proj = true; t.pcolor = fd.get('pcolor') || projNextColor(); delete t.parent; return true; }
   if (t.proj && kids.length) {
-    if (!await confirmBox(`Зробити «${t.title}» звичайною справою? ${kids.length} ${kids.length === 1 ? 'підсправа стане окремою справою' : 'підсправ стануть окремими справами'}.`, 'Так', false)) return false;
+    if (!await confirmBox(_t`Зробити «${t.title}» звичайною справою? ${kids.length} ${kids.length === 1 ? _t('підсправа стане окремою справою') : _t('підсправ стануть окремими справами')}.`, _t('Так'), false)) return false;
     for (const k of kids) { delete k.parent; await save('tasks', k); }
   }
   delete t.proj; delete t.pcolor;
@@ -4152,13 +4154,13 @@ async function projFieldsSave(t, fd, kids) {
 }
 function projDelete(p) {
   const kids = projKids(p.id);
-  const sh = openSheet(`${sheetHead('Видалити проєкт')}<div class="sb"><p style="margin:0">У проєкті «${esc(p.title)}» ${kids.length} ${kids.length === 1 ? 'підсправа' : kids.length < 5 ? 'підсправи' : 'підсправ'}. Що з ними зробити?</p></div>
+  const sh = openSheet(_t`${sheetHead(_t('Видалити проєкт'))}<div class="sb"><p style="margin:0">У проєкті «${esc(p.title)}» ${kids.length} ${kids.length === 1 ? _t('підсправа') : kids.length < 5 ? _t('підсправи') : _t('підсправ')}. Що з ними зробити?</p></div>
     <div class="menu"><button data-pd="keep">${ICON.task}Залишити як окремі справи</button><button data-pd="all" style="color:var(--acc)">${ICON.x}Видалити разом з підсправами</button></div>`);
   bindClose(sh);
   sh.querySelectorAll('[data-pd]').forEach(b => b.onclick = async () => {
     for (const k of kids) { if (b.dataset.pd === 'all') { await gTaskRemoved(k); await remove('tasks', k.id); } else { delete k.parent; await save('tasks', k); } }
     await gTaskRemoved(p); await remove('tasks', p.id); if (ui.proj === p.id) ui.proj = null;
-    while (sheetStack.length) closeSheet(); render(); toast('Проєкт видалено');
+    while (sheetStack.length) closeSheet(); render(); toast(_t('Проєкт видалено'));
   });
 }
 function projShare(id) {
@@ -4187,23 +4189,23 @@ document.addEventListener('keydown', e => { if (e.target.id === 'pq' && e.key ==
    extra.wheel = { set, names: {set: [8]}, skin: 'book'|'mandala', m: { 'YYYY-MM': { set, v: [8 × 1..10] } } }
    extra.body  = { days: { date: { g: [group], ex: {key: n}, run, km, walk, feel, note, water, sleep, weight, bp: [{s,d,p,t}] } }, my: [{k,n,step,g}], waterGoal }
    extra.calm  = { fills: {region: color}, log: [{s, b, a, at}] } (the before/after mark also goes to mood.days[date].calm) */
-BK.wheel = { name: 'Колесо балансу', hint: '8 сфер життя: оцінка раз на місяць', c: '#7a4f8f' };
-BK.body = { name: 'Тіло', hint: 'тренування, тиск, вода, сон, вага', c: '#a8452f' };
-BK.calm = { name: 'Спокій', hint: 'дихання, мелодії, мандала, стани', c: '#2f5f9a' };
+BK.wheel = { name: _t('Колесо балансу'), hint: _t('8 сфер життя: оцінка раз на місяць'), c: '#7a4f8f' };
+BK.body = { name: _t('Тіло'), hint: _t('тренування, тиск, вода, сон, вага'), c: '#a8452f' };
+BK.calm = { name: _t('Спокій'), hint: _t('дихання, мелодії, мандала, стани'), c: '#2f5f9a' };
 ui.wheelM = ''; ui.bodyD = ''; ui.bodyM = '';
 const XW = () => { const W = S.extra.wheel = S.extra.wheel || {}; W.set = W.set || 'life'; W.names = W.names || {}; W.m = W.m || {}; W.skin = W.skin || 'book'; return W; };
 const XB = () => { const B = S.extra.body = S.extra.body || {}; B.days = B.days || {}; B.my = B.my || []; B.waterGoal = B.waterGoal || 8; return B; };
 const XC = () => { const C = S.extra.calm = S.extra.calm || {}; C.fills = C.fills || {}; C.log = C.log || []; return C; };
 const W_SETS = {
-  life: { n: 'Життя', s: ['Здоровʼя', 'Сімʼя', 'Стосунки', 'Робота', 'Гроші', 'Розвиток', 'Відпочинок', 'Духовність'] },
-  biz: { n: 'Бізнес', s: ['Продукт', 'Клієнти', 'Продажі', 'Фінанси', 'Команда', 'Маркетинг', 'Процеси', 'Я як власник'] },
-  mind: { n: 'Ментальне', s: ['Сон', 'Енергія', 'Без тривоги', 'Радість', 'Спокій', 'Люди поруч', 'Сенс', 'Тіло'] }
+  life: { n: _t('Життя'), s: [_t('Здоровʼя'), _t('Сімʼя'), _t('Стосунки'), _t('Робота'), _t('Гроші'), _t('Розвиток'), _t('Відпочинок'), _t('Духовність')] },
+  biz: { n: _t('Бізнес'), s: [_t('Продукт'), _t('Клієнти'), _t('Продажі'), _t('Фінанси'), _t('Команда'), _t('Маркетинг'), _t('Процеси'), _t('Я як власник')] },
+  mind: { n: _t('Ментальне'), s: [_t('Сон'), _t('Енергія'), _t('Без тривоги'), _t('Радість'), _t('Спокій'), _t('Люди поруч'), _t('Сенс'), _t('Тіло')] }
 };
 const W_COL = ['#a8452f', '#b8652a', '#b0852a', '#4f7a3a', '#2f6f73', '#2f5f9a', '#5a4f9a', '#8a4a7a'];
 const W_STEPS = {
-  life: [['Прогулянка 20 хвилин', 'Лягти спати до 23:00', 'Записатися на огляд до лікаря'], ['Подзвонити батькам', 'Вечеря разом без телефонів', 'Спільна прогулянка на вихідних'], ['Написати другові, з яким давно не говорив', 'Сказати близькій людині «дякую»', 'Запланувати зустріч'],
-    ['Скласти 3 головні справи на тиждень', 'Закінчити одну відкладену справу', 'Навести лад на робочому місці'], ['Записати витрати за тиждень', 'Відкласти 10% з наступного доходу', 'Скасувати непотрібну підписку'], ['Прочитати 10 сторінок', 'Подивитися один корисний урок', 'Вивчити 10 нових слів'],
-    ['Вечір без роботи', 'Година на хобі', 'Вихідний без планів'], ['10 хвилин тиші вранці', 'Записати 3 вдячності', 'Зробити добру справу']]
+  life: [[_t('Прогулянка 20 хвилин'), _t('Лягти спати до 23:00'), _t('Записатися на огляд до лікаря')], [_t('Подзвонити батькам'), _t('Вечеря разом без телефонів'), _t('Спільна прогулянка на вихідних')], [_t('Написати другові, з яким давно не говорив'), _t('Сказати близькій людині «дякую»'), _t('Запланувати зустріч')],
+    [_t('Скласти 3 головні справи на тиждень'), _t('Закінчити одну відкладену справу'), _t('Навести лад на робочому місці')], [_t('Записати витрати за тиждень'), _t('Відкласти 10% з наступного доходу'), _t('Скасувати непотрібну підписку')], [_t('Прочитати 10 сторінок'), _t('Подивитися один корисний урок'), _t('Вивчити 10 нових слів')],
+    [_t('Вечір без роботи'), _t('Година на хобі'), _t('Вихідний без планів')], [_t('10 хвилин тиші вранці'), _t('Записати 3 вдячності'), _t('Зробити добру справу')]]
 };
 const wNames = (W = XW()) => (W.names[W.set] && W.names[W.set].length === 8 ? W.names[W.set] : W_SETS[W.set].s);
 const wVals = k => { const e = XW().m[k]; return e && e.set === XW().set ? e.v : null; };
@@ -4211,7 +4213,7 @@ const pp = (r, a) => [(r * Math.sin(a)).toFixed(1), (-r * Math.cos(a)).toFixed(1
 function wheelSvg(v, prev, names, skin, big) {
   const R = 118, n = 8, step = Math.PI * 2 / n;
   const sector = (r, i) => { if (r <= 0) return ''; const a0 = i * step - step / 2, a1 = a0 + step; return `M0 0L${pp(r, a0)}A${r} ${r} 0 0 1 ${pp(r, a1)}Z`; };
-  let h = `<svg class="wheel${skin === 'mandala' ? ' wm' : ''}" viewBox="-222 -160 444 320" role="img" aria-label="Колесо балансу">`;
+  let h = _t`<svg class="wheel${skin === 'mandala' ? ' wm' : ''}" viewBox="-222 -160 444 320" role="img" aria-label="Колесо балансу">`;
   if (skin === 'mandala') {
     h += `<defs>${v.map((x, i) => `<clipPath id="wc${i}"><circle r="${(30 + (R - 30) * (x || 0) / 10).toFixed(1)}"/></clipPath>`).join('')}</defs><circle r="${R + 14}" class="wmbg"/>`;
     for (let i = 0; i < n; i++) { const a = i * step; const pet = (w, aa) => `M${pp(26, aa)}Q${pp(R * .62, aa - w)} ${pp(R, aa)}Q${pp(R * .62, aa + w)} ${pp(26, aa)}Z`;
@@ -4235,27 +4237,27 @@ function vWheel() {
   const cur = wVals(k), prevK = shiftMonth(k, -1), prev = wVals(prevK);
   const v = cur || Array(8).fill(0);
   let h = bkStrip('wheel');
-  h += `<div class="chips">${Object.entries(W_SETS).map(([key, s]) => `<button class="chip${W.set === key ? ' on' : ''}" data-wset="${key}">${s.n}</button>`).join('')}<button class="chip" data-wskin>${W.skin === 'mandala' ? 'Вигляд: мандала' : 'Вигляд: книга'}</button></div>`;
-  h += `<div class="calhead"><button class="ib" data-wmove="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center">${esc(monthName(k))}</b><button class="ib" data-wmove="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
-  h += `<div class="list wbox">${wheelSvg(v, prev, names, W.skin)}${prev ? '<p class="qhint" style="text-align:center;margin:0 0 8px">пунктир: минулий місяць</p>' : ''}</div>`;
-  if (!cur) h += `<p class="qhint" style="margin:10px 2px">Оціни кожну сферу від 1 до 10: наскільки ти задоволений нею зараз. Чесно, без «як треба». Раз на місяць достатньо.</p>`;
-  h += `<h2>Оцінка за ${esc(monthName(k))}</h2><div class="list wsl">${names.map((nm, i) => { const d = cur && prev ? cur[i] - prev[i] : 0;
+  h += `<div class="chips">${Object.entries(W_SETS).map(([key, s]) => `<button class="chip${W.set === key ? ' on' : ''}" data-wset="${key}">${s.n}</button>`).join('')}<button class="chip" data-wskin>${W.skin === 'mandala' ? _t('Вигляд: мандала') : _t('Вигляд: книга')}</button></div>`;
+  h += _t`<div class="calhead"><button class="ib" data-wmove="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center">${esc(monthName(k))}</b><button class="ib" data-wmove="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
+  h += `<div class="list wbox">${wheelSvg(v, prev, names, W.skin)}${prev ? _t('<p class="qhint" style="text-align:center;margin:0 0 8px">пунктир: минулий місяць</p>') : ''}</div>`;
+  if (!cur) h += _t`<p class="qhint" style="margin:10px 2px">Оціни кожну сферу від 1 до 10: наскільки ти задоволений нею зараз. Чесно, без «як треба». Раз на місяць достатньо.</p>`;
+  h += _t`<h2>Оцінка за ${esc(monthName(k))}</h2><div class="list wsl">${names.map((nm, i) => { const d = cur && prev ? cur[i] - prev[i] : 0;
     return `<label class="row"><i class="dot" style="background:${W_COL[i]};width:12px;height:12px;flex:none"></i><span class="wn">${esc(nm)}</span><input type="range" min="0" max="10" step="1" value="${v[i] || 0}" data-wv="${i}" aria-label="${esc(nm)}"><b class="wvv" id="wvv${i}">${v[i] || '–'}</b><small class="wdl">${d ? (d > 0 ? '↑' : '↓') + Math.abs(d) : ''}</small></label>`; }).join('')}</div>`;
   const filled = v.filter(x => x > 0);
   if (filled.length) {
     const avg = filled.reduce((s, x) => s + x, 0) / filled.length; const lo = v.indexOf(Math.min(...filled));
-    h += `<h2>Від оцінки до дії</h2><div class="list" style="padding:14px"><p style="margin:0 0 6px">Середнє: <b>${String(Math.round(avg * 10) / 10).replace('.', ',')}</b> з 10. Найнижча сфера: <b>${esc(names[lo])}</b> (${v[lo]}).</p>
+    h += _t`<h2>Від оцінки до дії</h2><div class="list" style="padding:14px"><p style="margin:0 0 6px">Середнє: <b>${String(Math.round(avg * 10) / 10).replace('.', ',')}</b> з 10. Найнижча сфера: <b>${esc(names[lo])}</b> (${v[lo]}).</p>
       <p class="qhint" style="margin:0 0 10px">Не треба виправляти все одразу. Один маленький крок у найслабшій сфері вже вирівнює колесо.</p>
-      <div class="wsteps">${(W.set === 'life' ? W_STEPS.life[lo] : [`Один маленький крок для «${names[lo]}»`]).map(s => `<button class="btn" data-wstep="${esc(s)}">+ ${esc(s)}</button>`).join('')}<button class="btn" data-wown="${lo}">Свій крок…</button></div></div>`;
+      <div class="wsteps">${(W.set === 'life' ? W_STEPS.life[lo] : [_t`Один маленький крок для «${names[lo]}»`]).map(s => `<button class="btn" data-wstep="${esc(s)}">+ ${esc(s)}</button>`).join('')}<button class="btn" data-wown="${lo}">Свій крок…</button></div></div>`;
     const glist = (S.extra.goals?.list || []).filter(g => !g.done);
-    if (typeof vGoals === 'function') h += `<p class="qhint" style="margin:8px 2px">${glist.length ? `Активних цілей: ${glist.length}. ` : ''}Більший крок можна зробити ціллю у закладці <button class="lnk" data-bk="goals">Цілі</button>.</p>`;
+    if (typeof vGoals === 'function') h += _t`<p class="qhint" style="margin:8px 2px">${glist.length ? _t`Активних цілей: ${glist.length}. ` : ''}Більший крок можна зробити ціллю у закладці <button class="lnk" data-bk="goals">Цілі</button>.</p>`;
   }
   const hist = Object.keys(W.m).filter(x => W.m[x].set === W.set).sort();
   if (hist.length > 1) {
     const last = hist.slice(-6);
-    h += `<h2>Зміни по місяцях</h2><div class="list" style="padding:12px 14px"><div class="whist">${names.map((nm, i) => `<div class="whr"><span>${esc(nm)}</span><span class="whb">${last.map(m => { const x = W.m[m].v[i] || 0; return `<i title="${esc(monthName(m))}: ${x}" style="height:${Math.max(2, x * 2.4)}px;background:${W_COL[i]}"></i>`; }).join('')}</span></div>`).join('')}</div><p class="qhint" style="margin:8px 0 0">стовпчики: ${esc(monthName(last[0]))} → ${esc(monthName(last[last.length - 1]))}</p></div>`;
+    h += _t`<h2>Зміни по місяцях</h2><div class="list" style="padding:12px 14px"><div class="whist">${names.map((nm, i) => `<div class="whr"><span>${esc(nm)}</span><span class="whb">${last.map(m => { const x = W.m[m].v[i] || 0; return `<i title="${esc(monthName(m))}: ${x}" style="height:${Math.max(2, x * 2.4)}px;background:${W_COL[i]}"></i>`; }).join('')}</span></div>`).join('')}</div><p class="qhint" style="margin:8px 0 0">стовпчики: ${esc(monthName(last[0]))} → ${esc(monthName(last[last.length - 1]))}</p></div>`;
   }
-  h += `<div style="margin-top:12px"><button class="btn" data-wrename style="width:100%">Перейменувати сфери</button></div>`;
+  h += _t`<div style="margin-top:12px"><button class="btn" data-wrename style="width:100%">Перейменувати сфери</button></div>`;
   return h;
 }
 async function wheelSet(i, x) {
@@ -4265,29 +4267,29 @@ async function wheelSet(i, x) {
 }
 function wheelRename() {
   const W = XW(), names = wNames();
-  const sh = openSheet(`${sheetHead('Сфери: ' + W_SETS[W.set].n)}<div class="sb">${names.map((n, i) => `<label class="fld"><span>Сфера ${i + 1}</span><input class="in" data-wn="${i}" value="${esc(n)}" maxlength="24"></label>`).join('')}
+  const sh = openSheet(_t`${sheetHead(_t('Сфери: ') + W_SETS[W.set].n)}<div class="sb">${names.map((n, i) => _t`<label class="fld"><span>Сфера ${i + 1}</span><input class="in" data-wn="${i}" value="${esc(n)}" maxlength="24"></label>`).join('')}
     <button type="button" class="btn" data-wreset>Повернути стандартні назви</button></div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-wsave>Зберегти</button></div>`);
   bindClose(sh);
   sh.querySelector('[data-wreset]').onclick = async () => { delete W.names[W.set]; await saveE('wheel'); closeSheet(); render(); };
-  sh.querySelector('[data-wsave]').onclick = async () => { W.names[W.set] = [...sh.querySelectorAll('[data-wn]')].map((x, i) => x.value.trim() || W_SETS[W.set].s[i]); await saveE('wheel'); closeSheet(); render(); toast('Збережено'); };
+  sh.querySelector('[data-wsave]').onclick = async () => { W.names[W.set] = [...sh.querySelectorAll('[data-wn]')].map((x, i) => x.value.trim() || W_SETS[W.set].s[i]); await saveE('wheel'); closeSheet(); render(); toast(_t('Збережено')); };
 }
 function askText(title, label, val = '', mode = 'text') {
   return new Promise(res => {
-    const sh = openSheet(`${sheetHead(title)}<div class="sb"><label class="fld"><span>${esc(label)}</span><input class="in" id="askx" value="${esc(val)}" inputmode="${mode}" autofocus enterkeyhint="done"></label></div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-askok>Готово</button></div>`, { onClose: () => res('') });
+    const sh = openSheet(_t`${sheetHead(title)}<div class="sb"><label class="fld"><span>${esc(label)}</span><input class="in" id="askx" value="${esc(val)}" inputmode="${mode}" autofocus enterkeyhint="done"></label></div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-askok>Готово</button></div>`, { onClose: () => res('') });
     bindClose(sh); const ok = () => { const v = sh.querySelector('#askx').value.trim(); sheetStack[sheetStack.length - 1].onClose = null; closeSheet(); res(v); };
     sh.querySelector('[data-askok]').onclick = ok; sh.querySelector('#askx').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } };
   });
 }
 async function addStepTask(title, note) {
   await save('tasks', { id: uid(), title: title.slice(0, 300), notes: note || '', section: '', date: todayS(), time: '', important: false, urgent: false, done: false, created: now() });
-  toast('Додано в справи на сьогодні');
+  toast(_t('Додано в справи на сьогодні'));
 }
 
 /* body */
-const MGRP = [['chest', 'Груди', '#c0583a'], ['back', 'Спина', '#3a6ea8'], ['legs', 'Ноги', '#4f7a3a'], ['shoulders', 'Плечі', '#b0852a'], ['arms', 'Руки', '#8a4a9a'], ['abs', 'Прес', '#2f8a8a'], ['full', 'Все тіло', '#6b4a2b'], ['cardio', 'Кардіо', '#c0396a']];
+const MGRP = [['chest', _t('Груди'), '#c0583a'], ['back', _t('Спина'), '#3a6ea8'], ['legs', _t('Ноги'), '#4f7a3a'], ['shoulders', _t('Плечі'), '#b0852a'], ['arms', _t('Руки'), '#8a4a9a'], ['abs', _t('Прес'), '#2f8a8a'], ['full', _t('Все тіло'), '#6b4a2b'], ['cardio', _t('Кардіо'), '#c0396a']];
 const grpOf = k => MGRP.find(g => g[0] === k);
-const EXD = [{ k: 'push', n: 'Віджимання', step: 10, g: ['chest', 'arms'] }, { k: 'squat', n: 'Присідання', step: 20, g: ['legs'] }, { k: 'pull', n: 'Підтягування', step: 5, g: ['back', 'arms'] },
-  { k: 'abs', n: 'Прес', step: 20, g: ['abs'] }, { k: 'plank', n: 'Планка, с', step: 30, g: ['abs', 'full'] }, { k: 'lunge', n: 'Випади', step: 10, g: ['legs'] }];
+const EXD = [{ k: 'push', n: _t('Віджимання'), step: 10, g: ['chest', 'arms'] }, { k: 'squat', n: _t('Присідання'), step: 20, g: ['legs'] }, { k: 'pull', n: _t('Підтягування'), step: 5, g: ['back', 'arms'] },
+  { k: 'abs', n: _t('Прес'), step: 20, g: ['abs'] }, { k: 'plank', n: _t('Планка, с'), step: 30, g: ['abs', 'full'] }, { k: 'lunge', n: _t('Випади'), step: 10, g: ['legs'] }];
 const exList = () => [...EXD, ...XB().my];
 const exOf = k => exList().find(x => x.k === k) || { k, n: k, step: 1, g: [] };
 const bDay = d => XB().days[d] || {};
@@ -4315,68 +4317,68 @@ function bodyStats(from, to) {
 function vBody() {
   const t = todayS(), d = ui.bodyD || t, e = bDay(d), B = XB();
   let h = bkStrip('body');
-  h += `<div class="calhead"><button class="ib" data-bmove="-1" aria-label="Попередній день">${ICON.l}</button><b style="text-align:center">${esc(fmtDate(d).replace(/^./, c => c.toUpperCase()))}</b>${d !== t ? '<button class="chip" data-bday="">Сьогодні</button>' : ''}<button class="ib" data-bmove="1" aria-label="Наступний день"${d >= t ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
+  h += _t`<div class="calhead"><button class="ib" data-bmove="-1" aria-label="Попередній день">${ICON.l}</button><b style="text-align:center">${esc(fmtDate(d).replace(/^./, c => c.toUpperCase()))}</b>${d !== t ? _t('<button class="chip" data-bday="">Сьогодні</button>') : ''}<button class="ib" data-bmove="1" aria-label="Наступний день"${d >= t ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>`;
   // workout
   const gs = bGroups(e);
-  h += `<h2 style="margin-top:8px">Тренування</h2><div class="list bbox"><div class="bex">${exList().map(x => `<button class="bexb" data-bex="${esc(x.k)}"><b>+${x.step}</b><span>${esc(x.n)}</span>${e.ex && e.ex[x.k] ? `<i>${e.ex[x.k]}</i>` : ''}</button>`).join('')}<button class="bexb add" data-bexnew><b>+</b><span>Своя вправа</span></button></div>
-    <div class="brun"><span>Біг</span><button class="chip" data-brun="5">+5 хв</button><button class="chip" data-brun="10">+10 хв</button><b>${e.run ? e.run + ' хв' : '—'}</b><span>Ходьба</span><button class="chip" data-bwalk="15">+15 хв</button><b>${e.walk ? e.walk + ' хв' : '—'}</b></div>
+  h += _t`<h2 style="margin-top:8px">Тренування</h2><div class="list bbox"><div class="bex">${exList().map(x => `<button class="bexb" data-bex="${esc(x.k)}"><b>+${x.step}</b><span>${esc(x.n)}</span>${e.ex && e.ex[x.k] ? `<i>${e.ex[x.k]}</i>` : ''}</button>`).join('')}<button class="bexb add" data-bexnew><b>+</b><span>Своя вправа</span></button></div>
+    <div class="brun"><span>Біг</span><button class="chip" data-brun="5">+5 хв</button><button class="chip" data-brun="10">+10 хв</button><b>${e.run ? e.run + _t(' хв') : '—'}</b><span>Ходьба</span><button class="chip" data-bwalk="15">+15 хв</button><b>${e.walk ? e.walk + _t(' хв') : '—'}</b></div>
     <div class="qhint" style="margin:10px 0 4px">Групи мʼязів (позначаються й самі за вправами)</div><div class="bgr">${MGRP.map(([k, n, c]) => `<button class="emo${gs.includes(k) ? ' on' : ''}" data-bgrp="${k}" style="--mc:${c}">${n}</button>`).join('')}</div>
     <div class="qhint" style="margin:10px 0 4px">Як почуваюсь після тренування</div><div class="bfeel">${['😫', '😕', '🙂', '😊', '💪'].map((x, i) => `<button class="${e.feel === i + 1 ? 'on' : ''}" data-bfeel="${i + 1}">${x}</button>`).join('')}</div>
     <button class="btn" data-bmore style="width:100%;margin-top:10px">Точні числа, кілометри, нотатка…</button></div>`;
   // measures
   const wc = e.water || 0, wg = B.waterGoal;
-  h += `<h2>Показники дня</h2><div class="list bbox">
-    <div class="bline"><span>Вода</span><div class="bcups">${Array.from({ length: Math.max(wg, wc) }, (_, i) => `<button class="cup${i < wc ? ' on' : ''}" data-bwater="${i + 1}" aria-label="${i + 1} склянок"></button>`).join('')}</div><b>${wc}/${wg}</b></div>
-    <div class="bline"><span>Сон</span><button class="ib" data-bsleep="-0.5" aria-label="Менше">−</button><b class="bbig">${e.sleep ? fmtN(e.sleep) + ' год' : '—'}</b><button class="ib" data-bsleep="0.5" aria-label="Більше">+</button></div>
+  h += _t`<h2>Показники дня</h2><div class="list bbox">
+    <div class="bline"><span>Вода</span><div class="bcups">${Array.from({ length: Math.max(wg, wc) }, (_, i) => _t`<button class="cup${i < wc ? ' on' : ''}" data-bwater="${i + 1}" aria-label="${i + 1} склянок"></button>`).join('')}</div><b>${wc}/${wg}</b></div>
+    <div class="bline"><span>Сон</span><button class="ib" data-bsleep="-0.5" aria-label="Менше">−</button><b class="bbig">${e.sleep ? fmtN(e.sleep) + _t(' год') : '—'}</b><button class="ib" data-bsleep="0.5" aria-label="Більше">+</button></div>
     <div class="bline"><span>Вага</span><input class="in" id="bweight" inputmode="decimal" placeholder="кг" value="${e.weight ? fmtN(e.weight) : ''}" style="max-width:110px;min-height:42px"><button class="chip" data-bwsave>Записати</button></div>
-    <div class="bline"><span>Тиск</span><span style="flex:1">${(e.bp || []).map((r, i) => `<button class="bpv${bpHigh(r) ? ' hi' : bpLow(r) ? ' lo' : ''}" data-bpdel="${i}" title="Торкнись, щоб видалити">${r.s}/${r.d}${r.p ? ' · ♥' + r.p : ''}<small>${esc(r.t || '')}</small></button>`).join('') || '<span class="qhint">не міряв</span>'}</span><button class="chip" data-bpadd>+ Виміряти</button></div></div>`;
+    <div class="bline"><span>Тиск</span><span style="flex:1">${(e.bp || []).map((r, i) => _t`<button class="bpv${bpHigh(r) ? ' hi' : bpLow(r) ? ' lo' : ''}" data-bpdel="${i}" title="Торкнись, щоб видалити">${r.s}/${r.d}${r.p ? ' · ♥' + r.p : ''}<small>${esc(r.t || '')}</small></button>`).join('') || _t('<span class="qhint">не міряв</span>')}</span><button class="chip" data-bpadd>+ Виміряти</button></div></div>`;
   // calendar
   const k = ui.bodyM || monthKey(d); const [y, m] = k.split('-').map(Number); const N = new Date(y, m, 0).getDate(); const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-  h += `<h2>Календар тренувань</h2><div class="calhead"><button class="ib" data-bmon="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center;font-size:21px">${esc(monthName(k))}</b><button class="ib" data-bmon="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>
+  h += _t`<h2>Календар тренувань</h2><div class="calhead"><button class="ib" data-bmon="-1" aria-label="Попередній місяць">${ICON.l}</button><b style="text-align:center;font-size:21px">${esc(monthName(k))}</b><button class="ib" data-bmon="1" aria-label="Наступний місяць"${k >= monthKey(t) ? ' disabled style="opacity:.3"' : ''}>${ICON.r}</button></div>
     <div class="grid mgrid bgrid">${WD.map(w => `<div class="wd">${w}</div>`).join('')}${'<span></span>'.repeat(lead)}${Array.from({ length: N }, (_, i) => {
       const dd = k + '-' + pad(i + 1), x = B.days[dd], g = x ? bGroups(x) : [];
       return `<button class="mday${dd === t ? ' today' : ''}${dd === d ? ' sel' : ''}" data-bday="${dd}"${dd > t ? ' disabled' : ''}><span>${i + 1}</span><i class="bdots">${g.slice(0, 4).map(q => `<b style="background:${grpOf(q)[2]}"></b>`).join('')}${x && x.water >= B.waterGoal ? '<b class="wdot"></b>' : ''}</i></button>`; }).join('')}</div>
     <div class="blegend">${MGRP.map(([, n, c]) => `<span><b style="background:${c}"></b>${n}</span>`).join('')}<span><b class="wdot"></b>норма води</span></div>`;
   // summary
   const wk0 = addDays(t, -((new Date().getDay() + 6) % 7)), st = bodyStats(wk0, t), sm = bodyStats(k + '-01', k + '-31');
-  const exLine = s => Object.entries(s.ex).filter(([, n]) => n > 0).map(([q, n]) => `${esc(exOf(q).n.replace(', с', ''))} ${n}${q === 'plank' ? ' с' : ''}`).concat(s.run ? [`біг ${s.run} хв`] : [], s.km ? [`${fmtN(s.km)} км`] : [], s.walk ? [`ходьба ${s.walk} хв`] : []).join(' · ') || 'поки нічого';
+  const exLine = s => Object.entries(s.ex).filter(([, n]) => n > 0).map(([q, n]) => `${esc(exOf(q).n.replace(_t(', с'), ''))} ${n}${q === 'plank' ? _t(' с') : ''}`).concat(s.run ? [_t`біг ${s.run} хв`] : [], s.km ? [_t`${fmtN(s.km)} км`] : [], s.walk ? [_t`ходьба ${s.walk} хв`] : []).join(' · ') || _t('поки нічого');
   const lastG = MGRP.map(([q, n]) => { const dd = Object.keys(B.days).filter(x => x <= t && bGroups(B.days[x]).includes(q)).sort().pop(); return { n, dd }; }).filter(x => x.dd && x.dd <= addDays(t, -7)).sort((a, b) => a.dd.localeCompare(b.dd));
   const rec = {}; Object.values(B.days).forEach(x => Object.entries(x.ex || {}).forEach(([q, n]) => { if (n > (rec[q] || 0)) rec[q] = n; })); Object.values(B.days).forEach(x => { if (x.run > (rec._run || 0)) rec._run = x.run; });
-  h += `<h2>Підсумки</h2><div class="list" style="padding:12px 14px"><p style="margin:0 0 6px"><b>Цей тиждень:</b> днів з тренуванням ${st.days}. ${exLine(st)}</p><p style="margin:0 0 6px"><b>${esc(monthName(k)).replace(/^./, c => c.toUpperCase())}:</b> днів ${sm.days}. ${exLine(sm)}</p>
-    ${lastG.length ? `<p class="qhint" style="margin:0 0 6px">Давно не тренував: ${lastG.slice(0, 3).map(x => `${x.n} (${fmtDate(x.dd)})`).join(', ')}</p>` : ''}
-    ${Object.keys(rec).length ? `<p class="qhint" style="margin:0">Рекорди за день: ${Object.entries(rec).map(([q, n]) => q === '_run' ? `біг ${n} хв` : `${esc(exOf(q).n.replace(', с', ''))} ${n}`).join(' · ')}</p>` : ''}</div>`;
-  const tw = bodyTrend('weight', k, 'кг'), ts = bodyTrend('sleep', k, 'год');
-  if (tw || ts) h += `<h2>Вага й сон за місяць</h2><div class="list" style="padding:10px 14px">${tw ? `<div class="qhint" style="margin:0">Вага</div>${tw}` : ''}${ts ? `<div class="qhint" style="margin:6px 0 0">Сон</div>${ts}` : ''}</div>`;
-  h += `<div class="two" style="margin-top:12px"><button class="btn" data-bpreport>Тиск для лікаря</button><button class="btn" data-bwgoal>Норма води: ${wg}</button></div>
+  h += _t`<h2>Підсумки</h2><div class="list" style="padding:12px 14px"><p style="margin:0 0 6px"><b>Цей тиждень:</b> днів з тренуванням ${st.days}. ${exLine(st)}</p><p style="margin:0 0 6px"><b>${esc(monthName(k)).replace(/^./, c => c.toUpperCase())}:</b> днів ${sm.days}. ${exLine(sm)}</p>
+    ${lastG.length ? _t`<p class="qhint" style="margin:0 0 6px">Давно не тренував: ${lastG.slice(0, 3).map(x => `${x.n} (${fmtDate(x.dd)})`).join(', ')}</p>` : ''}
+    ${Object.keys(rec).length ? _t`<p class="qhint" style="margin:0">Рекорди за день: ${Object.entries(rec).map(([q, n]) => q === '_run' ? _t`біг ${n} хв` : `${esc(exOf(q).n.replace(_t(', с'), ''))} ${n}`).join(' · ')}</p>` : ''}</div>`;
+  const tw = bodyTrend('weight', k, _t('кг')), ts = bodyTrend('sleep', k, _t('год'));
+  if (tw || ts) h += _t`<h2>Вага й сон за місяць</h2><div class="list" style="padding:10px 14px">${tw ? _t`<div class="qhint" style="margin:0">Вага</div>${tw}` : ''}${ts ? _t`<div class="qhint" style="margin:6px 0 0">Сон</div>${ts}` : ''}</div>`;
+  h += _t`<div class="two" style="margin-top:12px"><button class="btn" data-bpreport>Тиск для лікаря</button><button class="btn" data-bwgoal>Норма води: ${wg}</button></div>
     <p class="qhint" style="margin:12px 2px 0">Застосунок не ставить діагнозів. Позначки тиску (від 140/90 червоним, нижче 90/60 синім) лише нагадують показати записи лікарю.</p>`;
   return h;
 }
 function bpAdd(d) {
-  const tm = new Date(); const sh = openSheet(`${sheetHead('Тиск і пульс')}<div class="sb"><div class="two"><label class="fld"><span>Верхній</span><input class="in" id="bps" type="number" inputmode="numeric" placeholder="120" autofocus></label><label class="fld"><span>Нижній</span><input class="in" id="bpd" type="number" inputmode="numeric" placeholder="80"></label></div>
+  const tm = new Date(); const sh = openSheet(_t`${sheetHead(_t('Тиск і пульс'))}<div class="sb"><div class="two"><label class="fld"><span>Верхній</span><input class="in" id="bps" type="number" inputmode="numeric" placeholder="120" autofocus></label><label class="fld"><span>Нижній</span><input class="in" id="bpd" type="number" inputmode="numeric" placeholder="80"></label></div>
     <div class="two"><label class="fld"><span>Пульс</span><input class="in" id="bpp" type="number" inputmode="numeric" placeholder="70"></label><label class="fld"><span>Час</span><input class="in" id="bpt" type="time" value="${pad(tm.getHours())}:${pad(tm.getMinutes())}"></label></div>
     <label class="fld"><span>Самопочуття, рука (необовʼязково)</span><input class="in" id="bpn" placeholder="ліва рука, після кави…"></label></div><div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-bpok>Записати</button></div>`);
   bindClose(sh); const q = s => sh.querySelector(s);
   q('[data-bpok]').onclick = async () => { const r = { s: +q('#bps').value, d: +q('#bpd').value, p: +q('#bpp').value || 0, t: q('#bpt').value, n: q('#bpn').value.trim() };
-    if (!(r.s > 50 && r.s < 260 && r.d > 30 && r.d < 160)) { toast('Перевір цифри тиску'); return; }
+    if (!(r.s > 50 && r.s < 260 && r.d > 30 && r.d < 160)) { toast(_t('Перевір цифри тиску')); return; }
     const e = bEdit(d); e.bp = (e.bp || []).concat(r).sort((a, b) => (a.t || '').localeCompare(b.t || '')); await bodySave(d); closeSheet(); render();
-    toast(bpHigh(r) ? 'Записано. Тиск вищий за 140/90: варто показати лікарю' : 'Записано'); };
+    toast(bpHigh(r) ? _t('Записано. Тиск вищий за 140/90: варто показати лікарю') : _t('Записано')); };
 }
 function bodyMore(d) {
   const e = { ...bDay(d) }; e.ex = { ...(e.ex || {}) };
-  const sh = openSheet(`${sheetHead('Тренування: ' + fmtDate(d))}<div class="sb">${exList().map(x => `<label class="fld"><span>${esc(x.n)}</span><input class="in" type="number" inputmode="numeric" data-bx="${esc(x.k)}" value="${e.ex[x.k] || ''}" placeholder="0"></label>`).join('')}
+  const sh = openSheet(_t`${sheetHead(_t('Тренування: ') + fmtDate(d))}<div class="sb">${exList().map(x => `<label class="fld"><span>${esc(x.n)}</span><input class="in" type="number" inputmode="numeric" data-bx="${esc(x.k)}" value="${e.ex[x.k] || ''}" placeholder="0"></label>`).join('')}
     <div class="two"><label class="fld"><span>Біг, хв</span><input class="in" type="number" inputmode="numeric" id="brn" value="${e.run || ''}"></label><label class="fld"><span>Кілометри</span><input class="in" inputmode="decimal" id="bkm" value="${e.km ? fmtN(e.km) : ''}"></label></div>
     <label class="fld"><span>Ходьба, хв</span><input class="in" type="number" inputmode="numeric" id="bwk" value="${e.walk || ''}"></label>
     <label class="fld"><span>Нотатка</span><textarea class="in" id="bnt" rows="2" placeholder="Як пройшло, що болить, що наступного разу">${esc(e.note || '')}</textarea></label></div>
     <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-bmok>Записати</button></div>`, { full: true, noFocus: true });
   bindClose(sh); const q = s => sh.querySelector(s);
   q('[data-bmok]').onclick = async () => { const x = bEdit(d); x.ex = {}; sh.querySelectorAll('[data-bx]').forEach(i => { const n = Math.max(0, Math.round(num(i.value))); if (n) x.ex[i.dataset.bx] = n; });
-    x.run = Math.round(num(q('#brn').value)) || 0; x.km = num(q('#bkm').value) || 0; x.walk = Math.round(num(q('#bwk').value)) || 0; x.note = q('#bnt').value.trim(); await bodySave(d); closeSheet(); render(); toast('Записано'); };
+    x.run = Math.round(num(q('#brn').value)) || 0; x.km = num(q('#bkm').value) || 0; x.walk = Math.round(num(q('#bwk').value)) || 0; x.note = q('#bnt').value.trim(); await bodySave(d); closeSheet(); render(); toast(_t('Записано')); };
 }
 function bodyNewEx() {
-  const sh = openSheet(`${sheetHead('Своя вправа')}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="bxn" placeholder="Скакалка, гантелі на біцепс…" autofocus></label>
+  const sh = openSheet(_t`${sheetHead(_t('Своя вправа'))}<div class="sb"><label class="fld"><span>Назва</span><input class="in" id="bxn" placeholder="Скакалка, гантелі на біцепс…" autofocus></label>
     <label class="fld"><span>Скільки додавати одним дотиком</span><input class="in" id="bxs" type="number" inputmode="numeric" value="10"></label>
     <div class="fld"><span>Групи мʼязів</span><div class="bgr">${MGRP.map(([k, n, c]) => `<button type="button" class="emo" data-bxg="${k}" style="--mc:${c}">${n}</button>`).join('')}</div></div>
-    ${XB().my.length ? `<div class="qhint">Мої вправи: ${XB().my.map(x => `<button class="chip" data-bxdel="${esc(x.k)}" style="display:inline-flex;margin:4px 4px 0 0">${esc(x.n)} ✕</button>`).join('')}</div>` : ''}</div>
+    ${XB().my.length ? _t`<div class="qhint">Мої вправи: ${XB().my.map(x => `<button class="chip" data-bxdel="${esc(x.k)}" style="display:inline-flex;margin:4px 4px 0 0">${esc(x.n)} ✕</button>`).join('')}</div>` : ''}</div>
     <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-bxok>Додати</button></div>`);
   bindClose(sh); const g = new Set();
   sh.addEventListener('click', async ev => { const b = ev.target.closest('[data-bxg]'); if (b) { const k = b.dataset.bxg; g.has(k) ? g.delete(k) : g.add(k); b.classList.toggle('on'); }
@@ -4385,17 +4387,17 @@ function bodyNewEx() {
 }
 function bpReport() {
   const D = XB().days; const L = Object.keys(D).filter(d => (D[d].bp || []).length).sort().reverse().slice(0, 60);
-  if (!L.length) { toast('Записів тиску ще немає'); return; }
-  const txt = 'Тиск і пульс\n' + L.map(d => D[d].bp.map(r => `${d} ${r.t || ''}  ${r.s}/${r.d}${r.p ? '  пульс ' + r.p : ''}${r.n ? '  (' + r.n + ')' : ''}`).join('\n')).join('\n');
-  shareTxt(txt, 'Тиск і пульс');
+  if (!L.length) { toast(_t('Записів тиску ще немає')); return; }
+  const txt = _t('Тиск і пульс\n') + L.map(d => D[d].bp.map(r => `${d} ${r.t || ''}  ${r.s}/${r.d}${r.p ? _t('  пульс ') + r.p : ''}${r.n ? '  (' + r.n + ')' : ''}`).join('\n')).join('\n');
+  shareTxt(txt, _t('Тиск і пульс'));
 }
 async function shareTxt(txt, title) {
   if (navigator.share) { try { await navigator.share({ title, text: txt }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(txt); toast('Скопійовано: встав у месенджер чи лист'); } catch (e) { toast('Не вдалося скопіювати'); }
+  try { await navigator.clipboard.writeText(txt); toast(_t('Скопійовано: встав у месенджер чи лист')); } catch (e) { toast(_t('Не вдалося скопіювати')); }
 }
 function bodyToday() {
   const t = todayS(), e = bDay(t), wg = XB().waterGoal, wc = e.water || 0;
-  return `<h2>Тіло й спокій</h2><div class="list"><div class="row htd"><span class="main"><span class="t">Вода ${wc}/${wg}${bTrained(e) ? ' · тренування ✓' : ''}${e.sleep ? ' · сон ' + fmtN(e.sleep) + ' год' : ''}</span><span class="s"><span>склянка одним дотиком</span></span></span>
+  return _t`<h2>Тіло й спокій</h2><div class="list"><div class="row htd"><span class="main"><span class="t">Вода ${wc}/${wg}${bTrained(e) ? _t(' · тренування ✓') : ''}${e.sleep ? _t(' · сон ') + fmtN(e.sleep) + _t(' год') : ''}</span><span class="s"><span>склянка одним дотиком</span></span></span>
     <button class="chip" data-bwater="${wc + 1}" data-btoday>+ 💧</button><button class="chip" data-bk="body">Тіло</button><button class="chip" data-bk="calm">Спокій</button></div></div>`;
 }
 
@@ -4442,12 +4444,12 @@ let MPARTS = null;
 function mandalaSvg(mode, fills = {}, cls = '') {
   MPARTS = MPARTS || mandalaParts();
   const col = mode === 'color';
-  return `<svg class="mandala ${cls}" viewBox="-205 -205 410 410" role="img" aria-label="Українська мандала">${MPARTS.map(p => p.el.replace(/^<(\w+)/, `<$1 data-mr="${p.id}" fill="${esc(col ? (fills[p.id] || '#fffaf0') : p.fill)}"${col ? ' stroke="#3a2c1d" stroke-width="1.1"' : ' stroke="rgba(20,33,61,.55)" stroke-width=".6"'}`)).join('')}</svg>`;
+  return _t`<svg class="mandala ${cls}" viewBox="-205 -205 410 410" role="img" aria-label="Українська мандала">${MPARTS.map(p => p.el.replace(/^<(\w+)/, `<$1 data-mr="${p.id}" fill="${esc(col ? (fills[p.id] || '#fffaf0') : p.fill)}"${col ? ' stroke="#3a2c1d" stroke-width="1.1"' : ' stroke="rgba(20,33,61,.55)" stroke-width=".6"'}`)).join('')}</svg>`;
 }
 
 /* generated ambient music (WebAudio, offline) */
-const AMB_MOODS = { calm: { n: 'Спокій', root: 196, sc: [0, 2, 4, 7, 9], gap: 2.4, lp: 1700 }, warm: { n: 'Тепло (від суму)', root: 174.6, sc: [0, 2, 4, 7, 9, 11], gap: 2, lp: 2000 },
-  ground: { n: 'Опора (від тривоги)', root: 130.8, sc: [0, 3, 5, 7, 10], gap: 3.2, lp: 1100 }, sleep: { n: 'Сон', root: 110, sc: [0, 4, 7, 11], gap: 4.2, lp: 800 }, light: { n: 'Бадьорість', root: 220, sc: [0, 2, 4, 7, 9], gap: 1, lp: 2600 } };
+const AMB_MOODS = { calm: { n: _t('Спокій'), root: 196, sc: [0, 2, 4, 7, 9], gap: 2.4, lp: 1700 }, warm: { n: _t('Тепло (від суму)'), root: 174.6, sc: [0, 2, 4, 7, 9, 11], gap: 2, lp: 2000 },
+  ground: { n: _t('Опора (від тривоги)'), root: 130.8, sc: [0, 3, 5, 7, 10], gap: 3.2, lp: 1100 }, sleep: { n: _t('Сон'), root: 110, sc: [0, 4, 7, 11], gap: 4.2, lp: 800 }, light: { n: _t('Бадьорість'), root: 220, sc: [0, 2, 4, 7, 9], gap: 1, lp: 2600 } };
 const AMB = { ctx: null, on: '', iv: null, pad: [], stopAt: 0 };
 function ambCtx() { if (!AMB.ctx || AMB.ctx.state === 'closed') AMB.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (AMB.ctx.state === 'suspended') AMB.ctx.resume(); return AMB.ctx; }
 function ambStart(k, minutes = 0) {
@@ -4480,15 +4482,15 @@ function ambUi() { document.querySelectorAll('[data-amb]').forEach(b => b.classL
 function chime(freq, dur = .5, vol = .06) { try { const c = ambCtx(), t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .05); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + .05); } catch (e) {} }
 
 /* breathing */
-const BREATH = { '478': { n: '4-7-8', hint: 'перед сном і від тривоги', ph: [['in', 4], ['hold', 7], ['out', 8]] }, box: { n: 'Квадрат 4-4-4-4', hint: 'зібратися й зосередитися', ph: [['in', 4], ['hold', 4], ['out', 4], ['hold', 4]] },
-  '46': { n: 'Довгий видих 4-6', hint: 'швидко заспокоїтися', ph: [['in', 4], ['out', 6]] } };
-const PH_N = { in: 'Вдих', hold: 'Затримка', out: 'Видих' };
+const BREATH = { '478': { n: '4-7-8', hint: _t('перед сном і від тривоги'), ph: [['in', 4], ['hold', 7], ['out', 8]] }, box: { n: _t('Квадрат 4-4-4-4'), hint: _t('зібратися й зосередитися'), ph: [['in', 4], ['hold', 4], ['out', 4], ['hold', 4]] },
+  '46': { n: _t('Довгий видих 4-6'), hint: _t('швидко заспокоїтися'), ph: [['in', 4], ['out', 6]] } };
+const PH_N = { in: _t('Вдих'), hold: _t('Затримка'), out: _t('Видих') };
 function breathe(k, minutes = 1, opt = {}) {
   const B = BREATH[k]; let snd = lsGet('brSnd', '1') === '1'; const vis = opt.mandala || lsGet('brVis', 'circle') === 'mandala';
-  const sh = openSheet(`${sheetHead(opt.title || 'Дихання ' + B.n)}<div class="sb brs"><div class="brst${vis ? ' mvs' : ''}">
+  const sh = openSheet(_t`${sheetHead(opt.title || _t('Дихання ') + B.n)}<div class="sb brs"><div class="brst${vis ? ' mvs' : ''}">
     <div class="brc${vis ? ' mv' : ''}" id="brc">${vis ? mandalaSvg('show', {}, 'brm') : ''}</div><div class="brt"><b id="brp">Готуйся</b><span id="brn"></span></div></div>
     ${opt.lines ? '<p class="medl" id="medl"></p>' : ''}<p class="qhint" id="brleft" style="text-align:center"></p>
-    <div class="chips" style="justify-content:center"><button class="chip${snd ? ' on' : ''}" data-brsnd>Звук</button>${opt.lines ? '' : `<button class="chip" data-brvis>${vis ? 'Коло' : 'Мандала'}</button>`}${opt.music ? `<button class="chip${AMB.on ? ' on' : ''}" data-brmus>Мелодія</button>` : ''}</div></div>
+    <div class="chips" style="justify-content:center"><button class="chip${snd ? ' on' : ''}" data-brsnd>Звук</button>${opt.lines ? '' : `<button class="chip" data-brvis>${vis ? _t('Коло') : _t('Мандала')}</button>`}${opt.music ? _t`<button class="chip${AMB.on ? ' on' : ''}" data-brmus>Мелодія</button>` : ''}</div></div>
     <div class="btns"><button class="btn" data-close>Завершити</button></div>`, { full: true, noFocus: true, onClose: () => { st.stop = true; cancelAnimationFrame(st.raf); if (st.mus) ambStop(); try { st.wl && st.wl.release(); } catch (e) {} } });
   bindClose(sh);
   const st = { stop: false, raf: 0, mus: false }; try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => st.wl = l).catch(() => {}); } catch (e) {}
@@ -4502,7 +4504,7 @@ function breathe(k, minutes = 1, opt = {}) {
   const frame = tnow => { if (st.stop) return;
     const el = tnow - start;
     if (el < 0) { nn.textContent = Math.ceil(-el / 1000); st.raf = requestAnimationFrame(frame); return; }
-    if (el > total && lastPh === B.ph.length - 1 && (el % cyc) < 300) { pn.textContent = 'Готово'; nn.textContent = ''; left.textContent = 'Як ти зараз? Можна повторити або завершити.'; if (snd) chime(392, 1.2); buzz(80); if (opt.done) opt.done(); return; }
+    if (el > total && lastPh === B.ph.length - 1 && (el % cyc) < 300) { pn.textContent = _t('Готово'); nn.textContent = ''; left.textContent = _t('Як ти зараз? Можна повторити або завершити.'); if (snd) chime(392, 1.2); buzz(80); if (opt.done) opt.done(); return; }
     let x = el % cyc, i = 0; while (x >= B.ph[i][1] * 1000) { x -= B.ph[i][1] * 1000; i++; }
     const [ph, sec] = B.ph[i], f = x / (sec * 1000);
     if (i !== lastPh) { lastPh = i; pn.textContent = PH_N[ph]; buzz(ph === 'hold' ? 15 : 35); if (snd) chime(ph === 'in' ? 330 : ph === 'out' ? 247 : 294, Math.min(sec, 3), .045); }
@@ -4511,7 +4513,7 @@ function breathe(k, minutes = 1, opt = {}) {
     circle.style.transform = `scale(${scale.toFixed(3)})${vis ? ` rotate(${(el / 1000 * 2).toFixed(1)}deg)` : ''}`;
     circle.style.setProperty('--glow', ((scale - .45) / .55).toFixed(2));
     nn.textContent = Math.ceil(sec - x / 1000);
-    const rem = Math.max(0, total - el); left.textContent = rem > 0 ? `залишилось ${fmtDur(rem / 1000)}` : 'останній подих…';
+    const rem = Math.max(0, total - el); left.textContent = rem > 0 ? _t`залишилось ${fmtDur(rem / 1000)}` : _t('останній подих…');
     if (opt.lines) { const li = Math.min(opt.lines.length - 1, Math.floor(el / (total / opt.lines.length))); if (li !== lineI) { lineI = li; const m = q('#medl'); m.style.opacity = 0; setTimeout(() => { m.textContent = opt.lines[li]; m.style.opacity = 1; }, 400); } }
     st.raf = requestAnimationFrame(frame); };
   st.raf = requestAnimationFrame(frame);
@@ -4519,68 +4521,68 @@ function breathe(k, minutes = 1, opt = {}) {
 
 /* states → how to work with them */
 const CALM_STATES = [
-  { k: 'anx', e: '😰', n: 'Тривога', c: '#7b6aa8', steps: [['Зупинись і назви: «Зараз я відчуваю тривогу». Почуття, яке назвали, стає трохи тихішим.'], ['Дихання з довгим видихом: вдих на 4, видих на 6, хоча б хвилину.', '46', 1],
-    ['Заземлення 5-4-3-2-1: назви 5 речей, які бачиш, 4, яких можеш торкнутися, 3 звуки, 2 запахи, 1 смак.', '', 0, 90], ['Запитай себе: «Що одне маленьке я можу зробити зараз?» Якщо нічого, відклади думку до вечора: тривога вміє чекати.', 'task']] },
-  { k: 'panic', e: '😨', n: 'Панічна атака', c: '#5c4f7a', steps: [['Це мине за кілька хвилин. Це дуже неприємно, але не небезпечно. Такий стан уже минав раніше.'], ['Не борись із відчуттями, дозволь їм бути. Видихай повільніше, ніж вдихаєш.', '46', 2],
-    ['Заземлення 5-4-3-2-1: 5 речей, які бачиш (або 5 кольорів довкола), 4, яких можеш торкнутися, 3 звуки, 2 запахи, 1 смак.', '', 0, 90], ['Холодна вода на руки й обличчя або щось холодне в долоні.'],
-    ['Якщо такий стан уперше, болить у грудях або задишка не минає, телефонуй 103. Якщо атаки повторюються, варто поговорити з лікарем: це добре лікується.']] },
-  { k: 'anger', e: '😠', n: 'Злість', c: '#b8443a', steps: [['Пауза: 90 секунд нічого не відповідай і не пиши. Хвиля гніву в тілі зазвичай спадає за кілька хвилин.', '', 0, 90], ['Пʼять повільних видихів, ніби задуваєш свічку.', '46', 1],
-    ['Випусти енергію: 20 присідань, швидка ходьба або стиснути й відпустити кулаки 10 разів.'], ['Назви, що саме зачепило і чого ти насправді хочеш. Відповідай, коли тіло заспокоїться.']] },
-  { k: 'sad', e: '😢', n: 'Смуток', c: '#5a73a8', steps: [['Дозволь собі сум. Він нормальний і каже, що щось було для тебе важливим.'], ['Тепло для тіла: чай, плед, теплий душ.'],
-    ['Лист собі як другові: що б ти сказав близькому в такій ситуації? Напиши три речення.', 'diary'], ['Маленький крок назовні: вийти на 10 хвилин або написати комусь близькому.', 'task']] },
-  { k: 'tired', e: '😩', n: 'Перевтома', c: '#8a7f70', steps: [['Зупинись на 3 хвилини: заплющ очі й подихай квадратом.', 'box', 3], ['Вода, перекус, провітрити кімнату.'],
-    ['Залиш на сьогодні 1–3 найважливіші справи, решту чесно перенеси.', 'tasks'], ['Рух на 5 хвилин: розтяжка шиї й плечей або коротка прогулянка.']] },
-  { k: 'sleep', e: '🌙', n: 'Безсоння', c: '#3d4f8c', steps: [['Відклади телефон екраном донизу одразу після цієї вправи. На годинник не дивись.'], ['Дихання 4-7-8, чотири цикли.', '478', 1],
-    ['Розслаблення мʼязів: від пальців ніг до обличчя по черзі напружуй мʼязи на 5 секунд і відпускай.'], ['Якщо за 20 хвилин сон не йде, встань, посидь у тьмяному світлі з нудною книжкою й повернись, коли захочеш спати.'], ['Тиха мелодія «Сон» вимкнеться сама.', 'music']] }
+  { k: 'anx', e: '😰', n: _t('Тривога'), c: '#7b6aa8', steps: [[_t('Зупинись і назви: «Зараз я відчуваю тривогу». Почуття, яке назвали, стає трохи тихішим.')], [_t('Дихання з довгим видихом: вдих на 4, видих на 6, хоча б хвилину.'), '46', 1],
+    [_t('Заземлення 5-4-3-2-1: назви 5 речей, які бачиш, 4, яких можеш торкнутися, 3 звуки, 2 запахи, 1 смак.'), '', 0, 90], [_t('Запитай себе: «Що одне маленьке я можу зробити зараз?» Якщо нічого, відклади думку до вечора: тривога вміє чекати.'), 'task']] },
+  { k: 'panic', e: '😨', n: _t('Панічна атака'), c: '#5c4f7a', steps: [[_t('Це мине за кілька хвилин. Це дуже неприємно, але не небезпечно. Такий стан уже минав раніше.')], [_t('Не борись із відчуттями, дозволь їм бути. Видихай повільніше, ніж вдихаєш.'), '46', 2],
+    [_t('Заземлення 5-4-3-2-1: 5 речей, які бачиш (або 5 кольорів довкола), 4, яких можеш торкнутися, 3 звуки, 2 запахи, 1 смак.'), '', 0, 90], [_t('Холодна вода на руки й обличчя або щось холодне в долоні.')],
+    [_t('Якщо такий стан уперше, болить у грудях або задишка не минає, телефонуй 103. Якщо атаки повторюються, варто поговорити з лікарем: це добре лікується.')]] },
+  { k: 'anger', e: '😠', n: _t('Злість'), c: '#b8443a', steps: [[_t('Пауза: 90 секунд нічого не відповідай і не пиши. Хвиля гніву в тілі зазвичай спадає за кілька хвилин.'), '', 0, 90], [_t('Пʼять повільних видихів, ніби задуваєш свічку.'), '46', 1],
+    [_t('Випусти енергію: 20 присідань, швидка ходьба або стиснути й відпустити кулаки 10 разів.')], [_t('Назви, що саме зачепило і чого ти насправді хочеш. Відповідай, коли тіло заспокоїться.')]] },
+  { k: 'sad', e: '😢', n: _t('Смуток'), c: '#5a73a8', steps: [[_t('Дозволь собі сум. Він нормальний і каже, що щось було для тебе важливим.')], [_t('Тепло для тіла: чай, плед, теплий душ.')],
+    [_t('Лист собі як другові: що б ти сказав близькому в такій ситуації? Напиши три речення.'), 'diary'], [_t('Маленький крок назовні: вийти на 10 хвилин або написати комусь близькому.'), 'task']] },
+  { k: 'tired', e: '😩', n: _t('Перевтома'), c: '#8a7f70', steps: [[_t('Зупинись на 3 хвилини: заплющ очі й подихай квадратом.'), 'box', 3], [_t('Вода, перекус, провітрити кімнату.')],
+    [_t('Залиш на сьогодні 1–3 найважливіші справи, решту чесно перенеси.'), 'tasks'], [_t('Рух на 5 хвилин: розтяжка шиї й плечей або коротка прогулянка.')]] },
+  { k: 'sleep', e: '🌙', n: _t('Безсоння'), c: '#3d4f8c', steps: [[_t('Відклади телефон екраном донизу одразу після цієї вправи. На годинник не дивись.')], [_t('Дихання 4-7-8, чотири цикли.'), '478', 1],
+    [_t('Розслаблення мʼязів: від пальців ніг до обличчя по черзі напружуй мʼязи на 5 секунд і відпускай.')], [_t('Якщо за 20 хвилин сон не йде, встань, посидь у тьмяному світлі з нудною книжкою й повернись, коли захочеш спати.')], [_t('Тиха мелодія «Сон» вимкнеться сама.'), 'music']] }
 ];
 const CALM_TECH = [
-  { k: 'stop', e: '✋', n: 'Пауза STOP', c: '#2f6f73', steps: [['S: зупинись, нічого не роби кілька секунд.'], ['T: зроби один повільний вдих і видих.', '46', 1], ['O: поміть, що відчуває тіло, які думки, які почуття.'], ['P: продовжуй, але вже свідомо: що зараз справді важливо?']] },
-  { k: 'name', e: '🏷', n: 'Назви почуття', c: '#b8652a', steps: [['Запитай: «Що я зараз відчуваю?» Спробуй знайти точне слово: не «погано», а «тривожно», «образливо», «втомлено».'], ['Де це почуття в тілі? Груди, живіт, плечі?'], ['Запиши його в «Настрій»: так видно, що повторюється.', 'mood']] },
-  { k: 'scan', e: '🧘', n: 'Сканування тіла', c: '#4f7a3a', steps: [['Сядь або ляж зручно, заплющ очі.'], ['Повільно веди увагу: стопи, литки, коліна, стегна, живіт, груди, руки, плечі, шия, обличчя.', '', 0, 120], ['Де напруга, там уявно видихни й відпусти.']] },
-  { k: 'pmr', e: '💪', n: 'Розслаблення мʼязів', c: '#a8452f', steps: [['Стисни кулаки на 5 секунд, відпусти на 10. Поміть різницю.'], ['Так само плечі до вух, потім обличчя (зажмурся), живіт, стопи.', '', 0, 120], ['Закінчи трьома спокійними подихами.', '46', 1]] }
+  { k: 'stop', e: '✋', n: _t('Пауза STOP'), c: '#2f6f73', steps: [[_t('S: зупинись, нічого не роби кілька секунд.')], [_t('T: зроби один повільний вдих і видих.'), '46', 1], [_t('O: поміть, що відчуває тіло, які думки, які почуття.')], [_t('P: продовжуй, але вже свідомо: що зараз справді важливо?')]] },
+  { k: 'name', e: '🏷', n: _t('Назви почуття'), c: '#b8652a', steps: [[_t('Запитай: «Що я зараз відчуваю?» Спробуй знайти точне слово: не «погано», а «тривожно», «образливо», «втомлено».')], [_t('Де це почуття в тілі? Груди, живіт, плечі?')], [_t('Запиши його в «Настрій»: так видно, що повторюється.'), 'mood']] },
+  { k: 'scan', e: '🧘', n: _t('Сканування тіла'), c: '#4f7a3a', steps: [[_t('Сядь або ляж зручно, заплющ очі.')], [_t('Повільно веди увагу: стопи, литки, коліна, стегна, живіт, груди, руки, плечі, шия, обличчя.'), '', 0, 120], [_t('Де напруга, там уявно видихни й відпусти.')]] },
+  { k: 'pmr', e: '💪', n: _t('Розслаблення мʼязів'), c: '#a8452f', steps: [[_t('Стисни кулаки на 5 секунд, відпусти на 10. Поміть різницю.')], [_t('Так само плечі до вух, потім обличчя (зажмурся), живіт, стопи.'), '', 0, 120], [_t('Закінчи трьома спокійними подихами.'), '46', 1]] }
 ];
 const MEDS = [
-  { k: 'breath', n: 'Спокійне дихання', min: 3, br: '46', lines: ['Сядь зручно. Плечі вниз, щелепа розслаблена.', 'Просто дихай: вдих на чотири, видих на шість.', 'Дивись на мандалу. Сонце в центрі світлішає на вдиху.', 'Думки приходять і йдуть, як хмари. Повертайся до дихання.', 'Ще кілька подихів. Ти тут, і цього досить.'] },
-  { k: 'oak', n: 'Під дубом', min: 5, br: '46', lines: ['Уяви старий дуб на пагорбі. Ти сідаєш, спиною до теплого стовбура.', 'Відчуй, як він тримає тебе: міцно, спокійно, без поспіху.', 'Над тобою шелестить листя. Сонце пробивається плямами світла.', 'Коріння дуба йде глибоко в землю. Відчуй опору під собою.', 'Дуб росте повільно, по кільцю на рік. Тобі теж не треба поспішати.', 'Зроби глибокий вдих і візьми з собою цей спокій.'] },
-  { k: 'thanks', n: 'Вдячність перед сном', min: 5, br: '478', music: 'sleep', lines: ['Влаштуйся зручно. День уже позаду.', 'Згадай одну людину, якій ти сьогодні вдячний.', 'Згадай одну дрібницю, що була приємною: смак, звук, слово.', 'Згадай одну річ, яку ти сьогодні зробив добре.', 'Подякуй тілу за те, що несло тебе цілий день.', 'Хай ця вдячність залишиться з тобою уві сні.'] }
+  { k: 'breath', n: _t('Спокійне дихання'), min: 3, br: '46', lines: [_t('Сядь зручно. Плечі вниз, щелепа розслаблена.'), _t('Просто дихай: вдих на чотири, видих на шість.'), _t('Дивись на мандалу. Сонце в центрі світлішає на вдиху.'), _t('Думки приходять і йдуть, як хмари. Повертайся до дихання.'), _t('Ще кілька подихів. Ти тут, і цього досить.')] },
+  { k: 'oak', n: _t('Під дубом'), min: 5, br: '46', lines: [_t('Уяви старий дуб на пагорбі. Ти сідаєш, спиною до теплого стовбура.'), _t('Відчуй, як він тримає тебе: міцно, спокійно, без поспіху.'), _t('Над тобою шелестить листя. Сонце пробивається плямами світла.'), _t('Коріння дуба йде глибоко в землю. Відчуй опору під собою.'), _t('Дуб росте повільно, по кільцю на рік. Тобі теж не треба поспішати.'), _t('Зроби глибокий вдих і візьми з собою цей спокій.')] },
+  { k: 'thanks', n: _t('Вдячність перед сном'), min: 5, br: '478', music: 'sleep', lines: [_t('Влаштуйся зручно. День уже позаду.'), _t('Згадай одну людину, якій ти сьогодні вдячний.'), _t('Згадай одну дрібницю, що була приємною: смак, звук, слово.'), _t('Згадай одну річ, яку ти сьогодні зробив добре.'), _t('Подякуй тілу за те, що несло тебе цілий день.'), _t('Хай ця вдячність залишиться з тобою уві сні.')] }
 ];
 const stateOf = k => [...CALM_STATES, ...CALM_TECH].find(x => x.k === k);
 function calmCard(k) {
   const s = stateOf(k); let before = 0, after = 0;
   const scale = (attr, cur) => `<div class="cscale">${Array.from({ length: 10 }, (_, i) => `<button type="button" class="${cur === i + 1 ? 'on' : ''}" ${attr}="${i + 1}">${i + 1}</button>`).join('')}</div>`;
-  const act = ([, a, m, sec]) => a && BREATH[a] ? `<button class="chip" data-cbr="${a}" data-cmin="${m || 1}">▶ ${BREATH[a].n}, ${m || 1} хв</button>`
-    : sec ? `<button class="chip" data-ctimer="${sec}">⏱ ${sec} с</button>` : a === 'task' ? '<button class="chip" data-ctask>+ Справа на сьогодні</button>' : a === 'diary' ? '<button class="chip" data-cdiary>Написати в щоденник</button>'
-    : a === 'tasks' ? '<button class="chip" data-ctasks>Відкрити справи</button>' : a === 'mood' ? '<button class="chip" data-cmood>Записати в «Настрій»</button>' : a === 'music' ? '<button class="chip" data-cmusic>▶ Мелодія «Сон», 20 хв</button>' : '';
-  const sh = openSheet(`${sheetHead(s.e + ' ' + s.n)}<div class="sb"><div class="fld"><span>Як ти зараз? 1 = дуже важко, 10 = спокійно</span>${scale('data-cb', 0)}</div>
+  const act = ([, a, m, sec]) => a && BREATH[a] ? _t`<button class="chip" data-cbr="${a}" data-cmin="${m || 1}">▶ ${BREATH[a].n}, ${m || 1} хв</button>`
+    : sec ? _t`<button class="chip" data-ctimer="${sec}">⏱ ${sec} с</button>` : a === 'task' ? _t('<button class="chip" data-ctask>+ Справа на сьогодні</button>') : a === 'diary' ? _t('<button class="chip" data-cdiary>Написати в щоденник</button>')
+    : a === 'tasks' ? _t('<button class="chip" data-ctasks>Відкрити справи</button>') : a === 'mood' ? _t('<button class="chip" data-cmood>Записати в «Настрій»</button>') : a === 'music' ? _t('<button class="chip" data-cmusic>▶ Мелодія «Сон», 20 хв</button>') : '';
+  const sh = openSheet(_t`${sheetHead(s.e + ' ' + s.n)}<div class="sb"><div class="fld"><span>Як ти зараз? 1 = дуже важко, 10 = спокійно</span>${scale('data-cb', 0)}</div>
     <ol class="csteps">${s.steps.map(x => `<li><p>${esc(x[0])}</p>${act(x)}</li>`).join('')}</ol>
     <div class="fld"><span>А тепер? Оціни ще раз</span>${scale('data-ca', 0)}</div><p class="qhint" id="cres"></p></div>
     <div class="btns"><button class="btn" data-close>Закрити</button><button class="btn pri" data-csave>Записати в «Настрій»</button></div>`, { full: true, noFocus: true });
   bindClose(sh);
   sh.addEventListener('click', async ev => { const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.cb || d.ca) { const a = d.cb ? 'data-cb' : 'data-ca'; if (d.cb) before = +d.cb; else after = +d.ca; sh.querySelectorAll(`[${a}]`).forEach(x => x.classList.toggle('on', x === b));
-      if (before && after) sh.querySelector('#cres').textContent = after > before ? `Стало легше на ${after - before}. Добре, що ти це зробив.` : after === before ? 'Без змін, і це теж нормально. Можна спробувати іншу техніку або просто перепочити.' : 'Стало важче. Будь до себе лагідним; якщо так триває, поговори з кимось близьким або фахівцем.'; }
+      if (before && after) sh.querySelector('#cres').textContent = after > before ? _t`Стало легше на ${after - before}. Добре, що ти це зробив.` : after === before ? _t('Без змін, і це теж нормально. Можна спробувати іншу техніку або просто перепочити.') : _t('Стало важче. Будь до себе лагідним; якщо так триває, поговори з кимось близьким або фахівцем.'); }
     else if (d.cbr) breathe(d.cbr, +d.cmin);
     else if (d.ctimer) ctimer(b, +d.ctimer);
-    else if ('ctask' in d) { const t = await askText('Маленький крок', 'Що одне маленьке можна зробити сьогодні?'); if (t) await addStepTask(t.trim()); }
+    else if ('ctask' in d) { const t = await askText(_t('Маленький крок'), _t('Що одне маленьке можна зробити сьогодні?')); if (t) await addStepTask(t.trim()); }
     else if ('cdiary' in d) { closeSheet(); if (typeof editDiary === 'function') editDiary(null, '', todayS()); else { ui.plug = 'diary'; go('bookmarks'); } }
     else if ('ctasks' in d) { closeSheet(); go('tasks'); }
     else if ('cmood' in d) { closeSheet(); editMood(todayS()); }
-    else if ('cmusic' in d) { ambStart('sleep', 20); toast('Мелодія вимкнеться через 20 хвилин'); }
-    else if ('csave' in d) { if (!before && !after) { toast('Познач, як ти до і після'); return; }
+    else if ('cmusic' in d) { ambStart('sleep', 20); toast(_t('Мелодія вимкнеться через 20 хвилин')); }
+    else if ('csave' in d) { if (!before && !after) { toast(_t('Познач, як ти до і після')); return; }
       const rec = { s: k, b: before, a: after, at: now() }; const C = XC(); C.log.unshift(rec); C.log = C.log.slice(0, 200); await saveE('calm');
       const D = XM().days, t = todayS(); D[t] = D[t] || {}; D[t].calm = (D[t].calm || []).concat({ s: k, b: before, a: after }); await saveE('mood');
-      closeSheet(); render(); toast('Записано'); } });
+      closeSheet(); render(); toast(_t('Записано')); } });
 }
 function ctimer(b, sec) {
-  if (b._iv) { clearInterval(b._iv); b._iv = null; b.textContent = `⏱ ${sec} с`; return; }
+  if (b._iv) { clearInterval(b._iv); b._iv = null; b.textContent = _t`⏱ ${sec} с`; return; }
   let left = sec; b.textContent = `⏱ ${left}`; b.classList.add('on');
-  b._iv = setInterval(() => { left--; b.textContent = `⏱ ${left}`; if (left <= 0 || !b.isConnected) { clearInterval(b._iv); b._iv = null; b.classList.remove('on'); b.textContent = '✓ готово'; buzz(120); if (lsGet('brSnd', '1') === '1') chime(392, 1); } }, 1000);
+  b._iv = setInterval(() => { left--; b.textContent = `⏱ ${left}`; if (left <= 0 || !b.isConnected) { clearInterval(b._iv); b._iv = null; b.classList.remove('on'); b.textContent = _t('✓ готово'); buzz(120); if (lsGet('brSnd', '1') === '1') chime(392, 1); } }, 1000);
 }
 function colorMandala() {
   const C = XC(); const hist = []; let cur = lsGet('mcol', MND.blue);
   const pal = [MND.blue, MND.sky, MND.yel, MND.gold, '#E8A317', MND.red, '#c0583a', MND.green, '#8fb05e', '#6b3d12', MND.dark, '#fffaf0'];
-  const sh = openSheet(`${sheetHead('Розфарбуй мандалу')}<div class="sb mcb"><div class="mcwrap">${mandalaSvg('color', C.fills, 'mcol')}</div>
-    <div class="mpal">${pal.map(c => `<button class="${c === cur ? 'on' : ''}" data-mpc="${c}" style="background:${c}" aria-label="Колір ${c}"></button>`).join('')}<label class="mcust" aria-label="Свій колір"><input type="color" id="mcc" value="${esc(cur)}"></label></div>
+  const sh = openSheet(_t`${sheetHead(_t('Розфарбуй мандалу'))}<div class="sb mcb"><div class="mcwrap">${mandalaSvg('color', C.fills, 'mcol')}</div>
+    <div class="mpal">${pal.map(c => _t`<button class="${c === cur ? 'on' : ''}" data-mpc="${c}" style="background:${c}" aria-label="Колір ${c}"></button>`).join('')}<label class="mcust" aria-label="Свій колір"><input type="color" id="mcc" value="${esc(cur)}"></label></div>
     <div class="chips" style="justify-content:center;flex-wrap:wrap"><button class="chip" data-mundo>↶ Скасувати</button><button class="chip" data-mfill>Як у зразку</button><button class="chip" data-mclear>Очистити</button><button class="chip" data-mpng>Зберегти картинку</button></div>
     <p class="qhint" style="text-align:center">Торкайся ділянок, щоб заливати їх кольором. Без поспіху: розфарбовування саме по собі заспокоює.</p></div>`, { full: true, noFocus: true });
   bindClose(sh);
@@ -4591,29 +4593,29 @@ function colorMandala() {
     if (d.mpc) setCur(d.mpc);
     else if ('mundo' in d) { const h = hist.pop(); if (!h) return; if (h[1]) C.fills[h[0]] = h[1]; else delete C.fills[h[0]]; svg.querySelector(`[data-mr="${h[0]}"]`).setAttribute('fill', h[1] || '#fffaf0'); persist(); }
     else if ('mfill' in d) { MPARTS.forEach(p => { C.fills[p.id] = p.fill; svg.querySelector(`[data-mr="${p.id}"]`).setAttribute('fill', p.fill); }); persist(); }
-    else if ('mclear' in d) { if (!await confirmBox('Очистити всю мандалу?', 'Очистити')) return; C.fills = {}; svg.querySelectorAll('[data-mr]').forEach(p => p.setAttribute('fill', '#fffaf0')); persist(); }
+    else if ('mclear' in d) { if (!await confirmBox(_t('Очистити всю мандалу?'), _t('Очистити'))) return; C.fills = {}; svg.querySelectorAll('[data-mr]').forEach(p => p.setAttribute('fill', '#fffaf0')); persist(); }
     else if ('mpng' in d) mandalaPng(svg); });
   sh.querySelector('#mcc').oninput = ev => setCur(ev.target.value);
 }
 function mandalaPng(svg) {
   const s = new XMLSerializer().serializeToString(svg).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200"');
   const img = new Image(); img.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 1200; const g = cv.getContext('2d'); g.fillStyle = '#faf3e3'; g.fillRect(0, 0, 1200, 1200); g.drawImage(img, 0, 0, 1200, 1200);
-    cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'мандала-' + todayS() + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Картинку збережено'); }, 'image/png'); };
+    cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = _t('мандала-') + todayS() + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(_t('Картинку збережено')); }, 'image/png'); };
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
 }
 function vCalm() {
   const C = XC();
   let h = bkStrip('calm');
-  h += `<p class="qhint" style="margin:0 0 10px">Техніки допомагають заспокоїтися тут і зараз. Це не лікування: якщо важко довго, варто поговорити з лікарем чи психологом.</p>`;
-  h += `<h2 style="margin-top:6px">Як ти зараз?</h2><p class="qhint" style="margin:-2px 0 8px">Обери стан, і отримаєш покрокову картку.</p><div class="cst">${CALM_STATES.map(s => `<button class="cstb" data-cstate="${s.k}" style="--mc:${s.c}"><span>${s.e}</span>${s.n}</button>`).join('')}</div>`;
-  h += `<h2>Дихання</h2><div class="list brl">${Object.entries(BREATH).map(([k, b]) => `<div class="row"><span class="main"><span class="t">${b.n}</span><span class="s"><span>${b.hint}</span></span></span>${[1, 3, 5].map(m => `<button class="chip" data-br="${k}" data-brmin="${m}">${m} хв</button>`).join('')}</div>`).join('')}</div>`;
-  h += `<h2>Мандала</h2><div class="list mrow"><button class="mthumb" data-mcolor aria-label="Розфарбувати мандалу">${mandalaSvg(Object.keys(C.fills).length ? 'color' : 'show', C.fills)}</button><div class="mside">
-    <button class="btn" data-mcolor style="width:100%">Розфарбувати</button><div class="qhint" style="margin:10px 0 4px">Медитація на мандалі</div>${MEDS.map(m => `<button class="chip" data-med="${m.k}" style="margin:0 6px 6px 0">${m.n} · ${m.min} хв</button>`).join('')}</div></div>`;
-  h += `<h2>Мелодія спокою</h2><div class="list" style="padding:12px"><p class="qhint" style="margin:0 0 8px">Музика складається тут же, на телефоні, щоразу трохи інша. Працює без інтернету.</p><div class="chips" style="flex-wrap:wrap">${Object.entries(AMB_MOODS).map(([k, m]) => `<button class="chip${AMB.on === k ? ' on' : ''}" data-amb="${k}">${m.n}</button>`).join('')}</div>
+  h += _t`<p class="qhint" style="margin:0 0 10px">Техніки допомагають заспокоїтися тут і зараз. Це не лікування: якщо важко довго, варто поговорити з лікарем чи психологом.</p>`;
+  h += _t`<h2 style="margin-top:6px">Як ти зараз?</h2><p class="qhint" style="margin:-2px 0 8px">Обери стан, і отримаєш покрокову картку.</p><div class="cst">${CALM_STATES.map(s => `<button class="cstb" data-cstate="${s.k}" style="--mc:${s.c}"><span>${s.e}</span>${s.n}</button>`).join('')}</div>`;
+  h += _t`<h2>Дихання</h2><div class="list brl">${Object.entries(BREATH).map(([k, b]) => `<div class="row"><span class="main"><span class="t">${b.n}</span><span class="s"><span>${b.hint}</span></span></span>${[1, 3, 5].map(m => _t`<button class="chip" data-br="${k}" data-brmin="${m}">${m} хв</button>`).join('')}</div>`).join('')}</div>`;
+  h += _t`<h2>Мандала</h2><div class="list mrow"><button class="mthumb" data-mcolor aria-label="Розфарбувати мандалу">${mandalaSvg(Object.keys(C.fills).length ? 'color' : 'show', C.fills)}</button><div class="mside">
+    <button class="btn" data-mcolor style="width:100%">Розфарбувати</button><div class="qhint" style="margin:10px 0 4px">Медитація на мандалі</div>${MEDS.map(m => _t`<button class="chip" data-med="${m.k}" style="margin:0 6px 6px 0">${m.n} · ${m.min} хв</button>`).join('')}</div></div>`;
+  h += _t`<h2>Мелодія спокою</h2><div class="list" style="padding:12px"><p class="qhint" style="margin:0 0 8px">Музика складається тут же, на телефоні, щоразу трохи інша. Працює без інтернету.</p><div class="chips" style="flex-wrap:wrap">${Object.entries(AMB_MOODS).map(([k, m]) => `<button class="chip${AMB.on === k ? ' on' : ''}" data-amb="${k}">${m.n}</button>`).join('')}</div>
     <div class="two"><button class="btn" data-ambstop${AMB.on ? '' : ' disabled'}>■ Зупинити</button><button class="btn" data-ambtimer>Вимкнути через 20 хв</button></div></div>`;
-  h += `<h2>Короткі техніки</h2><div class="cst">${CALM_TECH.map(s => `<button class="cstb" data-cstate="${s.k}" style="--mc:${s.c}"><span>${s.e}</span>${s.n}</button>`).join('')}</div>`;
-  if (C.log.length) h += `<h2>Мої практики</h2>${listOr(C.log.slice(0, 8).map(r => { const s = stateOf(r.s); return `<div class="row"><span class="main"><span class="t">${s ? s.e + ' ' + esc(s.n) : ''}</span><span class="s"><span>${esc(fmtDate(r.at.slice(0, 10)))}</span>${r.b && r.a ? `<span>${r.b} → ${r.a}${r.a > r.b ? ' ↑' : ''}</span>` : ''}</span></span></div>`; }), '')}`;
-  h += `<h2>Якщо зовсім важко</h2><div class="list help"><p class="qhint" style="margin:10px 14px 2px">Ти не мусиш справлятися сам. Поговорити можна будь-коли.</p>
+  h += _t`<h2>Короткі техніки</h2><div class="cst">${CALM_TECH.map(s => `<button class="cstb" data-cstate="${s.k}" style="--mc:${s.c}"><span>${s.e}</span>${s.n}</button>`).join('')}</div>`;
+  if (C.log.length) h += _t`<h2>Мої практики</h2>${listOr(C.log.slice(0, 8).map(r => { const s = stateOf(r.s); return `<div class="row"><span class="main"><span class="t">${s ? s.e + ' ' + esc(s.n) : ''}</span><span class="s"><span>${esc(fmtDate(r.at.slice(0, 10)))}</span>${r.b && r.a ? `<span>${r.b} → ${r.a}${r.a > r.b ? ' ↑' : ''}</span>` : ''}</span></span></div>`; }), '')}`;
+  h += _t`<h2>Якщо зовсім важко</h2><div class="list help"><p class="qhint" style="margin:10px 14px 2px">Ти не мусиш справлятися сам. Поговорити можна будь-коли.</p>
     <a class="row" href="tel:7333"><span class="main"><span class="t">7333 · Lifeline Ukraine</span><span class="s"><span>психологічна підтримка, безкоштовно з мобільного, цілодобово</span></span></span>${IC.phone.replace('<svg', '<svg width="24" height="24"')}</a>
     <a class="row" href="tel:103"><span class="main"><span class="t">103 · Швидка допомога</span><span class="s"><span>якщо є загроза життю чи здоровʼю</span></span></span>${IC.phone.replace('<svg', '<svg width="24" height="24"')}</a>
     <a class="row" href="tel:112"><span class="main"><span class="t">112 · Екстрена служба</span></span>${IC.phone.replace('<svg', '<svg width="24" height="24"')}</a></div>`;
@@ -4626,32 +4628,32 @@ document.addEventListener('click', async e => {
   if (d.wset) { XW().set = d.wset; await saveE('wheel'); render(); }
   else if ('wskin' in d) { const W = XW(); W.skin = W.skin === 'mandala' ? 'book' : 'mandala'; await saveE('wheel'); render(); }
   else if (d.wmove) { const t = monthKey(todayS()); ui.wheelM = shiftMonth(ui.wheelM || t, +d.wmove); if (ui.wheelM > t) ui.wheelM = t; render(); }
-  else if (d.wstep) { await addStepTask(d.wstep, 'Колесо балансу'); }
-  else if (d.wown) { const t = await askText('Свій крок', `Маленький крок для «${wNames()[+d.wown]}»`); if (t) await addStepTask(t, 'Колесо балансу'); }
+  else if (d.wstep) { await addStepTask(d.wstep, _t('Колесо балансу')); }
+  else if (d.wown) { const t = await askText(_t('Свій крок'), _t`Маленький крок для «${wNames()[+d.wown]}»`); if (t) await addStepTask(t, _t('Колесо балансу')); }
   else if ('wrename' in d) wheelRename();
   else if (d.bmove) { const t = todayS(); let x = addDays(ui.bodyD || t, +d.bmove); if (x > t) x = t; ui.bodyD = x; ui.bodyM = ''; render(); }
   else if ('bday' in d && ui.view === 'book') { ui.bodyD = d.bday; ui.bodyM = ''; render(); }
   else if (d.bmon) { const t = monthKey(todayS()); ui.bodyM = shiftMonth(ui.bodyM || monthKey(ui.bodyD || todayS()), +d.bmon); if (ui.bodyM > t) ui.bodyM = t; render(); }
-  else if (d.bex) { const day = ui.bodyD || todayS(), x = bEdit(day), ex = exOf(d.bex); x.ex = x.ex || {}; x.ex[d.bex] = (x.ex[d.bex] || 0) + ex.step; await bodySave(day); buzz(15); render(); toast(`${ex.n}: ${x.ex[d.bex]} за день`); }
+  else if (d.bex) { const day = ui.bodyD || todayS(), x = bEdit(day), ex = exOf(d.bex); x.ex = x.ex || {}; x.ex[d.bex] = (x.ex[d.bex] || 0) + ex.step; await bodySave(day); buzz(15); render(); toast(_t`${ex.n}: ${x.ex[d.bex]} за день`); }
   else if ('bexnew' in d) bodyNewEx();
   else if (d.brun || d.bwalk) { const day = ui.bodyD || todayS(), x = bEdit(day); if (d.brun) x.run = (x.run || 0) + +d.brun; else x.walk = (x.walk || 0) + +d.bwalk; await bodySave(day); render(); }
-  else if (d.bgrp) { const day = ui.bodyD || todayS(), x = bEdit(day); x.g = x.g || []; const i = x.g.indexOf(d.bgrp); if (i >= 0) x.g.splice(i, 1); else if (!bGroups(x).includes(d.bgrp)) x.g.push(d.bgrp); else toast('Ця група позначена вправою'); await bodySave(day); render(); }
+  else if (d.bgrp) { const day = ui.bodyD || todayS(), x = bEdit(day); x.g = x.g || []; const i = x.g.indexOf(d.bgrp); if (i >= 0) x.g.splice(i, 1); else if (!bGroups(x).includes(d.bgrp)) x.g.push(d.bgrp); else toast(_t('Ця група позначена вправою')); await bodySave(day); render(); }
   else if (d.bfeel) { const day = ui.bodyD || todayS(), x = bEdit(day); x.feel = x.feel === +d.bfeel ? 0 : +d.bfeel; await bodySave(day); render(); }
   else if ('bmore' in d) bodyMore(ui.bodyD || todayS());
   else if (d.bwater) { const day = 'btoday' in d ? todayS() : ui.bodyD || todayS(), x = bEdit(day); const n = +d.bwater; x.water = !('btoday' in d) && x.water === n ? n - 1 : n; await bodySave(day); buzz(10); render(); }
   else if (d.bsleep) { const day = ui.bodyD || todayS(), x = bEdit(day); x.sleep = Math.max(0, Math.min(16, (x.sleep || (+d.bsleep > 0 ? 7 : .5)) + +d.bsleep)); await bodySave(day); render(); }
-  else if ('bwsave' in d) { const day = ui.bodyD || todayS(), x = bEdit(day); const w = num($('#bweight').value); if (w && (w < 20 || w > 300)) { toast('Перевір вагу'); return; } x.weight = w || 0; await bodySave(day); render(); toast(w ? 'Вагу записано' : 'Вагу стерто'); }
+  else if ('bwsave' in d) { const day = ui.bodyD || todayS(), x = bEdit(day); const w = num($('#bweight').value); if (w && (w < 20 || w > 300)) { toast(_t('Перевір вагу')); return; } x.weight = w || 0; await bodySave(day); render(); toast(w ? _t('Вагу записано') : _t('Вагу стерто')); }
   else if ('bpadd' in d) bpAdd(ui.bodyD || todayS());
-  else if (d.bpdel) { const day = ui.bodyD || todayS(), x = bEdit(day); const r = x.bp[+d.bpdel]; if (!await confirmBox(`Видалити запис ${r.s}/${r.d}?`, 'Видалити')) return; x.bp.splice(+d.bpdel, 1); await bodySave(day); render(); }
+  else if (d.bpdel) { const day = ui.bodyD || todayS(), x = bEdit(day); const r = x.bp[+d.bpdel]; if (!await confirmBox(_t`Видалити запис ${r.s}/${r.d}?`, _t('Видалити'))) return; x.bp.splice(+d.bpdel, 1); await bodySave(day); render(); }
   else if ('bpreport' in d) bpReport();
-  else if ('bwgoal' in d) { const n = parseInt(await askText('Норма води', 'Скільки склянок на день?', String(XB().waterGoal), 'numeric'), 10); if (n > 0 && n < 30) { XB().waterGoal = n; await saveE('body'); render(); } }
+  else if ('bwgoal' in d) { const n = parseInt(await askText(_t('Норма води'), _t('Скільки склянок на день?'), String(XB().waterGoal), 'numeric'), 10); if (n > 0 && n < 30) { XB().waterGoal = n; await saveE('body'); render(); } }
   else if (d.cstate) calmCard(d.cstate);
   else if (d.br) breathe(d.br, +d.brmin);
   else if ('mcolor' in d) colorMandala();
   else if (d.med) { const m = MEDS.find(x => x.k === d.med); breathe(m.br, m.min, { title: m.n, mandala: true, lines: m.lines, music: m.music || 'calm', autoMusic: true }); }
   else if (d.amb) { if (AMB.on === d.amb) ambStop(); else ambStart(d.amb); }
   else if ('ambstop' in d) ambStop();
-  else if ('ambtimer' in d) { if (!AMB.on) ambStart('calm'); AMB.stopAt = Date.now() + 20 * 60000; toast('Мелодія вимкнеться через 20 хвилин'); }
+  else if ('ambtimer' in d) { if (!AMB.on) ambStart('calm'); AMB.stopAt = Date.now() + 20 * 60000; toast(_t('Мелодія вимкнеться через 20 хвилин')); }
 });
 document.addEventListener('input', e => { const i = e.target.dataset && e.target.dataset.wv; if (i == null) return; const b = document.getElementById('wvv' + i); if (b) b.textContent = e.target.value === '0' ? '–' : e.target.value; });
 document.addEventListener('change', async e => { const i = e.target.dataset && e.target.dataset.wv; if (i == null) return; await wheelSet(+i, +e.target.value); const y = window.scrollY; render(); window.scrollTo(0, y); });
@@ -4660,9 +4662,9 @@ document.addEventListener('change', async e => { const i = e.target.dataset && e
    Покупка має поле cat (ключ групи). Без cat група вгадується за словником слів (старі покупки теж).
    Вибір групи вручну запамʼятовується для цієї назви (X('shopping').learn). Групи й кольори: X('shopping').groups. */
 const SHOP_GROUPS = [
-  { k: 'food', name: 'Продукти', c: '#4f8a2e' }, { k: 'house', name: 'Побутові', c: '#0f8fb5' }, { k: 'pharm', name: 'Аптека', c: '#d6404d' },
-  { k: 'tech', name: 'Електроніка', c: '#3e63dd' }, { k: 'clothes', name: 'Одяг', c: '#8e4ec6' }, { k: 'home', name: 'Для дому', c: '#c07a12' },
-  { k: 'other', name: 'Інше', c: '#857563' }
+  { k: 'food', name: _t('Продукти'), c: '#4f8a2e' }, { k: 'house', name: _t('Побутові'), c: '#0f8fb5' }, { k: 'pharm', name: _t('Аптека'), c: '#d6404d' },
+  { k: 'tech', name: _t('Електроніка'), c: '#3e63dd' }, { k: 'clothes', name: _t('Одяг'), c: '#8e4ec6' }, { k: 'home', name: _t('Для дому'), c: '#c07a12' },
+  { k: 'other', name: _t('Інше'), c: '#857563' }
 ];
 // початки слів (або фрази через пробіл); перемагає найдовший збіг
 const SHOP_WORDS = {
@@ -4710,7 +4712,7 @@ const shopCat = x => x.cat && shopGroups().some(g => g.k === x.cat) ? x.cat : sh
 function shopLearn(x, k) { const o = X('shopping'); o.learn = o.learn || {}; const n = shopNorm(x.name); if (n) o.learn[n] = k; x.cat = k; }
 const shopByGroup = () => lsGet('shopGroup', '1') === '1';
 const shopColl = () => { try { return new Set(JSON.parse(lsGet('shopColl', '[]'))); } catch (e) { return new Set(); } };
-const shopDot = x => { const g = shopGroup(shopCat(x)); return `<button class="sgdot" data-shopcat="${esc(x.id)}" style="--gc:${esc(g.c)}" aria-label="Група: ${esc(g.name)}. Змінити групу" title="${esc(g.name)}"></button>`; };
+const shopDot = x => { const g = shopGroup(shopCat(x)); return _t`<button class="sgdot" data-shopcat="${esc(x.id)}" style="--gc:${esc(g.c)}" aria-label="Група: ${esc(g.name)}. Змінити групу" title="${esc(g.name)}"></button>`; };
 // список покупок блоками за групами (або плоский, «мій порядок»); фільтр групи: ui.shopF
 function shopList(items, rowFn, empty, opts = {}) {
   if (opts.filter && ui.shopF) items = items.filter(x => shopCat(x) === ui.shopF);
@@ -4718,35 +4720,35 @@ function shopList(items, rowFn, empty, opts = {}) {
   const coll = shopColl();
   const blocks = shopGroups().map(g => ({ g, L: items.filter(x => shopCat(x) === g.k) })).filter(b => b.L.length);
   return `<div class="sgwrap">${blocks.map(({ g, L }) => { const c = coll.has(g.k); const left = L.filter(x => !x.done).length;
-    return `<div class="sgblk${c ? ' coll' : ''}" data-sg="${esc(g.k)}" style="--gc:${esc(g.c)}"><button class="sgh" data-sgtog="${esc(g.k)}" aria-expanded="${!c}"><i class="dot"></i><span>${esc(g.name)}</span><small>${left}${left !== L.length ? ' з ' + L.length : ''}</small>${ICON.r}</button><div class="list sgl">${L.map(rowFn).join('')}</div></div>`; }).join('')}</div>`;
+    return `<div class="sgblk${c ? ' coll' : ''}" data-sg="${esc(g.k)}" style="--gc:${esc(g.c)}"><button class="sgh" data-sgtog="${esc(g.k)}" aria-expanded="${!c}"><i class="dot"></i><span>${esc(g.name)}</span><small>${left}${left !== L.length ? _t(' з ') + L.length : ''}</small>${ICON.r}</button><div class="list sgl">${L.map(rowFn).join('')}</div></div>`; }).join('')}</div>`;
 }
 function shopBar(items) {
   const present = shopGroups().filter(g => items.some(x => shopCat(x) === g.k));
   if (ui.shopF && !present.some(g => g.k === ui.shopF)) ui.shopF = '';
-  return `<div class="sgbar"><div class="seg sgseg"><button class="${shopByGroup() ? 'on' : ''}" data-shopgrp="1">За групами</button><button class="${shopByGroup() ? '' : 'on'}" data-shopgrp="0">Мій порядок</button></div><button class="ib" data-shopset aria-label="Групи покупок">⚙</button></div>` +
-    (present.length > 1 ? `<div class="chips sgf"><button class="chip${ui.shopF ? '' : ' on'}" data-shopf="">Усі</button>${present.map(g => `<button class="chip${ui.shopF === g.k ? ' on' : ''}" data-shopf="${esc(g.k)}" style="--gc:${esc(g.c)}"><i class="dot" style="background:${esc(g.c)}"></i>${esc(g.name)}</button>`).join('')}</div>` : '');
+  return _t`<div class="sgbar"><div class="seg sgseg"><button class="${shopByGroup() ? 'on' : ''}" data-shopgrp="1">За групами</button><button class="${shopByGroup() ? '' : 'on'}" data-shopgrp="0">Мій порядок</button></div><button class="ib" data-shopset aria-label="Групи покупок">⚙</button></div>` +
+    (present.length > 1 ? _t`<div class="chips sgf"><button class="chip${ui.shopF ? '' : ' on'}" data-shopf="">Усі</button>${present.map(g => `<button class="chip${ui.shopF === g.k ? ' on' : ''}" data-shopf="${esc(g.k)}" style="--gc:${esc(g.c)}"><i class="dot" style="background:${esc(g.c)}"></i>${esc(g.name)}</button>`).join('')}</div>` : '');
 }
 function shopCatSheet(id) {
   const x = X('shopping').list.find(y => y.id === id); if (!x) return;
   const cur = shopCat(x);
-  const sh = openSheet(`${sheetHead('Група покупки')}<div class="sb"><p style="margin:0"><b>${esc(x.name)}</b></p><div class="sgpick">${shopGroups().map(g => `<button class="${g.k === cur ? 'on' : ''}" data-k="${esc(g.k)}" style="--gc:${esc(g.c)}"><i class="dot"></i>${esc(g.name)}</button>`).join('')}</div>
+  const sh = openSheet(_t`${sheetHead(_t('Група покупки'))}<div class="sb"><p style="margin:0"><b>${esc(x.name)}</b></p><div class="sgpick">${shopGroups().map(g => `<button class="${g.k === cur ? 'on' : ''}" data-k="${esc(g.k)}" style="--gc:${esc(g.c)}"><i class="dot"></i>${esc(g.name)}</button>`).join('')}</div>
     <p class="qhint" style="margin:0">Запамʼятаю: наступного разу «${esc(x.name)}» одразу піде в цю групу.</p></div>`);
   bindClose(sh);
-  sh.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { shopLearn(x, b.dataset.k); await saveX('shopping'); closeSheet(); render(); toast('Група: ' + shopGroup(b.dataset.k).name); });
+  sh.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { shopLearn(x, b.dataset.k); await saveX('shopping'); closeSheet(); render(); toast(_t('Група: ') + shopGroup(b.dataset.k).name); });
 }
 function shopSettings() {
   const G = shopGroups().map(g => ({ ...g }));
   const learnN = Object.keys(X('shopping').learn || {}).length;
-  const sh = openSheet(`${sheetHead('Групи покупок')}<div class="sb"><p class="qhint" style="margin:0">Порядок груп тут = порядок у списку. Торкнись кольору, щоб змінити. «Свої слова» через кому: покупка з таким словом сама піде в групу.</p><div id="sgset"></div>
+  const sh = openSheet(_t`${sheetHead(_t('Групи покупок'))}<div class="sb"><p class="qhint" style="margin:0">Порядок груп тут = порядок у списку. Торкнись кольору, щоб змінити. «Свої слова» через кому: покупка з таким словом сама піде в групу.</p><div id="sgset"></div>
     <button class="btn" data-gadd>+ Нова група</button>
-    ${learnN ? `<button class="btn" data-gforget>Забути вивчені назви (${learnN})</button>` : ''}</div>
+    ${learnN ? _t`<button class="btn" data-gforget>Забути вивчені назви (${learnN})</button>` : ''}</div>
     <div class="btns"><button class="btn" data-close>Скасувати</button><button class="btn pri" data-ok>Зберегти</button></div>`, { full: true });
   bindClose(sh);
   const box = sh.querySelector('#sgset');
   const pal = [...new Set([...SHOP_GROUPS.map(g => g.c), ...SEC_COLORS, ...CAT_COLORS])];
-  const draw = () => { box.innerHTML = G.map((g, i) => `<div class="sgrow" style="--gc:${esc(g.c)}"><button class="sgcol" data-col="${i}" aria-label="Колір"></button>
+  const draw = () => { box.innerHTML = G.map((g, i) => _t`<div class="sgrow" style="--gc:${esc(g.c)}"><button class="sgcol" data-col="${i}" aria-label="Колір"></button>
       <div class="sgin"><input class="in" data-nm="${i}" value="${esc(g.name)}" aria-label="Назва групи"><input class="in" data-wd="${i}" value="${esc(g.words || '')}" placeholder="Свої слова: кава в зернах, корм…"></div>
-      <div class="sgmv"><button class="ib" data-up="${i}" aria-label="Вище" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-dn="${i}" aria-label="Нижче" ${i < G.length - 1 ? '' : 'disabled'}>↓</button>${g.k === 'other' ? '' : `<button class="ib" data-rm="${i}" aria-label="Видалити групу">${ICON.x}</button>`}</div></div>`).join(''); };
+      <div class="sgmv"><button class="ib" data-up="${i}" aria-label="Вище" ${i ? '' : 'disabled'}>↑</button><button class="ib" data-dn="${i}" aria-label="Нижче" ${i < G.length - 1 ? '' : 'disabled'}>↓</button>${g.k === 'other' ? '' : _t`<button class="ib" data-rm="${i}" aria-label="Видалити групу">${ICON.x}</button>`}</div></div>`).join(''); };
   const keep = () => { box.querySelectorAll('[data-nm]').forEach(el => G[+el.dataset.nm].name = el.value.trim() || G[+el.dataset.nm].name); box.querySelectorAll('[data-wd]').forEach(el => G[+el.dataset.wd].words = el.value.trim()); };
   draw();
   box.onclick = e => { const b = e.target.closest('button'); if (!b) return; keep(); const d = b.dataset;
@@ -4755,12 +4757,12 @@ function shopSettings() {
     else if (d.dn) { const i = +d.dn; [G[i + 1], G[i]] = [G[i], G[i + 1]]; }
     else if (d.rm) G.splice(+d.rm, 1);
     draw(); };
-  sh.querySelector('[data-gadd]').onclick = () => { keep(); G.splice(Math.max(0, G.length - 1), 0, { k: 'g' + uid().slice(-6), name: 'Нова група', c: pal[G.length % pal.length], words: '' }); draw(); const ins = box.querySelectorAll('[data-nm]'); const el = ins[Math.max(0, G.length - 2)]; if (el) { el.focus(); el.select(); } };
-  const fg = sh.querySelector('[data-gforget]'); if (fg) fg.onclick = async () => { X('shopping').learn = {}; await saveX('shopping'); fg.remove(); toast('Забуто'); };
+  sh.querySelector('[data-gadd]').onclick = () => { keep(); G.splice(Math.max(0, G.length - 1), 0, { k: 'g' + uid().slice(-6), name: _t('Нова група'), c: pal[G.length % pal.length], words: '' }); draw(); const ins = box.querySelectorAll('[data-nm]'); const el = ins[Math.max(0, G.length - 2)]; if (el) { el.focus(); el.select(); } };
+  const fg = sh.querySelector('[data-gforget]'); if (fg) fg.onclick = async () => { X('shopping').learn = {}; await saveX('shopping'); fg.remove(); toast(_t('Забуто')); };
   sh.querySelector('[data-ok]').onclick = async () => {
     keep(); const o = X('shopping'); o.groups = G; SHOP_DICT = null;
     for (const x of o.list) if (x.cat && !G.some(g => g.k === x.cat)) x.cat = 'other';
-    await saveX('shopping'); closeSheet(); render(); toast('Збережено');
+    await saveX('shopping'); closeSheet(); render(); toast(_t('Збережено'));
   };
 }
 // група покупки → категорія витрати у «Фінансах»
@@ -4778,8 +4780,8 @@ document.addEventListener('click', async e => {
 
 /* ---------- Важливі дати: щорічні, щомісячні й разові, із завчасним попередженням ----------
    X('dates').list: {id, title, kind, date 'YYYY-MM-DD' (перша дата), rep 'year'|'month'|'once', lead [днів], time 'HH:MM', note}. */
-const DATE_KINDS = [['anniv', 'Річниця'], ['memory', 'День памʼяті'], ['pay', 'Оплата'], ['car', 'Авто: техогляд, страховка'], ['doc', 'Документи: паспорт, права'], ['health', 'Здоровʼя: аналізи, щеплення'], ['holiday', 'Свято'], ['other', 'Інше']];
-const DATE_LEADS = [[30, 'за місяць'], [14, 'за 2 тижні'], [7, 'за тиждень'], [3, 'за 3 дні'], [1, 'за день'], [0, 'у день']];
+const DATE_KINDS = [['anniv', _t('Річниця')], ['memory', _t('День памʼяті')], ['pay', _t('Оплата')], ['car', _t('Авто: техогляд, страховка')], ['doc', _t('Документи: паспорт, права')], ['health', _t('Здоровʼя: аналізи, щеплення')], ['holiday', _t('Свято')], ['other', _t('Інше')]];
+const DATE_LEADS = [[30, _t('за місяць')], [14, _t('за 2 тижні')], [7, _t('за тиждень')], [3, _t('за 3 дні')], [1, _t('за день')], [0, _t('у день')]];
 const DT = () => { const o = X('dates'); if (!Array.isArray(o.list)) o.list = []; return o; };
 const kindName = k => (DATE_KINDS.find(x => x[0] === k) || DATE_KINDS[DATE_KINDS.length - 1])[1];
 function dateOcc(x, from = todayS()) {
@@ -4793,8 +4795,8 @@ function dateOcc(x, from = todayS()) {
   const years = x.rep === 'year' ? d.getFullYear() - s.getFullYear() : 0;
   return { date: ymd(d), days, years };
 }
-const daysWord = n => n < 0 ? `${-n} дн. тому` : n === 0 ? 'сьогодні' : n === 1 ? 'завтра' : n < 5 ? `через ${n} дні` : `через ${n} днів`;
-const yearsWord = n => n % 10 === 1 && n % 100 !== 11 ? 'рік' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'роки' : 'років';
+const daysWord = n => n < 0 ? _t`${-n} дн. тому` : n === 0 ? _t('сьогодні') : n === 1 ? _t('завтра') : n < 5 ? _t`через ${n} дні` : _t`через ${n} днів`;
+const yearsWord = n => _plural(n, [_t('рік'), _t('роки'), _t('років')]);
 function dateSub(x, o) {
   const parts = [`<span${o.days <= 1 && o.days >= 0 ? ' class="over"' : ''}>${daysWord(o.days)}</span>`];
   if (fmtDate(o.date) !== daysWord(o.days)) parts.push(`<span>${esc(fmtDate(o.date))}</span>`);
@@ -4809,42 +4811,42 @@ function datesView() {
   const up = L.filter(({ x, o }) => !(x.rep === 'once' && o.days < 0)).sort((a, b) => a.o.days - b.o.days);
   const past = L.filter(({ x, o }) => x.rep === 'once' && o.days < 0).sort((a, b) => b.o.days - a.o.days);
   const month = up.filter(z => z.o.days <= 31);
-  return `<p class="qhint" style="margin:0 0 10px">Річниці, дні памʼяті, оплати, техогляд, страховка, документи. Нагадаю завчасно (за місяць, тиждень, день) і щороку знову. Дні народження живуть у своїй закладці.</p>
+  return _t`<p class="qhint" style="margin:0 0 10px">Річниці, дні памʼяті, оплати, техогляд, страховка, документи. Нагадаю завчасно (за місяць, тиждень, день) і щороку знову. Дні народження живуть у своїй закладці.</p>
     <button class="btn pri" data-dtnew style="width:100%;margin-bottom:10px">${ICON.plus}Важлива дата</button>` +
-    (month.length ? `<h2>Найближчий місяць</h2>` + listOr(month.map(({ x, o }) => dateRow(x, o)), '') : '') +
-    (up.some(z => z.o.days > 31) || !month.length ? `<h2>${month.length ? 'Далі' : 'Усі'}</h2>` + listOr(up.filter(z => z.o.days > 31).map(({ x, o }) => dateRow(x, o)), 'Додай першу: річницю весілля, оплату страховки, техогляд…') : '') +
-    (past.length ? `<h2>Минули</h2>` + listOr(past.map(({ x, o }) => dateRow(x, o)), '') : '') +
-    `<p class="qhint" style="margin:10px 0 0">Сповіщення приходять, коли застосунок відкритий або Android його будить (зазвичай раз на кілька годин). Для дуже важливого постав ще й нагадування в Google Календарі.</p>`;
+    (month.length ? _t`<h2>Найближчий місяць</h2>` + listOr(month.map(({ x, o }) => dateRow(x, o)), '') : '') +
+    (up.some(z => z.o.days > 31) || !month.length ? `<h2>${month.length ? _t('Далі') : _t('Усі')}</h2>` + listOr(up.filter(z => z.o.days > 31).map(({ x, o }) => dateRow(x, o)), _t('Додай першу: річницю весілля, оплату страховки, техогляд…')) : '') +
+    (past.length ? _t`<h2>Минули</h2>` + listOr(past.map(({ x, o }) => dateRow(x, o)), '') : '') +
+    _t`<p class="qhint" style="margin:10px 0 0">Сповіщення приходять, коли застосунок відкритий або Android його будить (зазвичай раз на кілька годин). Для дуже важливого постав ще й нагадування в Google Календарі.</p>`;
 }
 function editDate(id) {
   const x = id ? DT().list.find(y => y.id === id) : { title: '', kind: 'anniv', date: todayS(), rep: 'year', lead: [7, 1, 0], time: '09:00', note: '' };
   if (!x) return;
-  const sh = openSheet(`${sheetHead(id ? 'Важлива дата' : 'Нова важлива дата')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(id ? _t('Важлива дата') : _t('Нова важлива дата'))}<div class="sb">
     <label class="fld"><span>Що</span><input class="in" id="dtt" value="${esc(x.title)}" placeholder="Річниця весілля, оплата КАСКО, техогляд…" enterkeyhint="done"></label>
     <div class="two"><label class="fld"><span>Вид</span><select class="in" id="dtk">${DATE_KINDS.map(([k, n]) => `<option value="${k}"${x.kind === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="fld"><span>Дата (перша)</span><input class="in" type="date" id="dtd" value="${esc(x.date)}"></label></div>
-    <div class="fld"><span>Повтор</span><div class="chips" id="dtr">${[['year', 'Щороку'], ['month', 'Щомісяця'], ['once', 'Один раз']].map(([k, n]) => `<button class="chip${x.rep === k ? ' on' : ''}" data-r="${k}">${n}</button>`).join('')}</div></div>
+    <div class="fld"><span>Повтор</span><div class="chips" id="dtr">${[['year', _t('Щороку')], ['month', _t('Щомісяця')], ['once', _t('Один раз')]].map(([k, n]) => `<button class="chip${x.rep === k ? ' on' : ''}" data-r="${k}">${n}</button>`).join('')}</div></div>
     <div class="fld"><span>Нагадати</span><div class="chips" id="dtl">${DATE_LEADS.map(([n, w]) => `<button class="chip${(x.lead || []).includes(n) ? ' on' : ''}" data-l="${n}">${w}</button>`).join('')}</div></div>
     <label class="fld"><span>О котрій нагадувати</span><input class="in" type="time" id="dttm" value="${esc(x.time || '09:00')}"></label>
     <label class="fld"><span>Нотатка</span><input class="in" id="dtn" value="${esc(x.note || '')}" placeholder="Номер поліса, сума, кому подзвонити…"></label>
     <p class="qhint" style="margin:0" id="dtpv"></p></div>
-    <div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-ok>Зберегти</button></div>`);
+    <div class="btns">${id ? _t('<button class="btn del" data-del>Видалити</button>') : ''}<button class="btn pri" data-ok>Зберегти</button></div>`);
   bindClose(sh);
   const q = s => sh.querySelector(s);
   let rep = x.rep || 'year'; const lead = new Set(x.lead || []);
-  const pv = () => { const d = q('#dtd').value; if (!d) { q('#dtpv').textContent = ''; return; } const o = dateOcc({ date: d, rep }); q('#dtpv').textContent = `Найближче: ${fmtDate(o.date)}, ${daysWord(o.days)}.` + (lead.size ? ' Нагадаю ' + DATE_LEADS.filter(([n]) => lead.has(n)).map(([, w]) => w).join(', ') + '.' : ' Без нагадувань.'); };
+  const pv = () => { const d = q('#dtd').value; if (!d) { q('#dtpv').textContent = ''; return; } const o = dateOcc({ date: d, rep }); q('#dtpv').textContent = _t`Найближче: ${fmtDate(o.date)}, ${daysWord(o.days)}.` + (lead.size ? _t(' Нагадаю ') + DATE_LEADS.filter(([n]) => lead.has(n)).map(([, w]) => w).join(', ') + '.' : _t(' Без нагадувань.')); };
   q('#dtr').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; rep = b.dataset.r; q('#dtr').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); pv(); };
   q('#dtl').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; const n = +b.dataset.l; lead.has(n) ? lead.delete(n) : lead.add(n); b.classList.toggle('on', lead.has(n)); pv(); };
   q('#dtd').onchange = pv; pv();
   q('[data-ok]').onclick = async () => {
-    const title = q('#dtt').value.trim(); if (!title) { q('#dtt').focus(); toast('Напиши, що за дата'); return; }
-    if (!q('#dtd').value) { toast('Вибери дату'); return; }
+    const title = q('#dtt').value.trim(); if (!title) { q('#dtt').focus(); toast(_t('Напиши, що за дата')); return; }
+    if (!q('#dtd').value) { toast(_t('Вибери дату')); return; }
     Object.assign(x, { title, kind: q('#dtk').value, date: q('#dtd').value, rep, lead: [...lead].sort((a, b) => b - a), time: q('#dttm').value || '09:00', note: q('#dtn').value.trim() });
     if (!id) { x.id = uid(); x.created = now(); DT().list.push(x); }
-    await saveX('dates'); closeSheet(); render(); syncSwState(); toast('Збережено');
+    await saveX('dates'); closeSheet(); render(); syncSwState(); toast(_t('Збережено'));
     if (lead.size && 'Notification' in window && Notification.permission === 'default') askNotify();
   };
-  const del = q('[data-del]'); if (del) del.onclick = async () => { if (!await confirmBox('Видалити дату?', 'Видалити')) return; DT().list = DT().list.filter(y => y.id !== id); await saveX('dates'); closeSheet(); render(); syncSwState(); };
+  const del = q('[data-del]'); if (del) del.onclick = async () => { if (!await confirmBox(_t('Видалити дату?'), _t('Видалити'))) return; DT().list = DT().list.filter(y => y.id !== id); await saveX('dates'); closeSheet(); render(); syncSwState(); };
 }
 // нагадування: для кожної дати і кожного «за N днів» до найближчого настання (+ дні народження: за день і в день)
 function dateRems() {
@@ -4854,20 +4856,20 @@ function dateRems() {
   if (plugOn('dates')) for (const x of DT().list) {
     since = x.created ? Date.parse(x.created) || 0 : 0;
     const o = dateOcc(x, addDays(todayS(), -2)); // ще 2 дні бачимо вчорашні, щоб не загубити нагадування «у день»
-    for (const n of x.lead || []) push(x.id, x.title, o.date, n, x.time, (n === 0 ? 'Сьогодні' : n === 1 ? 'Завтра' : `Через ${n} дн., ${fmtDate(o.date)}`) + (o.years > 0 && ['anniv', 'memory'].includes(x.kind) ? ` · ${o.years} ${yearsWord(o.years)}` : '') + (x.note ? ' · ' + x.note : ''));
+    for (const n of x.lead || []) push(x.id, x.title, o.date, n, x.time, (n === 0 ? _t('Сьогодні') : n === 1 ? _t('Завтра') : _t`Через ${n} дн., ${fmtDate(o.date)}`) + (o.years > 0 && ['anniv', 'memory'].includes(x.kind) ? ` · ${o.years} ${yearsWord(o.years)}` : '') + (x.note ? ' · ' + x.note : ''));
   }
   since = 0;
   if (plugOn('bdays')) for (const b of X('bdays').list || []) {
-    const n = nextBday(b); const age = n.age ? `, виповнюється ${n.age}` : '';
-    push('b' + b.id, 'День народження: ' + b.name, n.date, 1, '09:00', 'Завтра' + age);
-    push('b' + b.id, 'День народження: ' + b.name, n.date, 0, '09:00', 'Сьогодні' + age + '. Не забудь привітати!');
+    const n = nextBday(b); const age = n.age ? _t`, виповнюється ${n.age}` : '';
+    push('b' + b.id, _t('День народження: ') + b.name, n.date, 1, '09:00', _t('Завтра') + age);
+    push('b' + b.id, _t('День народження: ') + b.name, n.date, 0, '09:00', _t('Сьогодні') + age + _t('. Не забудь привітати!'));
   }
   return out;
 }
 function todayDates() {
   if (!plugOn('dates')) return '';
   const L = DT().list.map(x => ({ x, o: dateOcc(x) })).filter(({ x, o }) => o.days >= 0 && o.days <= Math.max(7, ...(x.lead || []))).sort((a, b) => a.o.days - b.o.days).slice(0, 5);
-  return L.length ? `<h2><button class="qklink" data-plug="dates">Важливі дати ›</button></h2><div class="list">${L.map(({ x, o }) => dateRow(x, o)).join('')}</div>` : '';
+  return L.length ? _t`<h2><button class="qklink" data-plug="dates">Важливі дати ›</button></h2><div class="list">${L.map(({ x, o }) => dateRow(x, o)).join('')}</div>` : '';
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('button'); if (!el) return;
@@ -4883,8 +4885,8 @@ const almList = () => { try { const L = JSON.parse(lsGet('alarms', '[]')); retur
 const almSave = L => { lsSet('alarms', JSON.stringify(L)); };
 // щойно увімкнений будильник не дзвонить за час, що вже минув сьогодні
 const almArm = a => { const d = new Date(); a.fired = a.time <= pad(d.getHours()) + ':' + pad(d.getMinutes()) ? todayS() + ' ' + a.time : ''; };
-const WD_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
-const almDaysTxt = a => !a.days || !a.days.length ? 'один раз' : a.days.length === 7 ? 'щодня' : a.days.join() === '0,1,2,3,4' ? 'у будні' : a.days.join() === '5,6' ? 'у вихідні' : a.days.map(i => WD_SHORT[i]).join(', ');
+const WD_SHORT = [_t('Пн'), _t('Вт'), _t('Ср'), _t('Чт'), _t('Пт'), _t('Сб'), _t('Нд')];
+const almDaysTxt = a => !a.days || !a.days.length ? _t('один раз') : a.days.length === 7 ? _t('щодня') : a.days.join() === '0,1,2,3,4' ? _t('у будні') : a.days.join() === '5,6' ? _t('у вихідні') : a.days.map(i => WD_SHORT[i]).join(', ');
 function almNext(a, from = new Date()) {
   const [h, m] = a.time.split(':').map(Number);
   for (let i = 0; i < 8; i++) { const d = new Date(from); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0); if (d <= from) continue; if (!a.days || !a.days.length || a.days.includes((d.getDay() + 6) % 7)) return d; }
@@ -4893,43 +4895,43 @@ function almNext(a, from = new Date()) {
 function almNextTxt() {
   const n = almList().filter(a => a.on).map(a => almNext(a)).filter(Boolean).sort((a, b) => a - b)[0]; if (!n) return '';
   const mins = Math.round((n - Date.now()) / 60000); const hh = Math.floor(mins / 60), mm = mins % 60;
-  return `${pad(n.getHours())}:${pad(n.getMinutes())}, через ${hh ? hh + ' год ' : ''}${mm} хв`;
+  return _t`${pad(n.getHours())}:${pad(n.getMinutes())}, через ${hh ? hh + _t(' год ') : ''}${mm} хв`;
 }
 // посилання на системний будильник Android через APK (planner://alarm); без APK Chrome відкриє сторінку завантаження
 const ALM_APK = 'https://github.com/DymaStar/planner/releases/latest/download/planner.apk';
 function almSysLink(a) {
   const [h, m] = a.time.split(':').map(Number);
   const days = (a.days || []).map(i => (i + 1) % 7 + 1); // Calendar.MONDAY=2 … SUNDAY=1
-  const qs = `h=${h}&m=${m}&msg=${encodeURIComponent(a.label || 'Планувальник')}${days.length ? '&days=' + days.join(',') : ''}`;
+  const qs = `h=${h}&m=${m}&msg=${encodeURIComponent(a.label || _t('Планувальник'))}${days.length ? '&days=' + days.join(',') : ''}`;
   return `intent://alarm?${qs}#Intent;scheme=planner;package=io.github.dymastar.planner;S.browser_fallback_url=${encodeURIComponent(ALM_APK)};end`;
 }
 const isAndroid = () => /Android/i.test(navigator.userAgent);
 function alarmSheet() {
   const L = almList(); const nx = almNextTxt();
-  const sh = openSheet(`${sheetHead('Будильник')}<div class="sb">
-    ${nx ? `<p style="margin:0;font:600 20px/1.3 var(--serif)">Наступний: ${esc(nx)}</p>` : ''}
-    <div class="list">${L.length ? L.map(a => `<div class="row almrow${a.on ? '' : ' off'}"><button class="main" data-aedit="${esc(a.id)}" style="border:0;background:none;text-align:left;padding:0"><span class="t almt">${esc(a.time)}</span><span class="s"><span>${esc(almDaysTxt(a))}</span>${a.label ? `<span>${esc(a.label)}</span>` : ''}<span>${a.anim === 'owl' ? 'сова' : a.anim === 'oak' ? 'дуб' : 'дуб і сова'}</span></span></button>
-      <label class="sw-tog"><input type="checkbox" data-aon="${esc(a.id)}" ${a.on ? 'checked' : ''} aria-label="Увімкнути ${esc(a.time)}"><span></span></label></div>`).join('') : '<div class="empty">Будильників ще немає.</div>'}</div>
-    <div class="warn">Чесно: браузер і застосунок-сайт не можуть дзвонити, коли екран вимкнено або застосунок закрито. Тут будильник спрацює, лише якщо планувальник відкритий (наприклад, телефон на зарядці з відкритою сторінкою). Для надійного підйому натисни <b>«У будильник телефона»</b> в картці будильника${isAndroid() ? ': відкриється системний Годинник з уже виставленим часом (потрібен встановлений APK)' : ' (працює на Android з APK; на iPhone постав будильник у Годиннику вручну)'}.</div>
+  const sh = openSheet(_t`${sheetHead(_t('Будильник'))}<div class="sb">
+    ${nx ? _t`<p style="margin:0;font:600 20px/1.3 var(--serif)">Наступний: ${esc(nx)}</p>` : ''}
+    <div class="list">${L.length ? L.map(a => _t`<div class="row almrow${a.on ? '' : ' off'}"><button class="main" data-aedit="${esc(a.id)}" style="border:0;background:none;text-align:left;padding:0"><span class="t almt">${esc(a.time)}</span><span class="s"><span>${esc(almDaysTxt(a))}</span>${a.label ? `<span>${esc(a.label)}</span>` : ''}<span>${a.anim === 'owl' ? _t('сова') : a.anim === 'oak' ? _t('дуб') : _t('дуб і сова')}</span></span></button>
+      <label class="sw-tog"><input type="checkbox" data-aon="${esc(a.id)}" ${a.on ? 'checked' : ''} aria-label="Увімкнути ${esc(a.time)}"><span></span></label></div>`).join('') : _t('<div class="empty">Будильників ще немає.</div>')}</div>
+    <div class="warn">Чесно: браузер і застосунок-сайт не можуть дзвонити, коли екран вимкнено або застосунок закрито. Тут будильник спрацює, лише якщо планувальник відкритий (наприклад, телефон на зарядці з відкритою сторінкою). Для надійного підйому натисни <b>«У будильник телефона»</b> в картці будильника${isAndroid() ? _t(': відкриється системний Годинник з уже виставленим часом (потрібен встановлений APK)') : _t(' (працює на Android з APK; на iPhone постав будильник у Годиннику вручну)')}.</div>
   </div><div class="btns"><button class="btn" data-atest>Подивитися анімацію</button><button class="btn pri" data-aadd>+ Будильник</button></div>`);
   bindClose(sh);
-  sh.querySelectorAll('[data-aon]').forEach(c => c.onchange = () => { const L2 = almList(); const a = L2.find(x => x.id === c.dataset.aon); if (a) { a.on = c.checked; almArm(a); almSave(L2); } c.closest('.row').classList.toggle('off', !c.checked); if (c.checked) toast('Задзвонить ' + almNextTxt()); });
+  sh.querySelectorAll('[data-aon]').forEach(c => c.onchange = () => { const L2 = almList(); const a = L2.find(x => x.id === c.dataset.aon); if (a) { a.on = c.checked; almArm(a); almSave(L2); } c.closest('.row').classList.toggle('off', !c.checked); if (c.checked) toast(_t('Задзвонить ') + almNextTxt()); });
   sh.querySelectorAll('[data-aedit]').forEach(b => b.onclick = () => { closeSheet(); alarmEdit(b.dataset.aedit); });
   sh.querySelector('[data-aadd]').onclick = () => { closeSheet(); alarmEdit(null); };
-  sh.querySelector('[data-atest]').onclick = () => { closeSheet(); almAudioUnlock(); alarmFire({ id: 'test', time: pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()), label: 'Перевірка', anim: 'both', sound: 'bell' }, true); };
+  sh.querySelector('[data-atest]').onclick = () => { closeSheet(); almAudioUnlock(); alarmFire({ id: 'test', time: pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()), label: _t('Перевірка'), anim: 'both', sound: 'bell' }, true); };
 }
 function alarmEdit(id) {
   const L = almList();
   const a = id ? L.find(x => x.id === id) : { time: '07:00', days: [0, 1, 2, 3, 4], label: '', anim: 'both', sound: 'bell', on: true };
   if (!a) return;
-  const sh = openSheet(`${sheetHead(id ? 'Будильник' : 'Новий будильник')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(id ? _t('Будильник') : _t('Новий будильник'))}<div class="sb">
     <input class="in almtime" type="time" id="at" value="${esc(a.time)}" aria-label="Час">
     <div class="fld"><span>Дні</span><div class="chips" id="ad">${WD_SHORT.map((w, i) => `<button class="chip${(a.days || []).includes(i) ? ' on' : ''}" data-d="${i}">${w}</button>`).join('')}</div><span class="qhint" style="font-size:13px">Жоден день не вибрано = один раз.</span></div>
     <label class="fld"><span>Підпис</span><input class="in" id="al" value="${esc(a.label || '')}" placeholder="На роботу, тренування…"></label>
-    <div class="fld"><span>Анімація</span><div class="chips" id="aa">${[['both', 'Дуб і сова'], ['oak', 'Дуб струшується'], ['owl', 'Сова прокидається']].map(([k, n]) => `<button class="chip${a.anim === k ? ' on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
-    <div class="fld"><span>Мелодія</span><div class="chips" id="as">${[['bell', 'Дзвіночки'], ['soft', 'Тиха, наростає'], ['old', 'Старий механічний']].map(([k, n]) => `<button class="chip${a.sound === k ? ' on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
+    <div class="fld"><span>Анімація</span><div class="chips" id="aa">${[['both', _t('Дуб і сова')], ['oak', _t('Дуб струшується')], ['owl', _t('Сова прокидається')]].map(([k, n]) => `<button class="chip${a.anim === k ? ' on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
+    <div class="fld"><span>Мелодія</span><div class="chips" id="as">${[['bell', _t('Дзвіночки')], ['soft', _t('Тиха, наростає')], ['old', _t('Старий механічний')]].map(([k, n]) => `<button class="chip${a.sound === k ? ' on' : ''}" data-k="${k}">${n}</button>`).join('')}</div></div>
     <button class="btn" data-sys>${ICON.bell}У будильник телефона</button>
-  </div><div class="btns">${id ? '<button class="btn del" data-del>Видалити</button>' : ''}<button class="btn pri" data-ok>Зберегти</button></div>`);
+  </div><div class="btns">${id ? _t('<button class="btn del" data-del>Видалити</button>') : ''}<button class="btn pri" data-ok>Зберегти</button></div>`);
   bindClose(sh);
   const q = s => sh.querySelector(s);
   const pick = (sel, key) => { q(sel).onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; a[key] = b.dataset.k; q(sel).querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); if (key === 'sound') { almAudioUnlock(); almSound(b.dataset.k, 2.2); } }; };
@@ -4938,15 +4940,15 @@ function alarmEdit(id) {
   const collect = () => { a.time = q('#at').value || '07:00'; a.days = [...q('#ad').querySelectorAll('.chip.on')].map(b => +b.dataset.d); a.label = q('#al').value.trim(); };
   q('[data-sys]').onclick = () => {
     collect();
-    if (!isAndroid()) { toast('Це працює на Android з APK. Тут постав будильник у Годиннику телефона.'); return; }
+    if (!isAndroid()) { toast(_t('Це працює на Android з APK. Тут постав будильник у Годиннику телефона.')); return; }
     location.href = almSysLink(a);
   };
   q('[data-ok]').onclick = () => {
     collect(); a.on = true; almArm(a);
     if (!id) { a.id = uid(); L.push(a); } else Object.assign(L.find(x => x.id === id), a);
-    L.sort((x, y) => x.time.localeCompare(y.time)); almSave(L); closeSheet(); almAudioUnlock(); toast('Задзвонить ' + almNextTxt()); render();
+    L.sort((x, y) => x.time.localeCompare(y.time)); almSave(L); closeSheet(); almAudioUnlock(); toast(_t('Задзвонить ') + almNextTxt()); render();
   };
-  const del = q('[data-del]'); if (del) del.onclick = () => { almSave(L.filter(x => x.id !== id)); closeSheet(); render(); toast('Видалено'); };
+  const del = q('[data-del]'); if (del) del.onclick = () => { almSave(L.filter(x => x.id !== id)); closeSheet(); render(); toast(_t('Видалено')); };
 }
 // звук: Web Audio, без файлів. Браузер дозволяє звук лише після дотику до сторінки, тож «розблоковуємо» його першим дотиком.
 function almAudioUnlock() {
@@ -4980,8 +4982,8 @@ function alarmFire(a, test) {
   const leaves = Array.from({ length: 26 }, (_, i) => `<i style="left:${(8 + Math.random() * 84).toFixed(1)}%;--d:${(2.6 + Math.random() * 2.8).toFixed(2)}s;--w:${(Math.random() * 2.4).toFixed(2)}s;--x:${((Math.random() - .5) * 120).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;background:${leafC[i % leafC.length]};${se === 'winter' ? 'border-radius:50%;width:7px;height:7px;' : ''}"></i>`).join('');
   const d = new Date();
   const el = document.createElement('div'); el.className = 'alarm' + (anim === 'owl' ? ' a-owl' : anim === 'oak' ? ' a-oak' : '');
-  el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', 'Будильник ' + a.time);
-  el.innerHTML = `<div class="al-top"><div class="al-time">${esc(a.time)}</div><div class="al-lbl">${esc(a.label || 'Доброго ранку')} · ${esc(WDL[d.getDay()])}, ${d.getDate()} ${esc(MONTHS_G[d.getMonth()])}</div></div>
+  el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', _t('Будильник ') + a.time);
+  el.innerHTML = _t`<div class="al-top"><div class="al-time">${esc(a.time)}</div><div class="al-lbl">${esc(a.label || _t('Доброго ранку'))} · ${esc(WDL[d.getDay()])}, ${dayMon(d)}</div></div>
     <div class="al-scene"><svg viewBox="0 0 400 330" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs><radialGradient id="alsun" cx="58%" cy="72%" r="50%"><stop offset="0" stop-color="#ffd98a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient><linearGradient id="alfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff"/></linearGradient><mask id="almask"><rect width="400" height="330" fill="url(#alfade)"/></mask></defs>
       <rect class="al-glow" width="400" height="330" fill="url(#alsun)"/>
       <g class="al-oak" mask="url(#almask)"><image href="img/oak-morning.webp" x="0" y="8" width="400" height="321" preserveAspectRatio="xMidYMax slice"/></g>
@@ -4998,10 +5000,10 @@ function alarmFire(a, test) {
   // дуб струшується хвилями
   const shake = () => { const o = el.querySelector('.al-oak'); if (!o) return; o.classList.remove('shk'); void el.offsetWidth; requestAnimationFrame(() => o.classList.add('shk')); el.querySelector('.al-leaves')?.classList.remove('go'); requestAnimationFrame(() => el.querySelector('.al-leaves')?.classList.add('go')); };
   if (anim !== 'owl') { shake(); ALM.timer = setInterval(shake, 6000); }
-  if (!test && document.hidden) notify('Будильник ' + a.time, a.label || 'Час прокидатися', 'alarm-' + a.id);
+  if (!test && document.hidden) notify(_t('Будильник ') + a.time, a.label || _t('Час прокидатися'), 'alarm-' + a.id);
   const stop = () => { ALM.a = null; clearTimeout(ALM.snd); clearInterval(ALM.timer); try { navigator.vibrate && navigator.vibrate(0); } catch (e) {} el.classList.remove('on'); setTimeout(() => el.remove(), 350); };
-  el.querySelector('[data-wake]').onclick = () => { el.classList.add('awake'); setTimeout(stop, test ? 900 : 700); if (!test) toast('Доброго ранку! ' + (topThree()[0] ? 'Перша справа: ' + topThree()[0].title : '')); };
-  el.querySelector('[data-snooze]').onclick = () => { if (!test) lsSet('alarmSnooze', JSON.stringify({ id: a.id, at: Date.now() + 5 * 60000 })); stop(); toast(test ? 'Це була перевірка' : 'Задзвонить через 5 хвилин'); };
+  el.querySelector('[data-wake]').onclick = () => { el.classList.add('awake'); setTimeout(stop, test ? 900 : 700); if (!test) toast(_t('Доброго ранку! ') + (topThree()[0] ? _t('Перша справа: ') + topThree()[0].title : '')); };
+  el.querySelector('[data-snooze]').onclick = () => { if (!test) lsSet('alarmSnooze', JSON.stringify({ id: a.id, at: Date.now() + 5 * 60000 })); stop(); toast(test ? _t('Це була перевірка') : _t('Задзвонить через 5 хвилин')); };
 }
 function alarmTick() {
   if (ALM.a) return;
@@ -5022,24 +5024,24 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) alar
 /* ---------- хвиля 9: сцена місяця, тваринка на дубі, сцена під дубом, «Зміст» з перегортанням ---------- */
 const sceneOn = () => lsGet('oakScene', '1') !== '0';
 const underOn = () => lsGet('underOak', '1') !== '0';
-const PETS = [['squirrel', 'Білка'], ['owl', 'Сова'], ['fox', 'Лисиця'], ['none', 'Без тваринки']];
+const PETS = [['squirrel', _t('Білка')], ['owl', _t('Сова')], ['fox', _t('Лисиця')], ['none', _t('Без тваринки')]];
 const petKind = () => { const p = lsGet('oakPet', 'squirrel'); return PETS.some(x => x[0] === p) ? p : 'squirrel'; };
 const F1 = n => (+n).toFixed(1);
 
 /* what each month looks like: leaves of the drawn oak, tone of the photo, what falls from the crown */
 const MONTH_LOOK = [
-  { n: 'сніг і снігурі', fall: 'snow', ph: 'grayscale(.8) brightness(1.1) contrast(.9)' },
-  { n: 'останній сніг', fall: 'snow', ph: 'grayscale(.7) brightness(1.08) contrast(.92)' },
-  { n: 'проліски й перші бруньки', leaf: ['#8a6a3a', '#9a7a4a', '#a3b46a', '#7a5a2c', '#6e4420', '#b2c477'], dens: .4, fall: 'leaf', cols: ['#a3b46a', '#9a8a4a'], every: 9000, ph: 'grayscale(.45) sepia(.15) brightness(1.04)' },
-  { n: 'цвіт', leaf: ['#b9d77a', '#cfe39a', '#f3d6e0', '#f7e9ef', '#a6c862', '#e9b8c8'], dens: .9, fall: 'petal', cols: ['#f7e3ea', '#f3cfdc', '#fff6f8'], every: 2600, ph: 'hue-rotate(-14deg) saturate(1.1) brightness(1.06)' },
-  { n: 'молода зелень і кульбаби', fall: 'petal', cols: ['#fff6f8', '#f3e3ea'], every: 5200, ph: 'hue-rotate(-10deg) saturate(1.2) brightness(1.04)' },
-  { n: 'зелень і ромашки', fall: 'leaf', every: 8000, ph: '' },
-  { n: 'літо й маки', fall: 'leaf', every: 8000, ph: 'saturate(1.08)' },
-  { n: 'стиглі жолуді', leaf: ['#5d7a34', '#4f6b2e', '#7d9440', '#a89a3c', '#6f8a3c', '#b5a24a'], fall: 'leaf', every: 6000, ph: 'sepia(.15) saturate(1.1)' },
-  { n: 'перше жовте листя', leaf: ['#6f8a3c', '#8f9a3c', '#c0a22a', '#d29a2a', '#7d8a3c', '#b5762a'], fall: 'leaf', cols: ['#c0a22a', '#d29a2a', '#b5762a', '#8f9a3c'], every: 3400, ph: 'sepia(.3) saturate(1.3) hue-rotate(-8deg)' },
-  { n: 'золотий листопад', fall: 'leaf', cols: ['#d29a2a', '#c08a1e', '#a8622a', '#e0b040', '#b5762a'], every: 1700, ph: 'sepia(.55) saturate(1.55) hue-rotate(-18deg)' },
-  { n: 'голі гілки й журавлі', leaf: ['#8f4a1e', '#a8622a', '#7a4a22', '#9c6b35', '#6e4420', '#b07a3a'], dens: .38, fall: 'leaf', cols: ['#8f4a1e', '#7a4a22', '#9c6b35'], every: 4200, ph: 'sepia(.35) grayscale(.35) brightness(.96)' },
-  { n: 'сніг і вогники', fall: 'snow', ph: 'grayscale(.75) brightness(1.08) contrast(.92)' }
+  { n: _t('сніг і снігурі'), fall: 'snow', ph: 'grayscale(.8) brightness(1.1) contrast(.9)' },
+  { n: _t('останній сніг'), fall: 'snow', ph: 'grayscale(.7) brightness(1.08) contrast(.92)' },
+  { n: _t('проліски й перші бруньки'), leaf: ['#8a6a3a', '#9a7a4a', '#a3b46a', '#7a5a2c', '#6e4420', '#b2c477'], dens: .4, fall: 'leaf', cols: ['#a3b46a', '#9a8a4a'], every: 9000, ph: 'grayscale(.45) sepia(.15) brightness(1.04)' },
+  { n: _t('цвіт'), leaf: ['#b9d77a', '#cfe39a', '#f3d6e0', '#f7e9ef', '#a6c862', '#e9b8c8'], dens: .9, fall: 'petal', cols: ['#f7e3ea', '#f3cfdc', '#fff6f8'], every: 2600, ph: 'hue-rotate(-14deg) saturate(1.1) brightness(1.06)' },
+  { n: _t('молода зелень і кульбаби'), fall: 'petal', cols: ['#fff6f8', '#f3e3ea'], every: 5200, ph: 'hue-rotate(-10deg) saturate(1.2) brightness(1.04)' },
+  { n: _t('зелень і ромашки'), fall: 'leaf', every: 8000, ph: '' },
+  { n: _t('літо й маки'), fall: 'leaf', every: 8000, ph: 'saturate(1.08)' },
+  { n: _t('стиглі жолуді'), leaf: ['#5d7a34', '#4f6b2e', '#7d9440', '#a89a3c', '#6f8a3c', '#b5a24a'], fall: 'leaf', every: 6000, ph: 'sepia(.15) saturate(1.1)' },
+  { n: _t('перше жовте листя'), leaf: ['#6f8a3c', '#8f9a3c', '#c0a22a', '#d29a2a', '#7d8a3c', '#b5762a'], fall: 'leaf', cols: ['#c0a22a', '#d29a2a', '#b5762a', '#8f9a3c'], every: 3400, ph: 'sepia(.3) saturate(1.3) hue-rotate(-8deg)' },
+  { n: _t('золотий листопад'), fall: 'leaf', cols: ['#d29a2a', '#c08a1e', '#a8622a', '#e0b040', '#b5762a'], every: 1700, ph: 'sepia(.55) saturate(1.55) hue-rotate(-18deg)' },
+  { n: _t('голі гілки й журавлі'), leaf: ['#8f4a1e', '#a8622a', '#7a4a22', '#9c6b35', '#6e4420', '#b07a3a'], dens: .38, fall: 'leaf', cols: ['#8f4a1e', '#7a4a22', '#9c6b35'], every: 4200, ph: 'sepia(.35) grayscale(.35) brightness(.96)' },
+  { n: _t('сніг і вогники'), fall: 'snow', ph: 'grayscale(.75) brightness(1.08) contrast(.92)' }
 ];
 const monthLook = (d = new Date()) => sceneOn() ? MONTH_LOOK[d.getMonth()] : {};
 
@@ -5266,13 +5268,13 @@ const PET_COL = {
   fox: ['#cf6e26', '#fbf1e2', '#7a3510', '#f0a05a', '#ddc7a8']
 };
 const PET_SAY = {
-  sleep: ['Ш-ш… я сплю. Добраніч 🌙', 'Завтра буде нова сторінка.', 'Уже пізно. Відпочинь, справи почекають.'],
-  joy: ['Усе зроблено! Ти молодець 🎉', 'Дуб тобою пишається 🌳', 'Сьогоднішня сторінка заповнена. Відпочинь!'],
-  sad: ['Я поруч. Може, кілька спокійних вдихів?', 'Важкий день мине. Тримайся 🤍', 'Запиши в щоденник, що тяжить. Стане легше.'],
-  worry: ['Є прострочені справи. Почнімо з однієї?', 'Одна маленька справа, і буде легше.', 'Переклади, що не встигаєш, на завтра.'],
-  busy: ['Уже {d} зроблено, лишилось {l}. Вперед!', 'Ще {l}, і буде свято 🌰', 'Ти на правильному шляху.'],
-  start: ['Справ на сьогодні: {l}. З якої почнемо?', 'Доброго дня! Я постережу твій список.', 'Почни з найменшої справи.'],
-  idle: ['Тиха сторінка. Час для мрій?', 'Запиши справу, а я постережу.', 'Гарний день, щоб посидіти під дубом.']
+  sleep: [_t('Ш-ш… я сплю. Добраніч 🌙'), _t('Завтра буде нова сторінка.'), _t('Уже пізно. Відпочинь, справи почекають.')],
+  joy: [_t('Усе зроблено! Ти молодець 🎉'), _t('Дуб тобою пишається 🌳'), _t('Сьогоднішня сторінка заповнена. Відпочинь!')],
+  sad: [_t('Я поруч. Може, кілька спокійних вдихів?'), _t('Важкий день мине. Тримайся 🤍'), _t('Запиши в щоденник, що тяжить. Стане легше.')],
+  worry: [_t('Є прострочені справи. Почнімо з однієї?'), _t('Одна маленька справа, і буде легше.'), _t('Переклади, що не встигаєш, на завтра.')],
+  busy: [_t('Уже {d} зроблено, лишилось {l}. Вперед!'), _t('Ще {l}, і буде свято 🌰'), _t('Ти на правильному шляху.')],
+  start: [_t('Справ на сьогодні: {l}. З якої почнемо?'), _t('Доброго дня! Я постережу твій список.'), _t('Почни з найменшої справи.')],
+  idle: [_t('Тиха сторінка. Час для мрій?'), _t('Запиши справу, а я постережу.'), _t('Гарний день, щоб посидіти під дубом.')]
 };
 function petState() {
   const t = todayS(), h = new Date().getHours();
@@ -5293,7 +5295,7 @@ function petLayer(g) {
   else { x = g.fork[0] + 4; y = g.fork[1] + 3; }
   const [pf, pb, pd, ph, pc] = g.mono ? ['currentColor', 'var(--card)', 'currentColor', 'currentColor', 'var(--card)'] : PET_COL[kind];
   const flip = kind === 'fox' || g.mono ? '' : '';
-  return `<g class="pet ${st}${hop ? ' hop' : ''}${g.mono ? ' mono' : ''}" data-pet="${kind}" role="button" aria-label="${PETS.find(p => p[0] === kind)[1]} на дубі. Торкнись" style="--pf:${pf};--pb:${pb};--pd:${pd};--ph:${ph};--pc:${pc}" transform="translate(${F1(x)} ${F1(y)}) scale(${F1(s)})${flip}">
+  return _t`<g class="pet ${st}${hop ? ' hop' : ''}${g.mono ? ' mono' : ''}" data-pet="${kind}" role="button" aria-label="${PETS.find(p => p[0] === kind)[1]} на дубі. Торкнись" style="--pf:${pf};--pb:${pb};--pd:${pd};--ph:${ph};--pc:${pc}" transform="translate(${F1(x)} ${F1(y)}) scale(${F1(s)})${flip}">
     <ellipse cx="2" cy="0" rx="11" ry="2.2" fill="#000" opacity="${g.mono ? 0 : .22}" style="filter:blur(.6px)"/>${petBody(kind, g.mono)}
     <g class="zz" fill="${g.mono ? 'currentColor' : '#8a7a60'}" font-family="Georgia,serif" font-style="italic"><text x="12" y="-34" font-size="7">z</text><text x="17" y="-40" font-size="9">z</text></g></g>`;
 }
@@ -5310,7 +5312,7 @@ function petSay(el) {
   const { st, done, left } = petState(); const L = PET_SAY[st];
   const k = (PET_SAY.i = ((PET_SAY.i || 0) + 1)) % L.length;
   let txt = L[k].replace('{d}', done).replace('{l}', left);
-  if (petKind() === 'squirrel' && season() === 'winter' && k === 0 && st !== 'sleep') txt = 'Я сховала жолуді на зиму 🌰 ' + txt;
+  if (petKind() === 'squirrel' && season() === 'winter' && k === 0 && st !== 'sleep') txt = _t('Я сховала жолуді на зиму 🌰 ') + txt;
   const r = el.getBoundingClientRect(); const b = document.createElement('div'); b.className = 'petsay'; b.textContent = txt;
   b.style.left = Math.min(innerWidth - 120, Math.max(120, r.left + r.width / 2)) + 'px'; b.style.top = (r.top - 6) + 'px';
   document.body.appendChild(b); setTimeout(() => b.remove(), 4200);
@@ -5326,25 +5328,25 @@ window.addEventListener('scroll', () => document.querySelectorAll('.petsay').for
 
 /* ---------- сцена під дубом: предмети відкривають розділи ---------- */
 const UNDER = [
-  { k: 'money', n: 'Фінанси', ok: () => plugOn('money'), open: () => { ui.plug = 'money'; go('bookmarks'); },
+  { k: 'money', n: _t('Фінанси'), ok: () => plugOn('money'), open: () => { ui.plug = 'money'; go('bookmarks'); },
     svg: `<g class="chest"><rect x="7" y="20" width="34" height="17" rx="2.5" fill="#7a4a22"/><path d="M7 26h34M7 32h34" stroke="#5a3416" stroke-width="1"/><path d="M13 20v17M35 20v17" stroke="#c9a54a" stroke-width="2.2"/>
       <g class="lid"><path d="M7 21v-5q0-8 17-8t17 8v5z" fill="#8a5a2c"/><path d="M13 21v-11M35 21v-11" stroke="#c9a54a" stroke-width="2.2"/><path d="M7 21h34" stroke="#5a3416" stroke-width="1.2"/></g>
       <rect x="21" y="18" width="6" height="7" rx="1.2" fill="#e0b040"/><circle cx="24" cy="21.2" r="1" fill="#5a3416"/><path class="glint" d="M38 9l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="#fff6c8"/></g>` },
-  { k: 'diary', n: 'Щоденник', ok: () => plugOn('diary'), open: () => { ui.plug = 'diary'; go('bookmarks'); },
+  { k: 'diary', n: _t('Щоденник'), ok: () => plugOn('diary'), open: () => { ui.plug = 'diary'; go('bookmarks'); },
     svg: `<path d="M9 38l3-14h24l3 14z" fill="#6a4524"/><ellipse cx="24" cy="24" rx="12" ry="3.4" fill="#c9a06a"/><ellipse cx="24" cy="24" rx="7" ry="1.8" fill="none" stroke="#9a7044" stroke-width=".7"/>
       <g class="book"><path d="M24 22q-7-3-13-1l1 -9q6-2 12 1z" fill="#f6ecd6" stroke="#b49a72" stroke-width=".6"/><path d="M24 22q7-3 13-1l-1-9q-6-2-12 1z" fill="#fbf3e2" stroke="#b49a72" stroke-width=".6"/>
       <path class="pg" d="M24 22q5-2.4 10-1.4l-.8-7.4q-4.6-1-9.2 1z" fill="#f2e6cc"/><path d="M14 15.4q4-1 8 .4M14 18q4-1 8 .4M26 15.8q4-1.4 8-.4" stroke="#b49a72" stroke-width=".5" fill="none"/></g>` },
-  { k: 'goals', n: 'Цілі', ok: () => true, open: () => { ui.book = 'goals'; ui.goal = null; go('book'); },
+  { k: 'goals', n: _t('Цілі'), ok: () => true, open: () => { ui.book = 'goals'; ui.goal = null; go('book'); },
     svg: `<g class="scroll"><rect x="11" y="15" width="26" height="18" fill="#f3e4c2"/><path d="M15 21h18M15 25h14M15 29h16" stroke="#b49a72" stroke-width=".8"/>
       <rect x="7" y="12" width="6" height="24" rx="3" fill="#e2cfa4" stroke="#a98b5c" stroke-width=".7"/><rect x="35" y="12" width="6" height="24" rx="3" fill="#e2cfa4" stroke="#a98b5c" stroke-width=".7"/>
       <path d="M22 33v6l2-1.6 2 1.6v-6" fill="#a8322a"/></g>` },
-  { k: 'trips', n: 'Подорожі', ok: () => true, open: () => { ui.book = 'trips'; go('book'); },
+  { k: 'trips', n: _t('Подорожі'), ok: () => true, open: () => { ui.book = 'trips'; go('book'); },
     svg: `<path d="M17 38h14l-3-4h-8z" fill="#6a4524"/><path d="M24 34v-3" stroke="#6a4524" stroke-width="2"/><path d="M10 20a14 14 0 0 0 28 0" fill="none" stroke="#a8791f" stroke-width="1.6"/>
       <g class="globe"><circle cx="24" cy="19" r="11" fill="#5f8fb0"/><path d="M18 12q4 2 3 6t3 5q-2 4-5 3M28 10q-1 4 3 5t2 6" fill="#8fb05e" stroke="none"/><path d="M13 19h22M24 8q-5 11 0 22M24 8q5 11 0 22" stroke="#fff" stroke-opacity=".35" stroke-width=".6" fill="none"/></g>` },
-  { k: 'contacts', n: 'Контакти', ok: () => true, open: () => { ui.book = 'contacts'; go('book'); },
+  { k: 'contacts', n: _t('Контакти'), ok: () => true, open: () => { ui.book = 'contacts'; go('book'); },
     svg: `<g class="letters"><rect x="15" y="9" width="16" height="11" rx="1" fill="#fbf3e2" stroke="#b49a72" stroke-width=".6" transform="rotate(-8 23 14)"/><rect x="19" y="11" width="16" height="11" rx="1" fill="#f3e4c2" stroke="#b49a72" stroke-width=".6" transform="rotate(7 27 16)"/><circle cx="27" cy="17" r="1.6" fill="#a8322a"/></g>
       <path d="M9 22h30v15H9z" fill="#2f6f73"/><path d="M9 22l15 9 15-9" fill="none" stroke="#1f4f52" stroke-width="1.2"/><rect x="20" y="26" width="8" height="2" rx="1" fill="#1f4f52"/>` },
-  { k: 'mood', n: 'Настрій', ok: () => true, open: () => { ui.book = 'mood'; go('book'); },
+  { k: 'mood', n: _t('Настрій'), ok: () => true, open: () => { ui.book = 'mood'; go('book'); },
     svg: `<ellipse cx="24" cy="37" rx="11" ry="2.6" fill="#8a5a2c"/><rect x="19" y="17" width="10" height="20" rx="1.5" fill="#f3e6c8"/><path d="M19 20q2 2 4 0t6 1" stroke="#d9c49a" stroke-width="1" fill="none"/><path d="M24 17v-3" stroke="#3a2a14" stroke-width="1"/>
       <path class="flame" d="M24 14c-3-3-2-7 0-10c2 3 3 7 0 10z" fill="#f2b33a"/><path class="flame" d="M24 13c-1.4-1.6-1-3.6 0-5c1 1.4 1.4 3.4 0 5z" fill="#fff2b0"/><circle class="halo" cx="24" cy="9" r="8" fill="#ffd75a" opacity=".18"/>` }
 ];
@@ -5355,8 +5357,8 @@ function underOak() {
   const t = todayS(), m0 = t.slice(0, 8) + '01';
   let sum = 0, fresh = false;
   try { for (const x of allExpenses()) { if (x.date >= m0 && x.date <= t) sum += +x.amount || 0; if (!x.car && x.date >= addDays(t, -1)) fresh = true; } } catch (e) {}
-  const lbl = u => u.k === 'money' && sum ? Math.round(sum).toLocaleString('uk-UA') + ' ₴' : u.n;
-  return `<div class="under" role="group" aria-label="Сцена під дубом">${L.map(u => `<button class="uo uo-${u.k}${u.k === 'money' && fresh ? ' new' : ''}" data-uo="${u.k}" aria-label="${u.n}${u.k === 'money' && sum ? ': за місяць ' + money(sum) : ''}"><svg viewBox="0 0 48 40" aria-hidden="true">${u.svg}</svg><small>${esc(lbl(u))}</small></button>`).join('')}</div>`;
+  const lbl = u => u.k === 'money' && sum ? Math.round(sum).toLocaleString(LOC) + ' ₴' : u.n;
+  return _t`<div class="under" role="group" aria-label="Сцена під дубом">${L.map(u => `<button class="uo uo-${u.k}${u.k === 'money' && fresh ? ' new' : ''}" data-uo="${u.k}" aria-label="${u.n}${u.k === 'money' && sum ? _t(': за місяць ') + money(sum) : ''}"><svg viewBox="0 0 48 40" aria-hidden="true">${u.svg}</svg><small>${esc(lbl(u))}</small></button>`).join('')}</div>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-uo]'); if (!b) return;
@@ -5369,8 +5371,8 @@ document.addEventListener('click', e => {
 
 /* ---------- «Зміст» книги: сторінки по порядку, номери, хлібні крихти, перегортання ---------- */
 function bookPages() {
-  if (ui.bgrp === 'all') return [{ k: '', n: 'Зміст', g: 'all' }, { k: 'g:all', n: 'Усе підряд', g: 'all' }, ...bkAll().map(k => ({ k, n: bkMeta(k).n, g: 'all' }))];
-  const L = [{ k: '', n: 'Зміст', g: '' }];
+  if (ui.bgrp === 'all') return [{ k: '', n: _t('Зміст'), g: 'all' }, { k: 'g:all', n: _t('Усе підряд'), g: 'all' }, ...bkAll().map(k => ({ k, n: bkMeta(k).n, g: 'all' }))];
+  const L = [{ k: '', n: _t('Зміст'), g: '' }];
   bkGroups().forEach(G => { L.push({ k: 'g:' + G.k, n: G.name, g: G.k }); G.list.forEach(k => L.push({ k, n: bkMeta(k).n, g: G.k })); });
   return L;
 }
@@ -5416,7 +5418,7 @@ function bookAfter(v) {
   let sub = '';
   const G = !cur.startsWith('g:') && bkGroupOf(ui.bgrp), chap = G ? `<button data-bkgo="g:${G.k}" style="color:${G.c}">${esc(G.name)}</button><i>›</i>` : '';
   if (cur === 'goals' && ui.goal) { const g = (S.extra.goals?.list || []).find(x => x.id === ui.goal); if (g) sub = g.title; }
-  $('#view').insertAdjacentHTML('afterbegin', `<div class="crumbs"><button data-bkgo="">Зміст</button><i>›</i>${chap}${sub ? `<button data-bkgo="${esc(cur)}">${esc(P[i].n)}</button><i>›</i><b>${esc(sub)}</b>` : `<b>${esc(P[i].n)}</b>`}
+  $('#view').insertAdjacentHTML('afterbegin', _t`<div class="crumbs"><button data-bkgo="">Зміст</button><i>›</i>${chap}${sub ? `<button data-bkgo="${esc(cur)}">${esc(P[i].n)}</button><i>›</i><b>${esc(sub)}</b>` : `<b>${esc(P[i].n)}</b>`}
     <span class="pgn"><button data-bkstep="-1" aria-label="Попередня сторінка">‹</button><span>с. ${i + 1} з ${P.length}</span><button data-bkstep="1" aria-label="Наступна сторінка"${i + 1 >= P.length ? ' disabled' : ''}>›</button></span></div>`);
 }
 document.addEventListener('click', e => {
@@ -5445,7 +5447,7 @@ document.addEventListener('click', e => {
     if (bookStep(dx < 0 ? 1 : -1) || cur !== '') tStart = null;
   }, { passive: true, capture: true });
 }
-GUIDE.push(['Дуб, тваринка й Книга', `<p><b>Сцена місяця:</b> дуб щомісяця інший: сніг і снігурі взимку, проліски в березні, цвіт у квітні, ромашки й маки влітку, жолуді в серпні, листопад восени, вогники в грудні.</p>
+GUIDE.push([_t('Дуб, тваринка й Книга'), _t`<p><b>Сцена місяця:</b> дуб щомісяця інший: сніг і снігурі взимку, проліски в березні, цвіт у квітні, ромашки й маки влітку, жолуді в серпні, листопад восени, вогники в грудні.</p>
   <p><b>Тваринка</b> (білка, сова чи лисиця) радіє зробленим справам, підстрибує, коли закреслиш справу, засинає вночі, підбадьорює, якщо настрій «важко». Торкнись її.</p>
   <p><b>Під дубом</b> стоять предмети: скринька → Фінанси (сума за місяць), книга на пні → Щоденник, сувій → Цілі, глобус → Подорожі, скринька з листами → Контакти, свічка → Настрій. Вибір: кнопка вигляду дуба ▾.</p>
   <p><b>Книга</b> поділена на розділи: Гроші й покупки, Здоровʼя і спокій, Цілі й розвиток, Життя й спогади, Люди. У кожного розділу своя сторінка-вступ із плитками. Одна сторінка може бути в кількох розділах (Настрій і в Здоровʼї, і в Житті). Вкладки над стрічками перемикають розділи, «Усе підряд» показує все одним списком, як раніше.</p>
@@ -5457,18 +5459,18 @@ GUIDE.push(['Дуб, тваринка й Книга', `<p><b>Сцена міся
    Запит іде прямо з браузера до провайдера, без нашого сервера. Порадник лише радить: нічого в застосунку не змінює.
    Новий провайдер = ще один запис в AI_PROV з полями name, free, keyUrl, steps, model, chat(key, model, system, msgs) і, за бажанням, models(key).
    Платний Claude (paid: true) зʼявляється у виборі лише тоді, коли в налаштуваннях вставлено ключ Anthropic; за замовчуванням працюють безкоштовні. */
-BK.advisor = { name: 'Порадник', hint: 'порада від ШІ з урахуванням справ, цілей і настрою', c: '#3f6f5a' };
+BK.advisor = { name: _t('Порадник'), hint: _t('порада від ШІ з урахуванням справ, цілей і настрою'), c: '#3f6f5a' };
 ui.aiBusy = false; ui.aiDraft = '';
 const aiErr = (code, msg) => Object.assign(new Error(msg), { code });
 async function aiFetch(url, opts) {
-  let r; try { r = await fetch(url, opts); } catch (e) { throw aiErr('net', navigator.onLine ? 'Не вдалося зʼєднатися з сервісом' : 'Немає інтернету'); }
+  let r; try { r = await fetch(url, opts); } catch (e) { throw aiErr('net', navigator.onLine ? _t('Не вдалося зʼєднатися з сервісом') : _t('Немає інтернету')); }
   let j = null; try { j = await r.json(); } catch (e) {}
   if (!r.ok) {
     const m = (j && (j.error?.message || j.message)) || r.statusText || '';
-    if (r.status === 429) throw aiErr('limit', 'Вичерпано безкоштовний ліміт запитів. Зачекай хвилину (або до завтра) і спробуй ще.');
-    if (r.status === 401 || r.status === 403 || /api key|API_KEY|invalid.*key/i.test(m)) throw aiErr('key', 'Ключ не підходить. Перевір, що скопіював його повністю.');
-    if (r.status === 404 || /not found|does not exist|decommissioned|deprecated/i.test(m)) throw aiErr('model', 'Ця модель більше недоступна.');
-    throw aiErr('http', `Помилка ${r.status}: ${m.slice(0, 160)}`);
+    if (r.status === 429) throw aiErr('limit', _t('Вичерпано безкоштовний ліміт запитів. Зачекай хвилину (або до завтра) і спробуй ще.'));
+    if (r.status === 401 || r.status === 403 || /api key|API_KEY|invalid.*key/i.test(m)) throw aiErr('key', _t('Ключ не підходить. Перевір, що скопіював його повністю.'));
+    if (r.status === 404 || /not found|does not exist|decommissioned|deprecated/i.test(m)) throw aiErr('model', _t('Ця модель більше недоступна.'));
+    throw aiErr('http', _t`Помилка ${r.status}: ${m.slice(0, 160)}`);
   }
   return j;
 }
@@ -5489,13 +5491,13 @@ const GEM = 'https://generativelanguage.googleapis.com/v1beta';
 const AI_PROV = {
   gemini: {
     name: 'Gemini (Google)', free: true, model: 'gemini-flash-latest', keyUrl: 'https://aistudio.google.com/apikey', keyLike: /^AIza[\w-]{20,}$/,
-    note: 'Безкоштовно, без картки. Найкраще знає українську. На безкоштовному рівні Google може використовувати запити для покращення своїх моделей, тому не пиши Пораднику паролів і номерів карток.',
-    steps: ['Відкрий <b>aistudio.google.com/apikey</b> (кнопка нижче) і ввійди своїм Google-акаунтом.', 'Якщо попросить, прийми умови використання.', 'Натисни <b>Create API key</b> («Створити ключ»). Проєкт можна вибрати будь-який, наприклад planner-oak.', 'Скопіюй ключ: він починається з <b>AIza…</b>', 'Повернись сюди, встав ключ у поле й натисни «Зберегти».', 'Не вмикай оплату (Billing) у цьому проєкті: тоді ключ лишається безкоштовним.'],
+    note: _t('Безкоштовно, без картки. Найкраще знає українську. На безкоштовному рівні Google може використовувати запити для покращення своїх моделей, тому не пиши Пораднику паролів і номерів карток.'),
+    steps: [_t('Відкрий <b>aistudio.google.com/apikey</b> (кнопка нижче) і ввійди своїм Google-акаунтом.'), _t('Якщо попросить, прийми умови використання.'), _t('Натисни <b>Create API key</b> («Створити ключ»). Проєкт можна вибрати будь-який, наприклад planner-oak.'), _t('Скопіюй ключ: він починається з <b>AIza…</b>'), _t('Повернись сюди, встав ключ у поле й натисни «Зберегти».'), _t('Не вмикай оплату (Billing) у цьому проєкті: тоді ключ лишається безкоштовним.')],
     async chat(key, model, system, msgs) {
       const body = { systemInstruction: { parts: [{ text: system }] }, contents: msgs.map(m => ({ role: m.r === 'u' ? 'user' : 'model', parts: [{ text: m.t }] })), generationConfig: { temperature: 0.6, maxOutputTokens: 4096 } };
       const j = await aiFetch(`${GEM}/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
       const c = j.candidates?.[0];
-      if (!c) throw aiErr('block', 'Модель не відповіла на це запитання. Спробуй сформулювати інакше.');
+      if (!c) throw aiErr('block', _t('Модель не відповіла на це запитання. Спробуй сформулювати інакше.'));
       return (c.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
     },
     async models(key) {
@@ -5506,15 +5508,15 @@ const AI_PROV = {
   },
   groq: {
     name: 'Groq', free: true, model: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys', keyLike: /^gsk_\w{20,}$/,
-    note: 'Безкоштовно, без картки, відповідає дуже швидко. Українську знає трохи гірше за Gemini. Добрий запасний варіант, коли в Gemini закінчився денний ліміт.',
-    steps: ['Відкрий <b>console.groq.com/keys</b> (кнопка нижче) і ввійди через Google або пошту.', 'Натисни <b>Create API Key</b>, назви його, наприклад, «planner».', 'Скопіюй ключ одразу: він починається з <b>gsk_…</b> і показується лише один раз.', 'Повернись сюди, встав ключ і натисни «Зберегти».'],
+    note: _t('Безкоштовно, без картки, відповідає дуже швидко. Українську знає трохи гірше за Gemini. Добрий запасний варіант, коли в Gemini закінчився денний ліміт.'),
+    steps: [_t('Відкрий <b>console.groq.com/keys</b> (кнопка нижче) і ввійди через Google або пошту.'), _t('Натисни <b>Create API Key</b>, назви його, наприклад, «planner».'), _t('Скопіюй ключ одразу: він починається з <b>gsk_…</b> і показується лише один раз.'), _t('Повернись сюди, встав ключ і натисни «Зберегти».')],
     ...aiOpenAI('https://api.groq.com/openai/v1')
   },
   // Платний: активний лише з ключем. Ключ той самий, що й для розпізнавання фото (claudeKey).
   claude: {
     name: 'Claude (Anthropic)', free: false, paid: true, model: 'claude-haiku-5-5', keyUrl: 'https://console.anthropic.com/settings/keys', keyLike: /^sk-ant-/, keyLs: 'claudeKey',
-    note: 'Платний. Оплачується окремо від підписки Claude: ти поповнюєш баланс API в консолі Anthropic, і з нього списується кілька центів за десятки запитань. Без поповненого балансу ключ не працює. Цей самий ключ вмикає й розпізнавання фото через Claude.',
-    steps: ['Відкрий <b>console.anthropic.com</b> (кнопка нижче) і зареєструйся або ввійди.', 'Розділ <b>Billing</b> (Оплата): додай картку й поповни баланс, наприклад на 5 $. Можна вимкнути автопоповнення, тоді більше не спише.', 'Розділ <b>API Keys</b> → <b>Create Key</b>, назви «planner».', 'Скопіюй ключ: він починається з <b>sk-ant-…</b> і показується лише один раз.', 'Встав ключ нижче й натисни «Зберегти й перевірити». Claude зʼявиться у виборі сервісу.'],
+    note: _t('Платний. Оплачується окремо від підписки Claude: ти поповнюєш баланс API в консолі Anthropic, і з нього списується кілька центів за десятки запитань. Без поповненого балансу ключ не працює. Цей самий ключ вмикає й розпізнавання фото через Claude.'),
+    steps: [_t('Відкрий <b>console.anthropic.com</b> (кнопка нижче) і зареєструйся або ввійди.'), _t('Розділ <b>Billing</b> (Оплата): додай картку й поповни баланс, наприклад на 5 $. Можна вимкнути автопоповнення, тоді більше не спише.'), _t('Розділ <b>API Keys</b> → <b>Create Key</b>, назви «planner».'), _t('Скопіюй ключ: він починається з <b>sk-ant-…</b> і показується лише один раз.'), _t('Встав ключ нижче й натисни «Зберегти й перевірити». Claude зʼявиться у виборі сервісу.')],
     async chat(key, model, system, msgs) {
       const j = await aiFetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         body: JSON.stringify({ model, max_tokens: 1200, system, messages: msgs.map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t })) }) });
@@ -5529,7 +5531,7 @@ const aiKey = (k = aiProvK()) => lsGet(aiKeyLs(k));
 const aiModel = (k = aiProvK()) => lsGet('aiModel_' + k) || AI_PROV[k].model;
 const aiChat = () => { try { const a = JSON.parse(lsGet('aiChat', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const aiChatSave = a => lsSet('aiChat', JSON.stringify(a.slice(-60)));
-const AI_CTX = [['tasks', 'Справи'], ['goals', 'Цілі'], ['mood', 'Настрій'], ['body', 'Тіло й сон'], ['diary', 'Щоденник']];
+const AI_CTX = [['tasks', _t('Справи')], ['goals', _t('Цілі')], ['mood', _t('Настрій')], ['body', _t('Тіло й сон')], ['diary', _t('Щоденник')]];
 const aiCtxOn = () => { try { return JSON.parse(lsGet('aiCtx', '')) || {}; } catch (e) { return {}; } };
 const aiCtxHas = k => { const o = aiCtxOn(); return k in o ? !!o[k] : k !== 'diary'; };
 
@@ -5537,47 +5539,47 @@ const aiCtxHas = k => { const o = aiCtxOn(); return k in o ? !!o[k] : k !== 'dia
 function aiContext() {
   const t = todayS(), L = [];
   const cut = (s, n = 90) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
-  L.push(`Сьогодні: ${new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${t}), ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}.`);
+  L.push(_t`Сьогодні: ${new Date().toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${t}), ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}.`);
   if (aiCtxHas('tasks')) {
-    const open = S.tasks.filter(x => !x.done), qn = x => (x.important ? 'важливо' : '') + (x.important && x.urgent ? ', ' : '') + (x.urgent ? 'терміново' : '');
-    const row = x => `- ${cut(x.title)}${x.date ? ' [' + x.date + (x.time ? ' ' + x.time : '') + ']' : ''}${qn(x) ? ' (' + qn(x) + ')' : ''}${x.proj ? ' (проєкт)' : ''}`;
+    const open = S.tasks.filter(x => !x.done), qn = x => (x.important ? _t('важливо') : '') + (x.important && x.urgent ? ', ' : '') + (x.urgent ? _t('терміново') : '');
+    const row = x => `- ${cut(x.title)}${x.date ? ' [' + x.date + (x.time ? ' ' + x.time : '') + ']' : ''}${qn(x) ? ' (' + qn(x) + ')' : ''}${x.proj ? _t(' (проєкт)') : ''}`;
     const over = open.filter(x => x.date && x.date < t), tod = open.filter(x => x.date === t), wk = open.filter(x => x.date > t && x.date <= addDays(t, 7)), nod = open.filter(x => !x.date);
     const doneW = S.tasks.filter(x => x.done && x.date && x.date >= addDays(t, -7) && x.date <= t).length;
-    L.push(`\nСПРАВИ: відкритих ${open.length}, прострочених ${over.length}, на сьогодні ${tod.length}, на 7 днів ${wk.length}, без дати ${nod.length}; зроблено за тиждень ${doneW}.`);
-    if (over.length) L.push('Прострочені:\n' + over.slice(0, 8).map(row).join('\n'));
-    if (tod.length) L.push('На сьогодні:\n' + tod.slice(0, 12).map(row).join('\n'));
-    if (wk.length) L.push('Найближчі 7 днів:\n' + wk.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 10).map(row).join('\n'));
-    const imp = nod.filter(x => x.important).slice(0, 6); if (imp.length) L.push('Важливі без дати:\n' + imp.map(row).join('\n'));
+    L.push(_t`\nСПРАВИ: відкритих ${open.length}, прострочених ${over.length}, на сьогодні ${tod.length}, на 7 днів ${wk.length}, без дати ${nod.length}; зроблено за тиждень ${doneW}.`);
+    if (over.length) L.push(_t('Прострочені:\n') + over.slice(0, 8).map(row).join('\n'));
+    if (tod.length) L.push(_t('На сьогодні:\n') + tod.slice(0, 12).map(row).join('\n'));
+    if (wk.length) L.push(_t('Найближчі 7 днів:\n') + wk.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 10).map(row).join('\n'));
+    const imp = nod.filter(x => x.important).slice(0, 6); if (imp.length) L.push(_t('Важливі без дати:\n') + imp.map(row).join('\n'));
     const ev = S.events.filter(e => e.date >= t && e.date <= addDays(t, 3)).sort(byEvent).slice(0, 6);
-    if (ev.length) L.push('Події календаря (3 дні):\n' + ev.map(e => `- ${cut(e.title, 60)} [${e.date}${e.start ? ' ' + e.start : ''}]`).join('\n'));
+    if (ev.length) L.push(_t('Події календаря (3 дні):\n') + ev.map(e => `- ${cut(e.title, 60)} [${e.date}${e.start ? ' ' + e.start : ''}]`).join('\n'));
   }
   if (aiCtxHas('goals')) {
     const G = (S.extra.goals?.list || []).filter(g => !g.done).slice(0, 6);
-    if (G.length) L.push('\nЦІЛІ:\n' + G.map(g => { const st = (g.ms || []).flatMap(m => m.steps || []), dn = st.filter(s => s.done).length, nx = st.find(s => !s.done);
-      return `- ${cut(g.title, 80)}${g.deadline ? ' до ' + g.deadline : ''}: кроків ${dn}/${st.length}${nx ? '; наступний: ' + cut(nx.title, 60) : ''}${g.why ? '; навіщо: ' + cut(g.why, 60) : ''}`; }).join('\n'));
+    if (G.length) L.push(_t('\nЦІЛІ:\n') + G.map(g => { const st = (g.ms || []).flatMap(m => m.steps || []), dn = st.filter(s => s.done).length, nx = st.find(s => !s.done);
+      return _t`- ${cut(g.title, 80)}${g.deadline ? _t(' до ') + g.deadline : ''}: кроків ${dn}/${st.length}${nx ? _t('; наступний: ') + cut(nx.title, 60) : ''}${g.why ? _t('; навіщо: ') + cut(g.why, 60) : ''}`; }).join('\n'));
   }
   if (aiCtxHas('mood')) {
     const D = XM().days, ds = Array.from({ length: 14 }, (_, i) => addDays(t, -13 + i)).filter(d => D[d] && D[d].m);
     if (ds.length) {
       const avg = ds.reduce((s, d) => s + D[d].m, 0) / ds.length;
-      L.push(`\nНАСТРІЙ за 14 днів (1 важко … 5 чудово), середній ${fmtN(avg)}:\n` + ds.slice(-7).map(d => { const e = D[d], em = (e.emo || []).map(k => (EMOS.find(x => x[0] === k) || [])[2]).filter(Boolean);
-        return `- ${d}: ${e.m} (${moodOf(e.m).n})${em.length ? ', ' + em.slice(0, 4).join(', ') : ''}${e.thanks ? '; вдячний за: ' + cut(e.thanks, 60) : ''}`; }).join('\n'));
+      L.push(_t`\nНАСТРІЙ за 14 днів (1 важко … 5 чудово), середній ${fmtN(avg)}:\n` + ds.slice(-7).map(d => { const e = D[d], em = (e.emo || []).map(k => (EMOS.find(x => x[0] === k) || [])[2]).filter(Boolean);
+        return `- ${d}: ${e.m} (${moodOf(e.m).n})${em.length ? ', ' + em.slice(0, 4).join(', ') : ''}${e.thanks ? _t('; вдячний за: ') + cut(e.thanks, 60) : ''}`; }).join('\n'));
     }
   }
   if (aiCtxHas('body') && S.extra.body) {
     const B = XB(), ds = Array.from({ length: 7 }, (_, i) => addDays(t, -6 + i)), es = ds.map(d => B.days[d]).filter(Boolean);
     if (es.length) {
       const tr = es.filter(bTrained).length, sl = es.filter(e => e.sleep).map(e => +e.sleep), bp = es.flatMap(e => e.bp || []).slice(-3);
-      L.push(`\nТІЛО за 7 днів: тренувань ${tr}${sl.length ? `, сон у середньому ${fmtN(sl.reduce((a, b) => a + b, 0) / sl.length)} год` : ''}${bp.length ? ', тиск ' + bp.map(r => r.s + '/' + r.d).join(', ') : ''}.`);
+      L.push(_t`\nТІЛО за 7 днів: тренувань ${tr}${sl.length ? _t`, сон у середньому ${fmtN(sl.reduce((a, b) => a + b, 0) / sl.length)} год` : ''}${bp.length ? _t(', тиск ') + bp.map(r => r.s + '/' + r.d).join(', ') : ''}.`);
     }
   }
   if (aiCtxHas('diary')) {
     const dl = (S.extra.diary?.list || []).filter(x => x.text && x.date >= addDays(t, -7)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-    if (dl.length) L.push('\nЩОДЕННИК (останні записи):\n' + dl.map(x => `- ${x.date}: ${cut(x.text, 140)}`).join('\n'));
+    if (dl.length) L.push(_t('\nЩОДЕННИК (останні записи):\n') + dl.map(x => `- ${x.date}: ${cut(x.text, 140)}`).join('\n'));
   }
   return L.join('\n');
 }
-const AI_SYS = ctx => `Ти Порадник у застосунку-планувальнику «книга з дубом». Говориш українською, на «ти», тепло й по суті, як мудрий друг-коуч.
+const AI_SYS = ctx => _t`Ти Порадник у застосунку-планувальнику «книга з дубом». Говориш українською, на «ти», тепло й по суті, як мудрий друг-коуч.
 Допомагаєш вирішити, що робити першим, розбити ціль на маленькі кроки, впоратися з перевантаженням і підтримати, коли важко.
 Правила: відповідай коротко (до 150 слів), якщо не просять докладніше; давай 1-3 конкретні кроки; спирайся на зведення нижче, називай справи й цілі їхніми назвами; не вигадуй справ, яких немає.
 Ти нічого не змінюєш у застосунку: якщо радиш нову справу, напиши її окремим рядком, щоб людина могла додати сама.
@@ -5591,22 +5593,22 @@ function vAdvisor() {
   let h = bkStrip('advisor');
   if (!key) return h + aiSetupHtml(pk);
   const C = aiChat();
-  h += `<div class="aitop"><span class="qhint">${esc(P.name)} · ${P.paid ? 'платно' : 'безкоштовно'}</span><button class="chip" data-aiset>Налаштування</button></div>`;
+  h += _t`<div class="aitop"><span class="qhint">${esc(P.name)} · ${P.paid ? _t('платно') : _t('безкоштовно')}</span><button class="chip" data-aiset>Налаштування</button></div>`;
   h += `<div class="list aichat" id="aichat">`;
-  if (!C.length) h += `<div class="aimsg a"><p>Привіт! Я бачу коротке зведення твоїх справ, цілей і настрою (що саме, можна подивитися в налаштуваннях). Запитай, з чого почати день, як рухатися до цілі чи що робити, коли важко.</p></div>`;
-  h += C.map((m, i) => `<div class="aimsg ${m.r === 'u' ? 'u' : 'a'}${m.err ? ' err' : ''}"><p>${m.r === 'u' ? esc(m.t).replace(/\n/g, '<br>') : aiMd(m.t)}</p>${m.r === 'a' && !m.err ? `<button class="aicopy" data-aicopy="${i}" aria-label="Скопіювати">⧉</button>` : ''}</div>`).join('');
+  if (!C.length) h += _t`<div class="aimsg a"><p>Привіт! Я бачу коротке зведення твоїх справ, цілей і настрою (що саме, можна подивитися в налаштуваннях). Запитай, з чого почати день, як рухатися до цілі чи що робити, коли важко.</p></div>`;
+  h += C.map((m, i) => `<div class="aimsg ${m.r === 'u' ? 'u' : 'a'}${m.err ? ' err' : ''}"><p>${m.r === 'u' ? esc(m.t).replace(/\n/g, '<br>') : aiMd(m.t)}</p>${m.r === 'a' && !m.err ? _t`<button class="aicopy" data-aicopy="${i}" aria-label="Скопіювати">⧉</button>` : ''}</div>`).join('');
   if (ui.aiBusy) h += `<div class="aimsg a busy"><p><i></i><i></i><i></i></p></div>`;
   h += `</div>`;
-  const Q = ['Що зробити сьогодні першим?', 'Як мені рухатися до цілі?', 'Підсумуй мій тиждень', 'Мені важко, що робити?'];
+  const Q = [_t('Що зробити сьогодні першим?'), _t('Як мені рухатися до цілі?'), _t('Підсумуй мій тиждень'), _t('Мені важко, що робити?')];
   h += `<div class="chips aiq">${Q.map(q => `<button class="chip" data-aiq="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
-  h += `<div class="aiin"><textarea class="in" id="aiIn" rows="2" placeholder="Напиши запитання…" enterkeyhint="send">${esc(ui.aiDraft)}</textarea>
-    ${SR_OK() ? `<button class="ib" data-aimic aria-label="Сказати голосом">${ICON.mic || '🎤'}</button>` : ''}<button class="btn pri" data-aisend${ui.aiBusy ? ' disabled' : ''}>Надіслати</button></div>`;
-  if (C.length) h += `<p style="text-align:center;margin:10px 0 0"><button class="lnk" data-aiclear>Почати розмову заново</button></p>`;
+  h += _t`<div class="aiin"><textarea class="in" id="aiIn" rows="2" placeholder="Напиши запитання…" enterkeyhint="send">${esc(ui.aiDraft)}</textarea>
+    ${SR_OK() ? _t`<button class="ib" data-aimic aria-label="Сказати голосом">${ICON.mic || '🎤'}</button>` : ''}<button class="btn pri" data-aisend${ui.aiBusy ? ' disabled' : ''}>Надіслати</button></div>`;
+  if (C.length) h += _t`<p style="text-align:center;margin:10px 0 0"><button class="lnk" data-aiclear>Почати розмову заново</button></p>`;
   return h;
 }
 function aiSetupHtml(pk) {
   const P = AI_PROV[pk];
-  return `<div class="list" style="padding:14px"><b style="font:700 21px var(--serif)">Порадник</b>
+  return _t`<div class="list" style="padding:14px"><b style="font:700 21px var(--serif)">Порадник</b>
     <p style="margin:6px 0 10px">Чат зі штучним інтелектом, який знає твої справи, цілі й настрій і підказує, що робити. Безкоштовний: потрібен лише твій особистий ключ, він зберігається тільки на цьому телефоні.</p>
     <div class="chips">${aiList().map(([k, p]) => `<button class="chip${k === pk ? ' on' : ''}" data-aiprov="${k}">${esc(p.name)}</button>`).join('')}</div>
     <p class="qhint" style="margin:8px 0">${esc(P.note)}</p>
@@ -5619,31 +5621,31 @@ function aiSetupHtml(pk) {
 // окреме вікно для платного Claude: він зʼявляється у виборі лише після збереження ключа
 function aiClaudeSheet() {
   const P = AI_PROV.claude, has = !!aiKey('claude');
-  const sh = openSheet(`${sheetHead('Платний Claude')}<div class="sb"><p class="qhint" style="margin:0 0 8px">${esc(P.note)}</p>
-    ${has ? '<p style="margin:0 0 8px"><b>Ключ уже збережено.</b> Claude є у виборі сервісу.</p>' : ''}
+  const sh = openSheet(_t`${sheetHead(_t('Платний Claude'))}<div class="sb"><p class="qhint" style="margin:0 0 8px">${esc(P.note)}</p>
+    ${has ? _t('<p style="margin:0 0 8px"><b>Ключ уже збережено.</b> Claude є у виборі сервісу.</p>') : ''}
     <ol class="aisteps">${P.steps.map(x => `<li>${x}</li>`).join('')}</ol>
     <a class="btn" href="${P.keyUrl}" target="_blank" rel="noopener" style="display:flex;justify-content:center;margin:8px 0 12px">Відкрити консоль Anthropic ↗</a>
-    <label class="fld"><span>Ключ Anthropic</span><input class="in" id="aiClKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${has ? 'вставити новий ключ' : 'sk-ant-…'}"></label>
-    ${has ? '<button type="button" class="btn" data-aicldel style="color:var(--acc);margin-top:8px">Видалити ключ Claude</button>' : ''}</div>
+    <label class="fld"><span>Ключ Anthropic</span><input class="in" id="aiClKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${has ? _t('вставити новий ключ') : 'sk-ant-…'}"></label>
+    ${has ? _t('<button type="button" class="btn" data-aicldel style="color:var(--acc);margin-top:8px">Видалити ключ Claude</button>') : ''}</div>
     <div class="btns"><button class="btn" data-close>Закрити</button><button class="btn pri" data-aiclok>Зберегти й перевірити</button></div>`, { full: true, noFocus: true, onClose: () => render() });
   bindClose(sh);
   sh.querySelector('[data-aiclok]').onclick = async ev => { ev.target.disabled = true; const ok = await aiSaveKey('claude', sh.querySelector('#aiClKey').value); ev.target.disabled = false; if (ok) closeSheet(); };
   const del = sh.querySelector('[data-aicldel]');
-  if (del) del.onclick = async () => { if (!await confirmBox('Видалити ключ Claude? Розпізнавання фото теж перейде на телефон.', 'Видалити')) return; lsSet('claudeKey', null); if (lsGet('ocrMode') === 'claude') lsSet('ocrMode', 'local'); if (lsGet('aiProv') === 'claude') lsSet('aiProv', 'gemini'); closeSheet(); toast('Ключ видалено'); };
+  if (del) del.onclick = async () => { if (!await confirmBox(_t('Видалити ключ Claude? Розпізнавання фото теж перейде на телефон.'), _t('Видалити'))) return; lsSet('claudeKey', null); if (lsGet('ocrMode') === 'claude') lsSet('ocrMode', 'local'); if (lsGet('aiProv') === 'claude') lsSet('aiProv', 'gemini'); closeSheet(); toast(_t('Ключ видалено')); };
 }
 async function aiSaveKey(pk, v) {
   v = String(v || '').trim().replace(/\s+/g, '');
-  if (!v) { toast('Встав ключ'); return false; }
-  if (AI_PROV[pk].keyLike && !AI_PROV[pk].keyLike.test(v) && !await confirmBox('Ключ не схожий на ключ ' + AI_PROV[pk].name + '. Все одно зберегти?', 'Зберегти', false)) return false;
-  toast('Перевіряю ключ…');
-  try { await AI_PROV[pk].chat(v, aiModel(pk), 'Відповідай одним словом.', [{ r: 'u', t: 'Скажи «так».' }]); }
+  if (!v) { toast(_t('Встав ключ')); return false; }
+  if (AI_PROV[pk].keyLike && !AI_PROV[pk].keyLike.test(v) && !await confirmBox(_t('Ключ не схожий на ключ ') + AI_PROV[pk].name + _t('. Все одно зберегти?'), _t('Зберегти'), false)) return false;
+  toast(_t('Перевіряю ключ…'));
+  try { await AI_PROV[pk].chat(v, aiModel(pk), _t('Відповідай одним словом.'), [{ r: 'u', t: _t('Скажи «так».') }]); }
   catch (e) {
     if (e.code === 'model' && AI_PROV[pk].models) { const ok = await aiPickModel(pk, v); if (!ok) { toast(e.message); return false; } }
     else if (e.code !== 'limit') { toast(e.message); return false; }
   }
   lsSet(aiKeyLs(pk), v);
-  if (AI_PROV[pk].paid) { toast('Claude додано. Обери його в «Налаштування → Сервіс», коли захочеш'); return true; }
-  lsSet('aiProv', pk); toast('Ключ збережено. Можна питати!'); return true;
+  if (AI_PROV[pk].paid) { toast(_t('Claude додано. Обери його в «Налаштування → Сервіс», коли захочеш')); return true; }
+  lsSet('aiProv', pk); toast(_t('Ключ збережено. Можна питати!')); return true;
 }
 // якщо стандартна модель зникла, беремо першу придатну зі списку провайдера
 async function aiPickModel(pk, key) {
@@ -5660,23 +5662,23 @@ async function aiAsk(q) {
   try { ans = await AI_PROV[pk].chat(key, aiModel(pk), AI_SYS(aiContext()), hist); }
   catch (e) {
     if (e.code === 'model' && AI_PROV[pk].models && await aiPickModel(pk, key)) { try { ans = await AI_PROV[pk].chat(key, aiModel(pk), AI_SYS(aiContext()), hist); } catch (e2) { err = e2.message; } }
-    else err = e.message + (e.code === 'limit' && aiList().some(([k]) => k !== pk && aiKey(k)) ? ' Або перемкнися на інший сервіс у налаштуваннях.' : '');
+    else err = e.message + (e.code === 'limit' && aiList().some(([k]) => k !== pk && aiKey(k)) ? _t(' Або перемкнися на інший сервіс у налаштуваннях.') : '');
   }
-  const A = aiChat(); A.push(err || !ans ? { r: 'a', t: err || 'Відповідь порожня. Спробуй ще раз.', err: 1, at: now() } : { r: 'a', t: ans, p: pk, at: now() }); aiChatSave(A);
+  const A = aiChat(); A.push(err || !ans ? { r: 'a', t: err || _t('Відповідь порожня. Спробуй ще раз.'), err: 1, at: now() } : { r: 'a', t: ans, p: pk, at: now() }); aiChatSave(A);
   ui.aiBusy = false; if (ui.view === 'book' && ui.book === 'advisor') { render(); aiScroll(); }
 }
 function aiScroll() { const c = $('#aichat'); if (c && c.lastElementChild) c.lastElementChild.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
 function aiSettings() {
   const pk = aiProvK(), on = aiCtxOn();
-  const sh = openSheet(`${sheetHead('Порадник: налаштування')}<div class="sb">
+  const sh = openSheet(_t`${sheetHead(_t('Порадник: налаштування'))}<div class="sb">
     <div class="fld"><span>Сервіс</span><div class="chips">${aiList().map(([k, p]) => `<button type="button" class="chip${k === pk ? ' on' : ''}" data-aip="${k}">${esc(p.name)}${aiKey(k) ? ' ✓' : ''}</button>`).join('')}</div></div>
     <label class="fld"><span>Модель (${esc(AI_PROV[pk].name)})</span><select class="in" id="aiMod"><option>${esc(aiModel(pk))}</option></select></label>
-    ${AI_PROV[pk].models ? '<button type="button" class="btn" data-aimods>Завантажити список моделей</button>' : ''}
+    ${AI_PROV[pk].models ? _t('<button type="button" class="btn" data-aimods>Завантажити список моделей</button>') : ''}
     <div class="fld"><span>Що бачить Порадник</span><div class="chips" style="flex-wrap:wrap">${AI_CTX.map(([k, n]) => `<button type="button" class="chip${aiCtxHas(k) ? ' on' : ''}" data-aictx="${k}">${n}</button>`).join('')}</div></div>
     <button type="button" class="btn" data-aipeek>Показати, що надсилається</button>
     <p class="qhint" style="margin:6px 0">Надсилається лише коротке текстове зведення й твоє запитання. Фото, контакти, «Мої дані» й ключі не надсилаються ніколи.</p>
-    <button type="button" class="btn" data-aiclaude>${aiKey('claude') ? 'Платний Claude: ключ, видалення' : 'Підключити платний Claude (необовʼязково)'}</button>
-    ${AI_PROV[pk].paid ? '' : `<button type="button" class="btn" data-aidelkey style="color:var(--acc)">Видалити ключ ${esc(AI_PROV[pk].name)}</button>`}</div>
+    <button type="button" class="btn" data-aiclaude>${aiKey('claude') ? _t('Платний Claude: ключ, видалення') : _t('Підключити платний Claude (необовʼязково)')}</button>
+    ${AI_PROV[pk].paid ? '' : _t`<button type="button" class="btn" data-aidelkey style="color:var(--acc)">Видалити ключ ${esc(AI_PROV[pk].name)}</button>`}</div>
     <div class="btns"><button class="btn pri" data-close>Готово</button></div>`, { onClose: () => render() });
   bindClose(sh);
   const sel = sh.querySelector('#aiMod'); sel.onchange = () => lsSet('aiModel_' + pk, sel.value);
@@ -5684,10 +5686,10 @@ function aiSettings() {
     const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.aip) { lsSet('aiProv', d.aip); closeSheet(); if (aiKey(d.aip)) aiSettings(); }
     else if (d.aictx) { const o = aiCtxOn(); o[d.aictx] = !aiCtxHas(d.aictx); lsSet('aiCtx', JSON.stringify(o)); b.classList.toggle('on'); }
-    else if ('aimods' in d) { b.disabled = true; b.textContent = 'Завантажую…'; try { const L = await AI_PROV[pk].models(aiKey(pk)); const cur = aiModel(pk); sel.innerHTML = [...new Set([cur, ...L])].map(m => `<option${m === cur ? ' selected' : ''}>${esc(m)}</option>`).join(''); b.textContent = `Моделей: ${L.length}. Обери вище`; } catch (e) { toast(e.message); b.textContent = 'Завантажити список моделей'; b.disabled = false; } }
-    else if ('aipeek' in d) { const s2 = openSheet(`${sheetHead('Що бачить Порадник')}<div class="sb"><pre class="aipeek">${esc(aiContext())}</pre></div><div class="btns"><button class="btn pri" data-close>Закрити</button></div>`, { full: true }); bindClose(s2); }
+    else if ('aimods' in d) { b.disabled = true; b.textContent = _t('Завантажую…'); try { const L = await AI_PROV[pk].models(aiKey(pk)); const cur = aiModel(pk); sel.innerHTML = [...new Set([cur, ...L])].map(m => `<option${m === cur ? ' selected' : ''}>${esc(m)}</option>`).join(''); b.textContent = _t`Моделей: ${L.length}. Обери вище`; } catch (e) { toast(e.message); b.textContent = _t('Завантажити список моделей'); b.disabled = false; } }
+    else if ('aipeek' in d) { const s2 = openSheet(_t`${sheetHead(_t('Що бачить Порадник'))}<div class="sb"><pre class="aipeek">${esc(aiContext())}</pre></div><div class="btns"><button class="btn pri" data-close>Закрити</button></div>`, { full: true }); bindClose(s2); }
     else if ('aiclaude' in d) { closeSheet(); aiClaudeSheet(); }
-    else if ('aidelkey' in d) { if (await confirmBox('Видалити ключ з цього телефона?', 'Видалити')) { lsSet(aiKeyLs(pk), null); closeSheet(); toast('Ключ видалено'); } }
+    else if ('aidelkey' in d) { if (await confirmBox(_t('Видалити ключ з цього телефона?'), _t('Видалити'))) { lsSet(aiKeyLs(pk), null); closeSheet(); toast(_t('Ключ видалено')); } }
   });
 }
 document.addEventListener('click', async e => {
@@ -5699,19 +5701,19 @@ document.addEventListener('click', async e => {
   else if ('aiclaude' in d) aiClaudeSheet();
   else if (d.aiq) aiAsk(d.aiq);
   else if ('aisend' in d) aiAsk($('#aiIn')?.value);
-  else if ('aiclear' in d) { if (await confirmBox('Стерти розмову з Порадником?', 'Стерти')) { lsSet('aiChat', null); render(); } }
-  else if (d.aicopy) { const m = aiChat()[+d.aicopy]; if (m) { try { await navigator.clipboard.writeText(m.t); toast('Скопійовано'); } catch (er) { toast('Не вдалося скопіювати'); } } }
+  else if ('aiclear' in d) { if (await confirmBox(_t('Стерти розмову з Порадником?'), _t('Стерти'))) { lsSet('aiChat', null); render(); } }
+  else if (d.aicopy) { const m = aiChat()[+d.aicopy]; if (m) { try { await navigator.clipboard.writeText(m.t); toast(_t('Скопійовано')); } catch (er) { toast(_t('Не вдалося скопіювати')); } } }
   else if ('aimic' in d) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition, i = $('#aiIn'); if (!SR || !i) return;
-    const r = new SR(); r.lang = 'uk-UA'; r.interimResults = false; el.classList.add('live');
+    const r = new SR(); r.lang = LOC; r.interimResults = false; el.classList.add('live');
     r.onresult = ev => { i.value = (i.value ? i.value.trim() + ' ' : '') + ev.results[0][0].transcript.trim(); ui.aiDraft = i.value; };
-    r.onend = () => el.classList.remove('live'); r.onerror = ev => { el.classList.remove('live'); toast(ev.error === 'not-allowed' ? 'Немає доступу до мікрофона' : 'Не почув, спробуй ще'); };
+    r.onend = () => el.classList.remove('live'); r.onerror = ev => { el.classList.remove('live'); toast(ev.error === 'not-allowed' ? _t('Немає доступу до мікрофона') : _t('Не почув, спробуй ще')); };
     try { r.start(); } catch (er) { el.classList.remove('live'); }
   }
 });
 document.addEventListener('input', e => { if (e.target.id === 'aiIn') ui.aiDraft = e.target.value; });
 document.addEventListener('keydown', e => { if (e.target.id === 'aiIn' && e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches) { e.preventDefault(); aiAsk(e.target.value); } });
-GUIDE.push(['Порадник', `<p>У Книзі стрічка <b>Порадник</b>: чат зі штучним інтелектом. Він бачить коротке зведення справ, цілей, настрою (і, якщо дозволиш, щоденника) та радить, що робити.</p>
+GUIDE.push([_t('Порадник'), _t`<p>У Книзі стрічка <b>Порадник</b>: чат зі штучним інтелектом. Він бачить коротке зведення справ, цілей, настрою (і, якщо дозволиш, щоденника) та радить, що робити.</p>
   <p>Безкоштовно з твоїм особистим ключем <b>Gemini</b> (aistudio.google.com/apikey) або <b>Groq</b> (console.groq.com/keys). Покрокова інструкція є на самій сторінці. Ключ зберігається лише на цьому телефоні й не потрапляє в резервну копію.</p>
   <p>За бажанням можна підключити платний <b>Claude</b>: Порадник → «Маю платний ключ Claude». Його оплата окрема від підписки, з балансу в консолі Anthropic. Без ключа Claude неактивний.</p>
   <p>Порадник нічого не змінює сам: якщо порадить справу, додай її звичайним способом.</p>`]);
@@ -5722,13 +5724,13 @@ GUIDE.push(['Порадник', `<p>У Книзі стрічка <b>Порадн
 const decorOn = () => lsGet('treeDecor', '1') !== '0';
 const festive = (d = new Date()) => d.getMonth() === 11 || d.getMonth() === 0;
 const TREES = [
-  { k: 'oak', n: 'Дуб', h: 'фото, малюнок або «дерево життя»',
+  { k: 'oak', n: _t('Дуб'), h: _t('фото, малюнок або «дерево життя»'),
     icon: `<path d="M30 54v-14" stroke="#6a4524" stroke-width="5" stroke-linecap="round"/><path d="M14 34c-6-8 0-18 9-17c3-7 15-8 19-1c9-1 13 10 7 17c3 7-5 12-12 9c-4 4-13 4-16-1c-7 2-12-4-7-7z" fill="#5d7a34"/><path d="M22 22c4-2 8-2 11 1M36 28c3-1 6 0 8 2" stroke="#7d9a44" stroke-width="2" fill="none" stroke-linecap="round"/>` },
-  { k: 'spruce', n: 'Ялинка', h: 'зимова, на Новий рік з іграшками', draw: () => spruceSvg(), geo: () => OAK.sprGeo,
+  { k: 'spruce', n: _t('Ялинка'), h: _t('зимова, на Новий рік з іграшками'), draw: () => spruceSvg(), geo: () => OAK.sprGeo,
     icon: `<path d="M30 6l-9 13h5l-11 14h6l-13 15h44l-13-15h6l-11-14h5z" fill="#2f6b3a"/><path d="M30 6l9 13h-5l11 14h-6l13 15h-22z" fill="#4f8a4a" opacity=".6"/><path d="M30 48v8" stroke="#6a4524" stroke-width="5"/><circle cx="24" cy="30" r="2.4" fill="#c8372d"/><circle cx="36" cy="40" r="2.4" fill="#e0b040"/><path d="M30 1l1.6 3.4 3.6.4-2.7 2.4.8 3.6-3.3-1.9-3.3 1.9.8-3.6-2.7-2.4 3.6-.4z" fill="#e0b040"/>` },
-  { k: 'sakura', n: 'Сакура', soon: true, icon: `<path d="M30 56v-16q-2-6-8-9M30 40q3-5 9-7" stroke="#5a3a2c" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="18" cy="26" r="10" fill="#f3c6d6"/><circle cx="32" cy="20" r="12" fill="#f7d6e2"/><circle cx="44" cy="28" r="9" fill="#efb8cc"/>` },
-  { k: 'baobab', n: 'Баобаб', soon: true, icon: `<path d="M22 56q2-16 0-30h16q-2 14 0 30z" fill="#9a7458"/><path d="M22 26q-8-6-14-4M24 24q-2-8 2-12M36 24q4-7 2-12M38 26q8-6 14-4" stroke="#9a7458" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="30" cy="14" rx="22" ry="5" fill="#6f8a3c"/>` },
-  { k: 'sequoia', n: 'Секвоя', soon: true, icon: `<path d="M28 56V20h4v36z" fill="#8a4a2a"/><path d="M30 4c-5 10-8 22-9 40h18c-1-18-4-30-9-40z" fill="#3f5a25"/><path d="M30 4c3 10 6 22 9 40h-7z" fill="#5d7a34" opacity=".7"/>` }
+  { k: 'sakura', n: _t('Сакура'), soon: true, icon: `<path d="M30 56v-16q-2-6-8-9M30 40q3-5 9-7" stroke="#5a3a2c" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="18" cy="26" r="10" fill="#f3c6d6"/><circle cx="32" cy="20" r="12" fill="#f7d6e2"/><circle cx="44" cy="28" r="9" fill="#efb8cc"/>` },
+  { k: 'baobab', n: _t('Баобаб'), soon: true, icon: `<path d="M22 56q2-16 0-30h16q-2 14 0 30z" fill="#9a7458"/><path d="M22 26q-8-6-14-4M24 24q-2-8 2-12M36 24q4-7 2-12M38 26q8-6 14-4" stroke="#9a7458" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="30" cy="14" rx="22" ry="5" fill="#6f8a3c"/>` },
+  { k: 'sequoia', n: _t('Секвоя'), soon: true, icon: `<path d="M28 56V20h4v36z" fill="#8a4a2a"/><path d="M30 4c-5 10-8 22-9 40h18c-1-18-4-30-9-40z" fill="#3f5a25"/><path d="M30 4c3 10 6 22 9 40h-7z" fill="#5d7a34" opacity=".7"/>` }
 ];
 const treeKind = () => { const t = lsGet('treeKind', 'oak'); const e = TREES.find(x => x.k === t && !x.soon); return e ? e.k : 'oak'; };
 const TREE = () => TREES.find(x => x.k === treeKind());
@@ -5830,7 +5832,7 @@ function spruceSvg() {
   }
   const [back, front] = weatherLayers(wx, night, R);
   const ground = snowy ? `<path d="M20 246q90-10 180-6t180 4v8H20z" fill="#fbfbf7" opacity=".9"/>` : `<path d="M30 244q60-8 120-3t120 2 100-1" stroke="var(--leaf)" stroke-width="2" fill="none" opacity=".5"/>`;
-  return `<svg class="oak spruce" id="oak" viewBox="-20 -6 440 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Ялинка. Торкнись, щоб подув вітер">
+  return _t`<svg class="oak spruce" id="oak" viewBox="-20 -6 440 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Ялинка. Торкнись, щоб подув вітер">
     <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#173a24"/><stop offset=".45" stop-color="#2a5e36"/><stop offset="1" stop-color="#4f8a4a"/></linearGradient>
     <linearGradient id="sps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
     <linearGradient id="spsn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dfe8f0"/></linearGradient>
@@ -5845,18 +5847,18 @@ function spruceSvg() {
 
 /* «Вигляд дерева»: which tree, its look, clean or decorated (animal, month scene, things under the tree) */
 function oakPicker() {
-  const sh = openSheet(`${sheetHead('Вигляд дерева')}<div class="sb"><div class="treepick"></div></div>`);
+  const sh = openSheet(`${sheetHead(_t('Вигляд дерева'))}<div class="sb"><div class="treepick"></div></div>`);
   sh.querySelector('[data-close]').onclick = closeSheet;
   const box = sh.querySelector('.treepick');
   const draw = () => {
     const tk = treeKind(), cur = oakMode(), dec = decorOn(), pk = petKind(), on = underSet();
     const prev = k => k === 'photo' ? `<img src="img/oak-morning.webp" alt="">` : k === 'drawn' ? `<span class="pvtxt">🌳</span>` : oakSchema(k, { mini: true, grow: .7 });
-    box.innerHTML = `<h3>Дерево</h3><div class="treekinds">${TREES.map(t => `<button class="tk${t.k === tk ? ' on' : ''}${t.soon ? ' soon' : ''}" data-tk="${t.k}"${t.soon ? ' disabled' : ''}><svg viewBox="0 0 60 60" aria-hidden="true">${t.icon}</svg><b>${t.n}</b>${t.soon ? '<small>скоро</small>' : ''}</button>`).join('')}</div>
-      ${tk === 'oak' ? `<h3>Вигляд дуба</h3><div class="oakpick">${OAK_MODES.map(([k, n, h]) => `<button class="opk${k === cur ? ' on' : ''}" data-opk="${k}"><span class="pv">${prev(k)}</span><b>${n}${k === 'ring' ? ' <i>раджу</i>' : ''}</b><small>${h}</small></button>`).join('')}</div>` : `<p class="qhint">${esc(TREE().h || '')}</p>`}
+    box.innerHTML = _t`<h3>Дерево</h3><div class="treekinds">${TREES.map(t => `<button class="tk${t.k === tk ? ' on' : ''}${t.soon ? ' soon' : ''}" data-tk="${t.k}"${t.soon ? ' disabled' : ''}><svg viewBox="0 0 60 60" aria-hidden="true">${t.icon}</svg><b>${t.n}</b>${t.soon ? _t('<small>скоро</small>') : ''}</button>`).join('')}</div>
+      ${tk === 'oak' ? _t`<h3>Вигляд дуба</h3><div class="oakpick">${OAK_MODES.map(([k, n, h]) => `<button class="opk${k === cur ? ' on' : ''}" data-opk="${k}"><span class="pv">${prev(k)}</span><b>${n}${k === 'ring' ? _t(' <i>раджу</i>') : ''}</b><small>${h}</small></button>`).join('')}</div>` : `<p class="qhint">${esc(TREE().h || '')}</p>`}
       <h3>Прикраси</h3><div class="decsw">
         <button class="dcs${dec ? '' : ' on'}" data-dec="0"><b>Чисте дерево</b><small>лише дерево і погода, без тваринки й предметів</small></button>
-        <button class="dcs${dec ? ' on' : ''}" data-dec="1"><b>З прикрасами</b><small>${tk === 'spruce' ? 'іграшки й гірлянда на свята, ' : ''}тваринка, сцена місяця, предмети під деревом</small></button></div>
-      ${dec ? `<h3>Тваринка</h3><div class="chips" style="flex-wrap:wrap">${PETS.map(([k, n]) => `<button class="chip${k === pk ? ' on' : ''}" data-opet="${k}">${n}</button>`).join('')}</div>
+        <button class="dcs${dec ? ' on' : ''}" data-dec="1"><b>З прикрасами</b><small>${tk === 'spruce' ? _t('іграшки й гірлянда на свята, ') : ''}тваринка, сцена місяця, предмети під деревом</small></button></div>
+      ${dec ? _t`<h3>Тваринка</h3><div class="chips" style="flex-wrap:wrap">${PETS.map(([k, n]) => `<button class="chip${k === pk ? ' on' : ''}" data-opet="${k}">${n}</button>`).join('')}</div>
       <p class="qhint">Тваринка радіє зробленим справам, засинає вночі, підбадьорює, коли настрій важкий. Торкнись її, і вона щось скаже.</p>
       <label class="oset"><input type="checkbox" data-oscene ${sceneOn() ? 'checked' : ''}> Сцена місяця: ${esc(MONTH_LOOK[new Date().getMonth()].n)}</label>
       <label class="oset"><input type="checkbox" data-ounder ${underOn() ? 'checked' : ''}> Предмети під деревом (відкривають розділи)</label>
@@ -5887,12 +5889,12 @@ function oakPicker() {
    html[data-style] (немає = казковий). Кольори, шрифти й рамки в CSS (index.html, блок «Стилі застосунку»),
    тут: реєстр, іконки нижньої панелі, лінійні іконки під деревом, свої дерева (нейромережа, графік росту). */
 const STYLES = [
-  { k: 'fairy', n: 'Казковий', h: 'дуб, стара книга, пергамент', tree: 'oak',
-    pv: `<rect width="120" height="64" fill="#efe4cb"/><rect x="6" y="6" width="108" height="52" rx="8" fill="#faf3e3" stroke="#dccbab"/><path d="M60 54V38" stroke="#5a3a1c" stroke-width="4" stroke-linecap="round"/><path d="M40 34c-8-6-2-16 7-14c2-7 14-9 18-2c9-2 14 8 8 14c3 7-6 10-12 7c-5 4-13 3-15-1c-6 2-10-1-6-4z" fill="#5d7a34"/><text x="12" y="20" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#2b1d12">Аа</text>` },
-  { k: 'cyber', n: 'Кіберпанк', h: 'неон, ШІ, роботи', tree: 'neural',
+  { k: 'fairy', n: _t('Казковий'), h: _t('дуб, стара книга, пергамент'), tree: 'oak',
+    pv: _t`<rect width="120" height="64" fill="#efe4cb"/><rect x="6" y="6" width="108" height="52" rx="8" fill="#faf3e3" stroke="#dccbab"/><path d="M60 54V38" stroke="#5a3a1c" stroke-width="4" stroke-linecap="round"/><path d="M40 34c-8-6-2-16 7-14c2-7 14-9 18-2c9-2 14 8 8 14c3 7-6 10-12 7c-5 4-13 3-15-1c-6 2-10-1-6-4z" fill="#5d7a34"/><text x="12" y="20" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#2b1d12">Аа</text>` },
+  { k: 'cyber', n: _t('Кіберпанк'), h: _t('неон, ШІ, роботи'), tree: 'neural',
     pv: `<rect width="120" height="64" fill="#060a13"/><path d="M0 16h120M0 32h120M0 48h120M24 0v64M48 0v64M72 0v64M96 0v64" stroke="#00e5ff" stroke-opacity=".08"/><path d="M60 56V40l-14-12v-8M60 40l14-12v-10M46 28l-10-6M74 28l10-4" stroke="#00e5ff" stroke-width="1.6" fill="none" style="filter:drop-shadow(0 0 3px #00e5ff)"/><g fill="#ff3ddb" style="filter:drop-shadow(0 0 3px #ff3ddb)"><circle cx="46" cy="20" r="2.6"/><circle cx="74" cy="18" r="2.6"/><circle cx="36" cy="22" r="2"/><circle cx="84" cy="24" r="2"/></g><circle cx="60" cy="40" r="3" fill="#39ff9c"/><text x="8" y="16" font-family="Tektur,sans-serif" font-weight="600" font-size="10" fill="#00e5ff">AI_</text>` },
-  { k: 'biz', n: 'Діловий', h: 'стримано, чисто, по суті', tree: 'growth',
-    pv: `<rect width="120" height="64" fill="#f3f5f8"/><rect x="6" y="6" width="108" height="52" rx="7" fill="#fff" stroke="#e0e4eb"/><g fill="#1e3a5f"><rect x="18" y="38" width="9" height="12" rx="1.5" opacity=".3"/><rect x="32" y="32" width="9" height="18" rx="1.5" opacity=".3"/><rect x="46" y="34" width="9" height="16" rx="1.5" opacity=".3"/><rect x="60" y="26" width="9" height="24" rx="1.5" opacity=".3"/><rect x="74" y="20" width="9" height="30" rx="1.5" opacity=".3"/><rect x="88" y="14" width="9" height="36" rx="1.5"/></g><path d="M20 36L36 30L50 31L64 23L78 17L96 10" stroke="#2e7d5b" stroke-width="2" fill="none"/><text x="12" y="18" font-family="Manrope,sans-serif" font-weight="700" font-size="10" fill="#18212e">Аа</text>` }
+  { k: 'biz', n: _t('Діловий'), h: _t('стримано, чисто, по суті'), tree: 'growth',
+    pv: _t`<rect width="120" height="64" fill="#f3f5f8"/><rect x="6" y="6" width="108" height="52" rx="7" fill="#fff" stroke="#e0e4eb"/><g fill="#1e3a5f"><rect x="18" y="38" width="9" height="12" rx="1.5" opacity=".3"/><rect x="32" y="32" width="9" height="18" rx="1.5" opacity=".3"/><rect x="46" y="34" width="9" height="16" rx="1.5" opacity=".3"/><rect x="60" y="26" width="9" height="24" rx="1.5" opacity=".3"/><rect x="74" y="20" width="9" height="30" rx="1.5" opacity=".3"/><rect x="88" y="14" width="9" height="36" rx="1.5"/></g><path d="M20 36L36 30L50 31L64 23L78 17L96 10" stroke="#2e7d5b" stroke-width="2" fill="none"/><text x="12" y="18" font-family="Manrope,sans-serif" font-weight="700" font-size="10" fill="#18212e">Аа</text>` }
 ];
 const appStyle = () => { const s = lsGet('appStyle', 'fairy'); return STYLES.some(x => x.k === s) ? s : 'fairy'; };
 const lineSvg = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
@@ -5918,7 +5920,7 @@ const UNDER_LINE = {
   contacts: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/>',
   mood: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.3c1.8 2 5.2 2 7 0M9 9.6v.2M15 9.6v.2"/>'
 };
-const CYBER_UNDER = { money: 'Кошти', diary: 'Лог', goals: 'Цілі', trips: 'Маршрути', contacts: 'Контакти', mood: 'Стан' };
+const CYBER_UNDER = { money: _t('Кошти'), diary: _t('Лог'), goals: _t('Цілі'), trips: _t('Маршрути'), contacts: _t('Контакти'), mood: _t('Стан') };
 let navFairy = null;
 function applyStyle() {
   const s = appStyle(), root = document.documentElement;
@@ -5936,7 +5938,7 @@ function setStyle(k) {
   const st = STYLES.find(x => x.k === k); if (st) lsSet('treeKind', st.tree === 'oak' ? null : st.tree);
   applyTheme(); render();
 }
-const stylePickHtml = () => `<div class="fld"><span>Стиль застосунку</span><div class="stpick">${STYLES.map(s => `<button data-style-k="${s.k}" class="${appStyle() === s.k ? 'on' : ''}"><span class="sv"><svg viewBox="0 0 120 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s.pv}</svg></span>${s.n}<small>${s.h}</small></button>`).join('')}</div></div>`;
+const stylePickHtml = () => _t`<div class="fld"><span>Стиль застосунку</span><div class="stpick">${STYLES.map(s => `<button data-style-k="${s.k}" class="${appStyle() === s.k ? 'on' : ''}"><span class="sv"><svg viewBox="0 0 120 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s.pv}</svg></span>${s.n}<small>${s.h}</small></button>`).join('')}</div></div>`;
 { const mm = moreMenu; moreMenu = function () {
   mm();
   const th = document.querySelector('.sheet [data-th]'); const fld = th && th.closest('.fld'); if (!fld) return;
@@ -5944,7 +5946,18 @@ const stylePickHtml = () => `<div class="fld"><span>Стиль застосун�
   document.querySelectorAll('.sheet [data-style-k]').forEach(b => b.onclick = () => {
     setStyle(b.dataset.styleK);
     document.querySelectorAll('.sheet [data-style-k]').forEach(x => x.classList.toggle('on', x === b));
-    toast(`Стиль: ${STYLES.find(x => x.k === b.dataset.styleK).n}`);
+    toast(_t`Стиль: ${STYLES.find(x => x.k === b.dataset.styleK).n}`);
+  });
+}; }
+/* мова інтерфейсу: вибір у меню, над стилем; зміна перезавантажує застосунок */
+const LANG_LIST = [['uk', 'Українська'], ['ru', 'Русский'], ['en', 'English'], ['de', 'Deutsch']];
+{ const mm = moreMenu; moreMenu = function () {
+  mm();
+  const st = document.querySelector('.sheet .stpick'); const fld = st ? st.closest('.fld') : (document.querySelector('.sheet [data-th]') || {}).closest?.('.fld'); if (!fld) return;
+  fld.insertAdjacentHTML('beforebegin', `<div class="fld"><span>${LANG === 'en' ? 'Language' : _t('Мова') + ' · Language'}</span><div class="chips" style="flex-wrap:wrap">${LANG_LIST.map(([k, n]) => `<button class="chip${LANG === k ? ' on' : ''}" data-lang-k="${k}">${n}</button>`).join('')}</div></div>`);
+  document.querySelectorAll('.sheet [data-lang-k]').forEach(b => b.onclick = () => {
+    if (b.dataset.langK === LANG) return;
+    lsSet('lang', b.dataset.langK); location.reload();
   });
 }; }
 $('#moreBtn').onclick = moreMenu;
@@ -5958,7 +5971,7 @@ $('#moreBtn').onclick = moreMenu;
 function plainPick(box) {
   box.querySelectorAll('[data-opet]').forEach(b => { const c = b.closest('.chips'); const h = c.previousElementSibling, n = c.nextElementSibling; if (h && h.tagName === 'H3') h.remove(); if (n && n.matches('.qhint')) n.remove(); c.remove(); });
   const sc = box.querySelector('[data-oscene]'); if (sc) sc.closest('label').remove();
-  box.querySelectorAll('.dcs small').forEach((x, i) => x.textContent = i ? 'з плитками розділів під деревом' : 'лише дерево');
+  box.querySelectorAll('.dcs small').forEach((x, i) => x.textContent = i ? _t('з плитками розділів під деревом') : _t('лише дерево'));
 }
 /* у деревах стилів немає тваринки й сцени місяця: вони «чисті» за задумом */
 { const od = oakDecor; oakDecor = function (svg) { if (TREE().plain) { OAK.fallKind = null; OAK.fallCols = null; OAK.fallEvery = 0; return svg; } return od(svg); }; }
@@ -6010,7 +6023,7 @@ function neuralSvg() {
   const roots = [[-1, 60, 10], [1, 70, 6], [-1, 110, 16], [1, 120, 14], [-1, 30, 4], [1, 34, 3]].map(([s, len, dy]) =>
     `<path d="M${200 + s * 4} 236v${4 + dy * .3}h${s * len * .4}l${s * 6} ${P(dy * .4)}h${s * len * .6}" /><circle cx="${P(200 + s * (4 + len + 6))}" cy="${P(240 + dy * .7)}" r="2.2" fill="var(--card)"/>`).join('');
   const dark = isDark();
-  return `<svg class="oak neural" id="oak" viewBox="-20 -6 440 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Нейромережа. Торкнись, щоб пробіг імпульс">
+  return _t`<svg class="oak neural" id="oak" viewBox="-20 -6 440 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Нейромережа. Торкнись, щоб пробіг імпульс">
     <defs><filter id="nng" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${dark ? 2.4 : 1.2}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <radialGradient id="nnbg"><stop offset="0" stop-color="var(--leather)" stop-opacity="${dark ? .16 : .08}"/><stop offset="1" stop-color="var(--leather)" stop-opacity="0"/></radialGradient></defs>
     <circle cx="200" cy="120" r="150" fill="url(#nnbg)"/>
@@ -6043,7 +6056,7 @@ function growthSvg() {
   const [lx, ly] = pts[pts.length - 1];
   const ch = prev ? Math.round((sum - prev) / prev * 100) : sum ? 100 : 0;
   const lbl = d => { const dd = parseD(d); return dd.getDate() + '.' + pad(dd.getMonth() + 1); };
-  return `<svg class="oak growth" id="oak" viewBox="0 -6 400 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Графік росту: виконано ${sum} справ за 14 днів">
+  return _t`<svg class="oak growth" id="oak" viewBox="0 -6 400 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Графік росту: виконано ${sum} справ за 14 днів">
     <defs><linearGradient id="grA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--leaf)" stop-opacity=".22"/><stop offset="1" stop-color="var(--leaf)" stop-opacity="0"/></linearGradient></defs>
     <text x="${x0}" y="22" font-size="12" font-weight="600" fill="var(--mute)" letter-spacing=".06em">ВИКОНАНО ЗА 14 ДНІВ</text>
     <text x="${x0}" y="52" font-family="var(--serif)" font-size="30" font-weight="700" fill="var(--ink)">${sum}</text>
@@ -6056,9 +6069,9 @@ function growthSvg() {
     <g id="falls"></g></svg>`;
 }
 TREES.splice(2, 0,
-  { k: 'neural', n: 'Нейромережа', h: 'світляна мережа: вузли загоряються від зроблених справ, імпульси біжать до верхівок', plain: true, draw: () => neuralSvg(), geo: () => ({ x0: 0, x1: 400, gy: 244, tx: 200, fork: [200, 170], sky: 10, k: 1 }),
+  { k: 'neural', n: _t('Нейромережа'), h: _t('світляна мережа: вузли загоряються від зроблених справ, імпульси біжать до верхівок'), plain: true, draw: () => neuralSvg(), geo: () => ({ x0: 0, x1: 400, gy: 244, tx: 200, fork: [200, 170], sky: 10, k: 1 }),
     icon: `<rect width="60" height="60" rx="8" fill="#0c1322"/><path d="M30 52V36l-10-8v-8M30 36l10-8V18M20 28l-8-4M40 28l8-6" stroke="#00e5ff" stroke-width="2" fill="none"/><g fill="#ff3ddb"><circle cx="20" cy="18" r="3"/><circle cx="40" cy="16" r="3"/><circle cx="12" cy="24" r="2.4"/><circle cx="48" cy="22" r="2.4"/></g><circle cx="30" cy="36" r="3.2" fill="#39ff9c"/>` },
-  { k: 'growth', n: 'Графік росту', h: 'стовпчики виконаних справ за 14 днів і лінія наростаючого підсумку', plain: true, draw: () => growthSvg(), geo: () => ({ x0: 0, x1: 400, gy: 232, tx: 200, fork: [200, 170], sky: 10, k: 1 }),
+  { k: 'growth', n: _t('Графік росту'), h: _t('стовпчики виконаних справ за 14 днів і лінія наростаючого підсумку'), plain: true, draw: () => growthSvg(), geo: () => ({ x0: 0, x1: 400, gy: 232, tx: 200, fork: [200, 170], sky: 10, k: 1 }),
     icon: `<rect width="60" height="60" rx="8" fill="#fff" stroke="#e0e4eb"/><g fill="#1e3a5f"><rect x="10" y="38" width="7" height="12" rx="1.5" opacity=".3"/><rect x="21" y="32" width="7" height="18" rx="1.5" opacity=".3"/><rect x="32" y="26" width="7" height="24" rx="1.5" opacity=".3"/><rect x="43" y="16" width="7" height="34" rx="1.5"/></g><path d="M12 34L24 28L36 22L48 11" stroke="#2e7d5b" stroke-width="2.4" fill="none" stroke-linecap="round"/>` });
 
 boot();
