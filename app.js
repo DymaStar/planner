@@ -378,14 +378,7 @@ function oakSchema(v, opt = {}) {
     ${hollow.replace('<g class="owl"', '<g class="owl" fill="var(--gold)"')}
     <g fill="var(--gold)">${fr}</g>${snow ? `<g fill="currentColor" opacity=".5">${snow}</g>` : ''}${opt.mini ? '' : '<g id="falls"></g>'}</svg>`;
 }
-function oakPicker() {
-  const cur = oakMode();
-  const prev = k => k === 'photo' ? `<img src="img/oak-morning.webp" alt="">` : k === 'drawn' ? `<span class="pvtxt">🌳</span>` : oakSchema(k, { mini: true, grow: .7 });
-  const sh = openSheet(`${sheetHead('Вигляд дуба')}<div class="sb"><div class="oakpick">${OAK_MODES.map(([k, n, h]) => `<button class="opk${k === cur ? ' on' : ''}" data-opk="${k}"><span class="pv">${prev(k)}</span><b>${n}${k === 'ring' ? ' <i>раджу</i>' : ''}</b><small>${h}</small></button>`).join('')}</div>
-    <p style="color:var(--mute);font-size:14px;margin:12px 2px 0">Дерево росте від виконаних справ, змінюється з порою року, а кожна виконана сьогодні справа додає золоте зерно на крону.</p></div>`);
-  sh.querySelector('[data-close]').onclick = closeSheet;
-  sh.querySelectorAll('[data-opk]').forEach(b => b.onclick = () => { lsSet('oakMode', b.dataset.opk); closeSheet(); render(); startOak(); });
-}
+/* oakPicker(): «Вигляд дерева» sheet, see the tree block near the end */
 
 /* ---------- weather over the oak (Open-Meteo, no key) ---------- */
 function weatherNow() { try { const w = JSON.parse(lsGet('wx', 'null')); return w && Date.now() - w.at < 6 * 3600e3 ? w : null; } catch (e) { return null; } }
@@ -435,7 +428,7 @@ function weatherLayers(wx, night, R) {
   return [back, front];
 }
 function dropLeaf(n = 1) {
-  const g = document.getElementById('falls'); if (!g || !OAK.tips.length) return;
+  const g = document.getElementById('falls'); if (!g || !OAK.tips.length || OAK.noFall) return;
   for (let i = 0; i < n; i++) {
     if (g.childElementCount > 14) return;
     const [x, y] = OAK.tips[(Math.random() * OAK.tips.length) | 0];
@@ -617,7 +610,7 @@ function vToday() {
   return `<div class="page"><div class="hero"><div><b>${d.getDate()} ${MONTHS_G[d.getMonth()]}</b><span>${WDL[d.getDay()]}</span></div>
     <div class="tally">${left ? `залишилось: ${left}` : todays.length ? 'усе зроблено' : 'тиха сторінка'}${doneToday ? `<br>виконано: ${doneToday}` : ''}
     <br><button class="wxchip" data-wx>${(w => w ? `${w.temp > 0 ? '+' : ''}${w.temp}° · ${WX_NAME[w.kind]}` : 'погода?')(weatherNow())}</button></div></div>
-    <div class="oakwrap">${oakDecor(oakSvg())}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дуба">${(OAK_MODES.find(x => x[0] === oakMode()) || [])[1]} ▾</button></div>${underOak()}</div>
+    <div class="oakwrap">${oakDecor(oakSvg())}<button class="oaktog" data-oakmode aria-label="Змінити вигляд дерева">${treeLabel()} ▾</button></div>${underOak()}</div>
     ${quickToday()}
     ${typeof wisdomToday === 'function' ? wisdomToday() : ''}
     ${overdue.length ? `<h2 style="color:var(--acc)">Прострочені</h2>${listOr(overdue.map(x => taskRow(x)), '')}` : ''}
@@ -1497,6 +1490,7 @@ function moreMenu() {
     <button data-m="alarm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5l3-2.5M20 5l-3-2.5"/></svg>Будильник${(n => n ? ' · ' + n : '')(almNextTxt().split(',')[0])}</button>
     <button data-m="bookmarks">${ICON.task}Закладки: звички, покупки, фінанси, авто, дні народження, важливі дати, щоденник</button>
     <button data-m="sections">${ICON.note}Розділи</button>
+    <button data-m="tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-6M7 15a5 5 0 0 1-1-9.6A5 5 0 0 1 15 4a5 5 0 0 1 3 9 4 4 0 0 1-6 2 4 4 0 0 1-5 0z"/></svg>Вигляд дерева: дуб чи ялинка, прикраси, тваринка</button>
     <div class="fld"><span>Тема</span><div class="chips">${[['', 'Як у системі'], ['light', 'Світла'], ['dark', 'Темна']].map(([k, n]) => `<button class="chip${th === k ? ' on' : ''}" data-th="${k}">${n}</button>`).join('')}</div></div>
     <button data-m="photo">${ICON.cam}Справи з фото: розпізнавання${phMode() === 'claude' ? ' · Claude' : ''}</button>
     <button data-m="gcal">${ICON.event}Google Календар${gConnected() ? ' · увімкнено' : ''}</button>
@@ -1509,6 +1503,7 @@ function moreMenu() {
   sh.querySelector('[data-m=alarm]').onclick = () => { closeSheet(); alarmSheet(); };
   sh.querySelector('[data-m=guide]').onclick = () => { closeSheet(); guideSheet(); };
   sh.querySelector('[data-m=bookmarks]').onclick = () => { closeSheet(); ui.plug = null; go('bookmarks'); };
+  sh.querySelector('[data-m=tree]').onclick = () => { closeSheet(); oakPicker(); };
   sh.querySelector('[data-m=sections]').onclick = () => { closeSheet(); ui.secOpen = null; go('sections'); };
   sh.querySelector('[data-m=backup]').onclick = () => { closeSheet(); backupSheet(); };
   sh.querySelector('[data-m=photo]').onclick = () => { closeSheet(); photoSettings(); };
@@ -1517,7 +1512,7 @@ function moreMenu() {
 /* ---------- guide «Як користуватися» (text; interactive hints come later) ---------- */
 const GUIDE = [
   ['Встановити', `<p>На телефоні відкрий <b>${location.host + location.pathname.replace(/[^/]*$/, '')}</b> у Chrome → ⋮ → <b>Додати на головний екран</b>. ${location.host.endsWith('github.io') ? 'Або встанови APK (Android): <a href="https://github.com/DymaStar/planner/releases/latest/download/planner.apk">завантажити</a>.' : 'Для Android є й APK: попроси файл у того, хто дав тобі доступ.'} Працює й без інтернету.</p>`],
-  ['Сьогодні', `<p>Дата, що залишилось, погода (торкнись «погода?» і дозволь місце). Під ними живий дуб: торкнись, і подує вітер. Кнопка в куті дуба відкриває <b>вигляд</b>: фото, малюнок або «дерево життя» (коло, вузол, просте). Дуб росте від виконаних справ, міняється з порою року, а кожна справа, виконана сьогодні, додає золоте зерно на крону.</p><p>Нижче: прострочені, справи на сьогодні, найважливіше, події на тиждень, нотатки, настрій і закладки.</p>`],
+  ['Сьогодні', `<p>Дата, що залишилось, погода (торкнись «погода?» і дозволь місце). Під ними живий дуб: торкнись, і подує вітер. Кнопка в куті дерева (або Меню → Вигляд дерева) відкриває <b>вигляд</b>: дуб (фото, малюнок, «дерево життя») чи ялинка, і <b>чисте дерево</b> або <b>з прикрасами</b> (тваринка, сцена місяця, предмети під деревом, на ялинці на свята іграшки й гірлянда). Дуб росте від виконаних справ, міняється з порою року, а кожна справа, виконана сьогодні, додає золоте зерно на крону.</p><p>Нижче: прострочені, справи на сьогодні, найважливіше, події на тиждень, нотатки, настрій і закладки.</p>`],
   ['Справи', `<p><b>+</b> → Справа, або <b>Справа голосом</b>: скажи «завтра о 9 зателефонувати мамі». Свайп рядка вправо = виконано (перо викреслює), вліво = на завтра. Важлива/термінова справа потрапляє в <b>матрицю</b> (перемикач у «Справах»), там справи можна перетягувати між квадратами.</p><p><b>Проєкти</b> (+ → Проєкт): справа з підсправами, наприклад «Ремонт авто» → олива, EGR. У списку проєкт займає один рядок з прогресом 3/5, стрілка розгортає підсправи. На екрані проєкту підсправи додаються списком чи голосом (пауза = нова підсправа). Підсправа з датою чи позначками видна в «Сьогодні», календарі й матриці з кольоровою міткою проєкту. Викреслиш усі, і проєкт закриється. У картці будь-якої справи можна зробити її проєктом або вкласти в проєкт.</p><p><b>Справи з фото</b>: сфотографуй список на папері, текст розпізнається прямо на телефоні.</p>`],
   ['Календар', `<p>Місяць, свайп для гортання, торкнись день, щоб побачити справи й події. Імпорт файлу .ics з Google. <b>Google Календар</b> (Меню → Google Календар → Увійти): синхронізація в обидва боки. Поки застосунок у тестовому режимі Google, увійти можуть лише додані тестові користувачі.</p>`],
   ['Книга', `<p>Стрічки-закладки: нотатки (текст і голос), мої дані й контакти, мрії, ідеї, сни, подорожі зі скретч-мапою, настрій. Закладки: звички, покупки, фінанси (фото чеків), авто, дні народження, щоденник. Зайві закладки можна сховати.</p><p><b>Обмін</b>: список чи контакт можна надіслати посиланням або файлом, друг відкриває його в «Отримати від друга».</p>`],
@@ -5026,7 +5021,7 @@ function monthLayer(g) {
     if (!photo) ground += `<ellipse cx="${g.tx - 40}" cy="${g.gy + 1}" rx="46" ry="5" fill="#fbfbf7" opacity="${op}"/><ellipse cx="${g.tx + 52}" cy="${g.gy + 1.5}" rx="56" ry="5.5" fill="#fbfbf7" opacity="${op}"/>`;
     if (!(wx && wx.kind === 'snow')) front += `<g fill="#ffffff" opacity="${photo ? .85 : .95}">` + Array.from({ length: 16 }, () => `<circle class="flake" cx="${F1(g.x0 + R() * (g.x1 - g.x0))}" cy="-6" r="${F1(1.1 + R() * 1.6)}" style="--t:${F1(7 + R() * 6)}s;--x:${((R() - .5) * 40) | 0}px;animation-delay:${F1(-R() * 12)}s"/>`).join('') + `</g>`;
     if (m <= 1) { const P = g.perch || (T0.length ? pick(5).slice(1, 4).filter((_, i) => i !== 1) : []); front += P.slice(0, 2).map(([x, y], i) => at(x, y, MS.bullfinch(0, 0, g.k * (i ? .9 : 1)))).join(''); }
-    if (m === 11) front += `<g>` + pick(24).map(([x, y], i) => `<circle class="tw lights" cx="${F1(x)}" cy="${F1(y + 4)}" r="${photo ? 2.8 : 2.6}" fill="${['#ffd75a', '#ffb347', '#fff2b0', '#ff8a5c'][i % 4]}" style="animation-delay:${F1(-R() * 3)}s"/>`).join('') + `</g>`;
+    if (m === 11 && !g.noLights) front += `<g>` + pick(24).map(([x, y], i) => `<circle class="tw lights" cx="${F1(x)}" cy="${F1(y + 4)}" r="${photo ? 2.8 : 2.6}" fill="${['#ffd75a', '#ffb347', '#fff2b0', '#ff8a5c'][i % 4]}" style="animation-delay:${F1(-R() * 3)}s"/>`).join('') + `</g>`;
   } else if (m === 2) {
     ground += spots(9).map(([x, y]) => at(x, y, MS.snowdrop(0, 0))).join('') + (photo ? '' : `<ellipse cx="${g.tx + 70}" cy="${g.gy + 1}" rx="26" ry="3" fill="#fbfbf7" opacity=".75"/>`);
     back += `<g class="mbirds" stroke="${night ? '#c9c2b0' : '#4a3a2a'}" opacity=".75">${[0, 1, 2, 3, 4, 5, 6].map(i => MS.bird(40 + i * 11, g.sky + 26 + Math.abs(i - 3) * 6, 1.2)).join('')}</g>`;
@@ -5055,44 +5050,145 @@ function monthLayer(g) {
   return `<g class="mscene">${back}${ground}${front}</g>`;
 }
 
-/* the animal: local coordinates, feet at (0,0), facing right, about 36 units tall */
-function petBody(kind) {
-  if (kind === 'owl') return `<g class="pin">
-    <path d="M-9 -4q-3-8 0-16l3 14z" fill="var(--pd)"/><path d="M9 -4q3-8 0-16l-3 14z" fill="var(--pd)"/>
-    <ellipse cx="0" cy="-14" rx="10" ry="13" fill="var(--pf)"/><ellipse cx="0" cy="-10" rx="6.4" ry="8.6" fill="var(--pb)"/>
-    <path d="M-3 -12l1.2 1.4 1.2-1.4M1 -9l1.2 1.4 1.2-1.4M-3 -6l1.2 1.4 1.2-1.4" stroke="var(--pd)" stroke-width=".7" fill="none"/>
-    <path d="M-8.6 -23l-1.4-8 5.4 5.2zM8.6 -23l1.4-8-5.4 5.2z" fill="var(--pf)"/>
-    <circle cx="-4.2" cy="-21" r="4.6" fill="var(--pb)"/><circle cx="4.2" cy="-21" r="4.6" fill="var(--pb)"/>
-    <g class="eo"><circle cx="-4.2" cy="-21" r="2.7" fill="#f2c14e"/><circle cx="4.2" cy="-21" r="2.7" fill="#f2c14e"/><circle cx="-4" cy="-21" r="1.4" fill="#1b140c"/><circle cx="4.4" cy="-21" r="1.4" fill="#1b140c"/><circle cx="-3.6" cy="-21.6" r=".5" fill="#fff"/><circle cx="4.8" cy="-21.6" r=".5" fill="#fff"/></g>
-    <path class="es" d="M-6.6 -21q2.4 2 4.8 0M1.8 -21q2.4 2 4.8 0" stroke="#1b140c" stroke-width="1" fill="none" stroke-linecap="round"/>
-    <path d="M-1.3 -18.4l1.3 3.2 1.3-3.2z" fill="#c08a1e"/>
-    <path d="M-3.4 0v-1.6M-1.8 0v-1.6M1.8 0v-1.6M3.4 0v-1.6" stroke="#c08a1e" stroke-width="1" stroke-linecap="round"/></g>`;
-  if (kind === 'fox') return `<g class="pin">
-    <g class="tail"><path d="M-2 -6C-12 -10 -22 -6 -20 -1C-18 3 -6 1 4 0L4 -3C-4 -3 -4 -4 -2 -6Z" fill="var(--pf)"/><path d="M-20 -1C-21 -4 -19 -6 -16 -6C-15 -3 -15 0 -13 1C-16 1.6 -19 1 -20 -1Z" fill="var(--pb)"/></g>
-    <path d="M-5 0C-7 -10 -3 -20 3 -23C9 -21 11 -11 10 0Z" fill="var(--pf)"/>
-    <path d="M3 -22C7 -18 8 -9 6 -2C4 -7 2 -14 3 -22Z" fill="var(--pb)"/>
-    <path d="M3 0v-6M7.4 0v-6" stroke="var(--pd)" stroke-width="2" stroke-linecap="round"/>
-    <g class="head"><path d="M-1 -27C-1 -32 3 -34 7 -33.6L17 -26.6C13 -23.6 7 -23 2 -24.4C0 -25 -1 -26 -1 -27Z" fill="var(--pf)"/>
-    <path d="M6 -25.6L17 -26.6C13 -23.4 8 -23 4.4 -24.2Z" fill="var(--pb)"/>
-    <path d="M0 -30.6L.6 -39 5 -33.4Z" fill="var(--pf)"/><path d="M1.2 -32.4L1.4 -36.6 3.6 -33.6Z" fill="var(--pd)"/>
-    <path d="M4 -33.4L6.8 -40.6 9.4 -32.8Z" fill="var(--pf)"/><path d="M5.6 -34L6.8 -37.8 8.2 -33.6Z" fill="var(--pd)"/>
-    <circle cx="17" cy="-26.8" r="1.1" fill="#1b140c"/>
-    <g class="eo"><ellipse cx="8.4" cy="-29.4" rx="1.2" ry="1.3" fill="#1b140c"/><circle cx="8.8" cy="-29.8" r=".4" fill="#fff"/></g>
-    <path class="es" d="M7 -29.2q1.4 1.2 2.8 0" stroke="#1b140c" stroke-width=".9" fill="none" stroke-linecap="round"/></g></g>`;
-  return `<g class="pin">
-    <g class="tail"><path d="M-1 -3C-12 -2 -18 -13 -16 -25C-14 -35 -4 -40 3 -35C6 -32 3 -28 -1 -30C-7 -32 -9 -24 -7 -16C-6 -10 -3 -8 -1 -3Z" fill="var(--pf)"/>
-    <path d="M-12 -14C-13 -22 -11 -30 -5 -34" stroke="var(--pd)" stroke-width=".8" fill="none" opacity=".5"/></g>
-    <ellipse cx="4" cy="-10.5" rx="7.4" ry="9.6" fill="var(--pf)"/><ellipse cx="7" cy="-9.6" rx="3.8" ry="6.8" fill="var(--pb)"/>
-    <g class="head"><circle cx="8" cy="-22" r="6.2" fill="var(--pf)"/><ellipse cx="12.8" cy="-20.8" rx="3.4" ry="2.8" fill="var(--pf)"/>
-    <path d="M4.4 -26.6L5.4 -33.6 9 -27.4Z" fill="var(--pf)"/><path d="M5.4 -33.6l-.6-1.8 1.4 1.2z" fill="var(--pd)"/>
-    <ellipse cx="13.6" cy="-19.6" rx="2" ry="1.4" fill="var(--pb)"/><circle cx="15.8" cy="-21" r=".9" fill="#1b140c"/>
-    <g class="eo"><circle cx="10.4" cy="-23.4" r="1.35" fill="#1b140c"/><circle cx="10.8" cy="-23.8" r=".45" fill="#fff"/></g>
-    <path class="es" d="M9 -23.2q1.4 1.2 2.8 0" stroke="#1b140c" stroke-width=".9" fill="none" stroke-linecap="round"/></g>
-    <g class="acorn"><ellipse cx="12.4" cy="-12.6" rx="2.2" ry="2.8" fill="#9a6a2a"/><path d="M10 -13.8q2.4-2.8 4.8 0z" fill="#5a3a14"/></g>
-    <path d="M9 -14q2 2.4 4 1.6M8.6 -12q2.2 2 4 1.2" stroke="var(--pd)" stroke-width="1.4" stroke-linecap="round" fill="none"/>
-    <ellipse cx="6" cy="-1.2" rx="5" ry="1.8" fill="var(--pd)"/></g>`;
+/* the animal: local coordinates, feet at (0,0), facing right, about 36 units tall.
+   Painted look: soft gradients (light from the upper right), fur tufts along the edges, a fine hair texture;
+   flat one-tone version for the schematic tree («Коло», «Вузол»). */
+const PET_ART = {};
+function furEdge(pts, side, amp, every, seed) {
+  // walk a polyline and push the outline out in small rounded tufts: a fur edge instead of a smooth one
+  const R = rng(seed), out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const L = Math.hypot(nx, ny) || 1; nx = nx / L * side; ny = ny / L * side;
+    const k = i % every === 0 ? amp * (.6 + R() * .6) : 0;
+    out.push([x + nx * k, y + ny * k]);
+  }
+  return out;
 }
-const PET_COL = { squirrel: ['#b8652a', '#f1d6ae', '#7a3f17'], owl: ['#8a6a48', '#e9dcc0', '#5e4630'], fox: ['#d0742c', '#f6eadb', '#6a3412'] };
+const bez = (p0, p1, p2, p3, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]; });
+const smoothD = (pts, close) => {
+  // Catmull-Rom through the points → cubic path
+  let d = `M${F1(pts[0][0])} ${F1(pts[0][1])}`;
+  const n = pts.length, P = i => pts[close ? (i + n) % n : Math.max(0, Math.min(n - 1, i))];
+  for (let i = 0; i < (close ? n : n - 1); i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    d += `C${F1(p1[0] + (p2[0] - p0[0]) / 6)} ${F1(p1[1] + (p2[1] - p0[1]) / 6)} ${F1(p2[0] - (p3[0] - p1[0]) / 6)} ${F1(p2[1] - (p3[1] - p1[1]) / 6)} ${F1(p2[0])} ${F1(p2[1])}`;
+  }
+  return d + (close ? 'Z' : '');
+};
+// a plume (tail) around a spine: width profile w(t), tufted outer edge, hair strands inside
+function plume(spine, w, seed, tuft = 1.3) {
+  const n = spine.length - 1, L = [], Rr = [];
+  spine.forEach(([x, y], i) => {
+    const a = spine[Math.max(0, i - 1)], b = spine[Math.min(n, i + 1)];
+    let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+    const ww = w(i / n); L.push([x + nx * ww, y + ny * ww]); Rr.push([x - nx * ww, y - ny * ww]);
+  });
+  const outer = furEdge(L, 1, tuft, 2, seed), inner = furEdge(Rr, -1, tuft * .12, 4, seed + 1);
+  const ring = outer.concat(inner.reverse());
+  const R = rng(seed + 7); let hair = '';
+  for (let s = 0; s < 9; s++) {
+    const off = (R() - .5) * 1.5, t0 = R() * .3, t1 = .55 + R() * .45, pts = [];
+    for (let i = Math.round(t0 * n); i <= Math.round(t1 * n); i++) {
+      const [x, y] = spine[i], a = spine[Math.max(0, i - 1)], b = spine[Math.min(n, i + 1)];
+      let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const l = Math.hypot(nx, ny) || 1;
+      const ww = w(i / n) * off; pts.push([x + nx / l * ww, y + ny / l * ww]);
+    }
+    if (pts.length > 2) hair += `<path d="${smoothD(pts)}" stroke="${s % 3 ? 'var(--ph)' : 'var(--pd)'}" stroke-opacity="${s % 3 ? .35 : .3}" stroke-width="${F1(.35 + R() * .35)}" fill="none"/>`;
+  }
+  return { d: smoothD(ring, true), hair };
+}
+function petBody(kind, flat) {
+  const key = kind + (flat ? ':f' : '');
+  if (PET_ART[key]) return PET_ART[key];
+  const id = 'pt' + kind[0];
+  const F = (g, c) => flat ? c : `url(#${id}${g})`;
+  // shared paint: body (radial, lit from the upper right), belly, deep shade; flat = theme colour only
+  const defs = flat ? '' : `<defs>
+    <radialGradient id="${id}b" cx=".68" cy=".28" r=".85"><stop offset="0" stop-color="var(--ph)"/><stop offset=".5" stop-color="var(--pf)"/><stop offset="1" stop-color="var(--pd)"/></radialGradient>
+    <radialGradient id="${id}c" cx=".7" cy=".3" r=".9"><stop offset="0" stop-color="#fffaf0"/><stop offset=".65" stop-color="var(--pb)"/><stop offset="1" stop-color="var(--pc)"/></radialGradient>
+    <linearGradient id="${id}t" x1="0" y1="1" x2=".4" y2="0"><stop offset="0" stop-color="var(--pd)"/><stop offset=".45" stop-color="var(--pf)"/><stop offset="1" stop-color="var(--ph)"/></linearGradient>
+    <radialGradient id="${id}e" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#5a3a20"/><stop offset=".55" stop-color="#1b120a"/><stop offset="1" stop-color="#0a0604"/></radialGradient></defs>`;
+  const eye = (x, y, r, look = .25) => `<g class="eo"><circle cx="${x}" cy="${y}" r="${r}" fill="${flat ? 'var(--pd)' : `url(#${id}e)`}"/>${flat ? '' : `<circle cx="${F1(x + r * look)}" cy="${F1(y - r * .38)}" r="${F1(r * .34)}" fill="#fff"/><circle cx="${F1(x - r * .35)}" cy="${F1(y + r * .4)}" r="${F1(r * .14)}" fill="#fff" opacity=".7"/>`}</g>`;
+  const shut = (x, y, r) => `<path class="es" d="M${F1(x - r)} ${F1(y)}q${F1(r)} ${F1(r * .9)} ${F1(r * 2)} 0" stroke="${flat ? 'var(--pd)' : '#1b120a'}" stroke-width=".8" fill="none" stroke-linecap="round"/>`;
+  let h = '';
+  if (kind === 'squirrel') {
+    // big S-shaped bushy tail with a curled tip, behind the back
+    const sp = bez([0, -4], [-14, -5], [-16, -28], [-6, -37], 22).concat(bez([-6, -37], [-1, -41], [4.6, -37.6], [1.4, -33.6], 8).slice(1));
+    const tail = plume(sp, t => t < .12 ? 2.4 + t * 30 : t < .7 ? 6 + Math.sin((t - .12) / .58 * Math.PI) * 1.6 : 6 * (1 - (t - .7) / .3) + 1.2, 41, 1.5);
+    h = `${defs}<g class="pin">
+    <g class="tail"><path d="${tail.d}" fill="${F('t', 'var(--pf)')}"/>${flat ? '' : tail.hair}</g>
+    <path d="M-1 -1C-5 -4 -5 -12 -1 -16C2 -19 7 -18 9 -15C11 -11 10 -5 8 -1Z" fill="${F('b', 'var(--pf)')}"/>
+    <path d="M-2 -1C-5 -3 -5 -8 -2 -10C1 -12 5 -11 6 -8C6 -5 5 -2 3 -1Z" fill="${F('b', 'var(--pf)')}" ${flat ? '' : 'stroke="var(--pd)" stroke-opacity=".35" stroke-width=".5"'}/>
+    <path d="M6 -2C9 -5 10 -11 8 -16C10 -12 11.5 -6 9.5 -1.5Z" fill="${F('c', 'var(--pb)')}"/>
+    <path d="M5.5 -16C8 -14 9.6 -9 8.6 -3C11 -7 11 -13 8.4 -17Z" fill="${F('c', 'var(--pb)')}" opacity=".95"/>
+    <g class="head">
+      <path d="M2.4 -22.6C2.4 -27.6 6 -30 10 -29.6C13.4 -29.2 15 -27 16.6 -24.2C17.8 -22 17.4 -20.2 15.6 -19.4C13.6 -18.6 11 -18.2 8.4 -18.4C5 -18.6 2.4 -19.8 2.4 -22.6Z" fill="${F('b', 'var(--pf)')}"/>
+      <path d="M10.6 -18.7C12.6 -18.5 14.8 -18.9 15.8 -19.8C15.6 -20.8 14.9 -21.3 14 -21.1C12.8 -20.8 11.6 -20.3 10.6 -19.8Z" fill="${F('c', 'var(--pb)')}"/>
+      <g class="ear"><path d="M5.2 -27.6C4.6 -31 5.4 -34 6.6 -35.6C8.6 -33.6 9.4 -30.6 8.8 -28.2Z" fill="${F('b', 'var(--pf)')}"/>
+      <path d="M6 -28.6C5.8 -31 6.3 -32.8 6.9 -33.8C7.9 -32.4 8.4 -30.6 8.1 -28.8Z" fill="${flat ? 'var(--pb)' : '#d99a7a'}" opacity=".8"/>
+      <path d="M6.6 -35.6l-.9-2.8M6.6 -35.6l.2-3.2M6.6 -35.6l1.2-2.6" stroke="var(--pd)" stroke-width=".7" stroke-linecap="round"/></g>
+      <circle cx="17.1" cy="-23.4" r="1" fill="${flat ? 'var(--pd)' : '#3a2018'}"/>
+      ${eye(11.2, -25, 1.75)}${shut(11.2, -25, 1.6)}
+      ${flat ? '' : `<path d="M15.6 -21.6l4.2-1.2M15.6 -21l4.4.4M15.4 -20.4l3.8 1.4" stroke="#fff6e0" stroke-opacity=".7" stroke-width=".25"/><path d="M3.6 -24.6q1.6-3.6 5-4.2" stroke="var(--ph)" stroke-opacity=".7" stroke-width=".7" fill="none" stroke-linecap="round"/>`}
+    </g>
+    <g class="acorn"><ellipse cx="13" cy="-12.8" rx="2.3" ry="2.9" fill="${flat ? 'var(--pd)' : '#a8742e'}"/>${flat ? '' : '<ellipse cx="13.7" cy="-13.4" rx=".7" ry="1.2" fill="#e8c27a" opacity=".8"/>'}
+      <path d="M10.4 -14.2q2.6-3 5.2 0q-2.6 .9-5.2 0z" fill="${flat ? 'var(--pd)' : '#5a3a14'}"/><path d="M13 -16.6v-1.2" stroke="#5a3a14" stroke-width=".7"/></g>
+    <path d="M9.2 -15.4q2.4 1.6 4.4 .8M8.8 -12.4q2.4 1.6 4.4.6" stroke="${flat ? 'var(--pd)' : 'var(--pf)'}" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+    <path d="M2 -.4q3-1.6 7.6-.2" stroke="var(--pd)" stroke-width="2" stroke-linecap="round" fill="none"/></g>`;
+  } else if (kind === 'owl') {
+    // round tawny owl: layered wings, scalloped chest, facial disc, ear tufts
+    let chest = '';
+    if (!flat) for (let r = 0; r < 4; r++) for (let c = 0; c < 4 - (r === 3 ? 1 : 0); c++) { const x = -4.2 + c * 2.8 + (r % 2) * 1.4, y = -14 + r * 2.8; chest += `<path d="M${F1(x - 1.1)} ${F1(y)}q1.1 1.4 2.2 0" stroke="var(--pd)" stroke-opacity=".55" stroke-width=".55" fill="none"/>`; }
+    const wing = s => `<g transform="scale(${s} 1)"><path d="M6 -22C11 -21 13 -14 12 -6C11.4 -2 9.4 0 7 -.4C8 -6 7.6 -14 6 -22Z" fill="${F('b', 'var(--pf)')}"/>
+      ${flat ? '' : '<path d="M8.4 -16q2.4 2 2.6 6M8.6 -11q2 1.6 2 5M8.4 -6q1.4 1.2 1.4 3.6" stroke="var(--pd)" stroke-opacity=".5" stroke-width=".55" fill="none"/><path d="M7.6 -20q3 1 4 5" stroke="var(--ph)" stroke-opacity=".6" stroke-width=".6" fill="none"/>'}</g>`;
+    h = `${defs}<g class="pin">
+    
+    <path d="M0 -33C9 -33 12 -24 11.6 -14C11.2 -5 7 0 0 0C-7 0 -11.2 -5 -11.6 -14C-12 -24 -9 -33 0 -33Z" fill="${F('b', 'var(--pf)')}"/>
+    <path d="M0 -21C5 -21 7.4 -16 7 -10C6.6 -4 4 -1 0 -1C-4 -1 -6.6 -4 -7 -10C-7.4 -16 -5 -21 0 -21Z" fill="${F('c', 'var(--pb)')}"/>${chest}
+    <g class="wingl">${wing(-1)}</g><g class="wingr">${wing(1)}</g>
+    <path d="M-5 -.6l-1.2 1.6M-3.6 -.4v1.8M-2.2 -.6l1.2 1.6M2.2 -.6l-1.2 1.6M3.6 -.4v1.8M5 -.6l1.2 1.6" stroke="${flat ? 'var(--pd)' : '#c08a1e'}" stroke-width="1" stroke-linecap="round"/>
+    <g class="head">
+      <g class="ear"><path d="M-8.6 -29.4L-10.6 -37.4L-5 -31.6Z" fill="${F('b', 'var(--pf)')}"/><path d="M8.6 -29.4L10.6 -37.4L5 -31.6Z" fill="${F('b', 'var(--pf)')}"/></g>
+      <path d="M0 -21.6C-3 -18.6 -9.4 -19.4 -9.6 -25.4C-9.8 -30.4 -4 -31.6 0 -28.4C4 -31.6 9.8 -30.4 9.6 -25.4C9.4 -19.4 3 -18.6 0 -21.6Z" fill="${F('c', 'var(--pb)')}" ${flat ? '' : 'stroke="var(--pd)" stroke-opacity=".45" stroke-width=".6"'}/>
+      ${flat ? '' : '<path d="M-7.4 -25.4h-1.6M-7 -22.6l-1.4.8M-7 -28.2l-1.4-.8M7.4 -25.4h1.6M7 -22.6l1.4.8M7 -28.2l1.4-.8" stroke="var(--pd)" stroke-opacity=".35" stroke-width=".4"/>'}
+      <g class="eo"><circle cx="-4.4" cy="-25.2" r="3.2" fill="${flat ? 'var(--pd)' : '#f2b833'}"/><circle cx="4.4" cy="-25.2" r="3.2" fill="${flat ? 'var(--pd)' : '#f2b833'}"/>
+      ${flat ? '' : `<circle cx="-4.4" cy="-25.2" r="3.2" fill="none" stroke="#7a4a10" stroke-width=".5"/><circle cx="4.4" cy="-25.2" r="3.2" fill="none" stroke="#7a4a10" stroke-width=".5"/>
+      <circle cx="-4.1" cy="-25" r="1.7" fill="#120c06"/><circle cx="4.7" cy="-25" r="1.7" fill="#120c06"/><circle cx="-3.4" cy="-25.8" r=".65" fill="#fff"/><circle cx="5.4" cy="-25.8" r=".65" fill="#fff"/>`}</g>
+      ${shut(-4.4, -25.2, 2.8)}${shut(4.4, -25.2, 2.8)}
+      <path d="M-1.3 -23.2L0 -19.6L1.3 -23.2Q0 -24 -1.3 -23.2Z" fill="${flat ? 'var(--pd)' : '#b8862a'}"/>
+    </g></g>`;
+  } else {
+    // sitting fox: tail curled round the feet with a white tip, slim body, pointed head
+    const sp = bez([-1, -3], [-10, -5], [-20, -3], [-18, 1.5], 14).concat(bez([-18, 1.5], [-16, 4], [-6, 3], [4, 1.4], 10).slice(1));
+    const tail = plume(sp, t => 1.6 + Math.sin(Math.min(1, t * 1.25) * Math.PI) * 4.2 + (t > .85 ? -1 : 0), 77, 1.1);
+    h = `${defs}<g class="pin">
+    <g class="tail"><path d="${tail.d}" fill="${F('t', 'var(--pf)')}"/>${flat ? '' : tail.hair}
+      <path d="M-1 1.6C3 3.4 6 1.6 5.6 .4C4.8 -.4 1.6 .4 -1 .2Z" fill="${F('c', 'var(--pb)')}"/></g>
+    <path d="M-7 -.4C-9.4 -7 -6 -14 -.6 -18.6C2 -21 4 -23 6 -23.4C9.4 -18 11 -9 10 -.4Z" fill="${F('b', 'var(--pf)')}"/>
+    <path d="M-7.4 -.6C-9 -6 -6 -11.4 -1 -11C3 -10.6 4.4 -5 3 -.6Z" fill="${F('b', 'var(--pf)')}" ${flat ? '' : 'stroke="var(--pd)" stroke-opacity=".3" stroke-width=".5"'}/>
+    <path d="M4.4 -23C8.4 -18 9.6 -10 8.4 -3C6.4 -8 4.4 -15 4.4 -23Z" fill="${F('c', 'var(--pb)')}"/>
+    <path d="M5.4 -.4v-8M8.6 -.4v-8" stroke="var(--pf)" stroke-width="2" stroke-linecap="round"/>
+    <path d="M5.4 -.4v-3M8.6 -.4v-3" stroke="#2a160a" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M-1.4 -27C-2.6 -23 -1.6 -19.6 .4 -17.6L7 -21.6L5 -27Z" fill="${F('b', 'var(--pf)')}"/>
+    <g class="head"><path d="M-1 -27C-1.4 -32 2.6 -34.6 7 -34L17.6 -26.8C14 -23.4 7.6 -22.6 2.4 -24.2C.2 -24.8 -.8 -25.8 -1 -27Z" fill="${F('b', 'var(--pf)')}"/>
+      <path d="M5.6 -25.4L17.6 -26.8C13.6 -23.2 8.2 -22.8 4 -24Z" fill="${F('c', 'var(--pb)')}"/>
+      <path d="M-.4 -31.2L.4 -40 5.2 -33.8Z" fill="${F('b', 'var(--pf)')}"/><path d="M1 -32.6L1.4 -37.4 3.8 -33.8Z" fill="#2a160a" opacity=".75"/>
+      <g class="ear"><path d="M4 -33.8L7 -41.2 9.8 -33Z" fill="${F('b', 'var(--pf)')}"/><path d="M5.6 -34.2L7 -38.4 8.4 -33.8Z" fill="#2a160a" opacity=".75"/></g>
+      <ellipse cx="17.4" cy="-26.9" rx="1.2" ry="1" fill="#1b120a"/>
+      <g class="eo"><path d="M7.2 -29.6q1.6-1.4 3 -.2q-1.4 1.2-3 .2z" fill="${flat ? 'var(--pd)' : '#c98a1a'}"/><circle cx="8.8" cy="-29.6" r=".7" fill="#120c06"/>${flat ? '' : '<circle cx="9.1" cy="-29.9" r=".3" fill="#fff"/>'}</g>
+      ${shut(8.6, -29.4, 1.4)}
+      ${flat ? '' : '<path d="M14 -25.6l4.4-.8M14 -25l4.6.6" stroke="#fff6e0" stroke-opacity=".6" stroke-width=".25"/><path d="M1 -29.4q2-3.4 6-3.6" stroke="var(--ph)" stroke-opacity=".7" stroke-width=".7" fill="none" stroke-linecap="round"/>'}
+    </g></g>`;
+  }
+  return (PET_ART[key] = h);
+}
+const PET_COL = {
+  //            fur        belly      shade      light      belly shade
+  squirrel: ['#b5622a', '#f4e0bf', '#6e3513', '#e39556', '#d9b98c'],
+  owl: ['#8a6644', '#efe2c6', '#4e3622', '#c49a68', '#c9b08a'],
+  fox: ['#cf6e26', '#fbf1e2', '#7a3510', '#f0a05a', '#ddc7a8']
+};
 const PET_SAY = {
   sleep: ['Ш-ш… я сплю. Добраніч 🌙', 'Завтра буде нова сторінка.', 'Уже пізно. Відпочинь, справи почекають.'],
   joy: ['Усе зроблено! Ти молодець 🎉', 'Дуб тобою пишається 🌳', 'Сьогоднішня сторінка заповнена. Відпочинь!'],
@@ -5119,15 +5215,17 @@ function petLayer(g) {
   if (kind === 'fox' || g.mono) { x = g.tx + (g.mono ? 46 : 44 * g.k); y = g.gy + (g.mono ? 0 : 2); }
   else if (kind === 'owl') { x = g.fork[0] + 2; y = g.fork[1] + 2; s = 1.4 * Math.min(g.k, 1.05); }
   else { x = g.fork[0] + 4; y = g.fork[1] + 3; }
-  const [pf, pb, pd] = g.mono ? ['currentColor', 'var(--card)', 'currentColor'] : PET_COL[kind];
+  const [pf, pb, pd, ph, pc] = g.mono ? ['currentColor', 'var(--card)', 'currentColor', 'currentColor', 'var(--card)'] : PET_COL[kind];
   const flip = kind === 'fox' || g.mono ? '' : '';
-  return `<g class="pet ${st}${hop ? ' hop' : ''}${g.mono ? ' mono' : ''}" data-pet="${kind}" role="button" aria-label="${PETS.find(p => p[0] === kind)[1]} на дубі. Торкнись" style="--pf:${pf};--pb:${pb};--pd:${pd}" transform="translate(${F1(x)} ${F1(y)}) scale(${F1(s)})${flip}">
-    <ellipse cx="2" cy="0" rx="11" ry="2.2" fill="#000" opacity="${g.mono ? 0 : .18}"/>${petBody(kind)}
+  return `<g class="pet ${st}${hop ? ' hop' : ''}${g.mono ? ' mono' : ''}" data-pet="${kind}" role="button" aria-label="${PETS.find(p => p[0] === kind)[1]} на дубі. Торкнись" style="--pf:${pf};--pb:${pb};--pd:${pd};--ph:${ph};--pc:${pc}" transform="translate(${F1(x)} ${F1(y)}) scale(${F1(s)})${flip}">
+    <ellipse cx="2" cy="0" rx="11" ry="2.2" fill="#000" opacity="${g.mono ? 0 : .22}" style="filter:blur(.6px)"/>${petBody(kind, g.mono)}
     <g class="zz" fill="${g.mono ? 'currentColor' : '#8a7a60'}" font-family="Georgia,serif" font-style="italic"><text x="12" y="-34" font-size="7">z</text><text x="17" y="-40" font-size="9">z</text></g></g>`;
 }
 function oakDecor(svg) {
   const mode = oakMode(), g = oakGeo(mode);
-  const ML = monthLook(); OAK.fallKind = ML.fall === 'snow' || ML.fall === 'petal' ? ML.fall : null; OAK.fallCols = ML.cols || null; OAK.fallEvery = ML.every || 0;
+  const ML = decorOn() ? monthLook() : {}; OAK.fallKind = ML.fall === 'snow' || ML.fall === 'petal' ? ML.fall : null; OAK.fallCols = ML.cols || null; OAK.fallEvery = ML.every || 0;
+  if (treeKind() !== 'oak') { OAK.fallKind = 'snow'; OAK.fallCols = null; OAK.fallEvery = 0; }
+  if (!decorOn()) return svg;
   const add = (sceneOn() ? monthLayer(g) : '') + petLayer(g);
   return add ? svg.replace('<g id="falls"></g>', add + '<g id="falls"></g>') : svg;
 }
@@ -5176,7 +5274,7 @@ const UNDER = [
 ];
 const underSet = () => { const v = lsGet('underSet', ''); return v ? v.split(',') : UNDER.map(u => u.k); };
 function underOak() {
-  if (!underOn()) return '';
+  if (!underOn() || !decorOn()) return '';
   const on = underSet(); const L = UNDER.filter(u => on.includes(u.k) && u.ok()); if (!L.length) return '';
   const t = todayS(), m0 = t.slice(0, 8) + '01';
   let sum = 0, fresh = false;
@@ -5192,32 +5290,6 @@ document.addEventListener('click', e => {
   b.classList.add('open'); setTimeout(() => { b.classList.remove('open'); u.open(); window.scrollTo(0, 0); }, 420);
 }, true);
 
-/* settings of the scene: in the same «Вигляд дуба» sheet */
-{ const prevPicker = oakPicker; oakPicker = function () {
-  prevPicker();
-  const sh = sheetStack[sheetStack.length - 1]?.el.querySelector('.sb'); if (!sh) return;
-  const box = document.createElement('div'); box.className = 'oakmore';
-  const draw = () => {
-    const pk = petKind(), on = underSet();
-    box.innerHTML = `<h3>Тваринка на дубі</h3><div class="chips">${PETS.map(([k, n]) => `<button class="chip${k === pk ? ' on' : ''}" data-opet="${k}">${n}</button>`).join('')}</div>
-      <p class="qhint">Тваринка радіє зробленим справам, засинає вночі, підбадьорює, коли настрій важкий. Торкнись її, і вона щось скаже.</p>
-      <label class="oset"><input type="checkbox" data-oscene ${sceneOn() ? 'checked' : ''}> Сцена місяця: ${esc(MONTH_LOOK[new Date().getMonth()].n)}</label>
-      <label class="oset"><input type="checkbox" data-ounder ${underOn() ? 'checked' : ''}> Предмети під дубом (відкривають розділи)</label>
-      ${underOn() ? `<div class="chips" style="flex-wrap:wrap">${UNDER.filter(u => u.ok()).map(u => `<button class="chip${on.includes(u.k) ? ' on' : ''}" data-ouo="${u.k}">${u.n}</button>`).join('')}</div>` : ''}`;
-  };
-  draw(); sh.appendChild(box);
-  box.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.opet) lsSet('oakPet', b.dataset.opet);
-    if (b.dataset.ouo) { const s = new Set(underSet()); s.has(b.dataset.ouo) ? s.delete(b.dataset.ouo) : s.add(b.dataset.ouo); lsSet('underSet', UNDER.map(u => u.k).filter(k => s.has(k)).join(',') || 'none'); }
-    draw(); render(); startOak();
-  });
-  box.addEventListener('change', e => {
-    if (e.target.matches('[data-oscene]')) lsSet('oakScene', e.target.checked ? '1' : '0');
-    if (e.target.matches('[data-ounder]')) lsSet('underOak', e.target.checked ? '1' : '0');
-    draw(); render(); startOak();
-  });
-}; }
 
 /* ---------- «Зміст» книги: сторінки по порядку, номери, хлібні крихти, перегортання ---------- */
 function bookPages() {
@@ -5558,6 +5630,172 @@ GUIDE.push(['Порадник', `<p>У Книзі стрічка <b>Порадн
   <p>Безкоштовно з твоїм особистим ключем <b>Gemini</b> (aistudio.google.com/apikey) або <b>Groq</b> (console.groq.com/keys). Покрокова інструкція є на самій сторінці. Ключ зберігається лише на цьому телефоні й не потрапляє в резервну копію.</p>
   <p>За бажанням можна підключити платний <b>Claude</b>: Порадник → «Маю платний ключ Claude». Його оплата окрема від підписки, з балансу в консолі Anthropic. Без ключа Claude неактивний.</p>
   <p>Порадник нічого не змінює сам: якщо порадить справу, додай її звичайним способом.</p>`]);
+
+/* ---------- дерево на «Сьогодні»: яке дерево і чи з прикрасами ----------
+   TREES is the registry: a new tree = one entry with draw() (svg string, sets OAK.tips/ground like oakSvg)
+   and geo() (where the animal sits, see oakGeo). Entries with soon:true are shown in the picker as «скоро». */
+const decorOn = () => lsGet('treeDecor', '1') !== '0';
+const festive = (d = new Date()) => d.getMonth() === 11 || d.getMonth() === 0;
+const TREES = [
+  { k: 'oak', n: 'Дуб', h: 'фото, малюнок або «дерево життя»',
+    icon: `<path d="M30 54v-14" stroke="#6a4524" stroke-width="5" stroke-linecap="round"/><path d="M14 34c-6-8 0-18 9-17c3-7 15-8 19-1c9-1 13 10 7 17c3 7-5 12-12 9c-4 4-13 4-16-1c-7 2-12-4-7-7z" fill="#5d7a34"/><path d="M22 22c4-2 8-2 11 1M36 28c3-1 6 0 8 2" stroke="#7d9a44" stroke-width="2" fill="none" stroke-linecap="round"/>` },
+  { k: 'spruce', n: 'Ялинка', h: 'зимова, на Новий рік з іграшками', draw: () => spruceSvg(), geo: () => OAK.sprGeo,
+    icon: `<path d="M30 6l-9 13h5l-11 14h6l-13 15h44l-13-15h6l-11-14h5z" fill="#2f6b3a"/><path d="M30 6l9 13h-5l11 14h-6l13 15h-22z" fill="#4f8a4a" opacity=".6"/><path d="M30 48v8" stroke="#6a4524" stroke-width="5"/><circle cx="24" cy="30" r="2.4" fill="#c8372d"/><circle cx="36" cy="40" r="2.4" fill="#e0b040"/><path d="M30 1l1.6 3.4 3.6.4-2.7 2.4.8 3.6-3.3-1.9-3.3 1.9.8-3.6-2.7-2.4 3.6-.4z" fill="#e0b040"/>` },
+  { k: 'sakura', n: 'Сакура', soon: true, icon: `<path d="M30 56v-16q-2-6-8-9M30 40q3-5 9-7" stroke="#5a3a2c" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="18" cy="26" r="10" fill="#f3c6d6"/><circle cx="32" cy="20" r="12" fill="#f7d6e2"/><circle cx="44" cy="28" r="9" fill="#efb8cc"/>` },
+  { k: 'baobab', n: 'Баобаб', soon: true, icon: `<path d="M22 56q2-16 0-30h16q-2 14 0 30z" fill="#9a7458"/><path d="M22 26q-8-6-14-4M24 24q-2-8 2-12M36 24q4-7 2-12M38 26q8-6 14-4" stroke="#9a7458" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="30" cy="14" rx="22" ry="5" fill="#6f8a3c"/>` },
+  { k: 'sequoia', n: 'Секвоя', soon: true, icon: `<path d="M28 56V20h4v36z" fill="#8a4a2a"/><path d="M30 4c-5 10-8 22-9 40h18c-1-18-4-30-9-40z" fill="#3f5a25"/><path d="M30 4c3 10 6 22 9 40h-7z" fill="#5d7a34" opacity=".7"/>` }
+];
+const treeKind = () => { const t = lsGet('treeKind', 'oak'); const e = TREES.find(x => x.k === t && !x.soon); return e ? e.k : 'oak'; };
+const TREE = () => TREES.find(x => x.k === treeKind());
+const treeLabel = () => treeKind() === 'oak' ? (OAK_MODES.find(x => x[0] === oakMode()) || [])[1] : TREE().n;
+{ const oakOnly = oakSvg; oakSvg = function () { OAK.noFall = false; const t = TREE(); return t.draw ? t.draw() : oakOnly(); }; }
+{ const oakOnlyGeo = oakGeo; oakGeo = function (mode) { const t = TREE(); return t.geo ? t.geo() : oakOnlyGeo(mode); }; }
+
+/* spruce: stacked drooping tiers with needle texture, snow caps in winter;
+   with decorations in December/January: star, garland lights, baubles, gifts; the rest of the year cones */
+function spruceSvg() {
+  OAK.ground = 244; OAK.mono = false;
+  const R = rng(20261224), cx = 200, top = 22, base = 232, N = 8;
+  const se = season(), wx = weatherNow(), dark = isDark(), night = wx ? !wx.day : dark;
+  const snowy = wx && (wx.kind === 'snow' || wx.temp <= 0) || se === 'winter' && !wx;
+  const deco = decorOn(), fest = deco && festive();
+  const grow = Math.min(1, S.tasks.filter(t => t.done).length / 120);
+  const P = n => n.toFixed(1);
+  const tiers = [];
+  for (let i = 0; i < N; i++) {
+    const by = top + 30 + i * (base - top - 30) / (N - 1), w = 18 + (by - top) * .56 + grow * 6 * (i / N);
+    const ay = i ? by - 22 - (by - top) * .32 : top;
+    tiers.push({ i, by, w, ay });
+  }
+  const tips = [], spots = [];
+  const tierSvg = ({ by, w, ay, i }) => {
+    // outline: apex → right tip → scalloped needle edge → left tip → apex
+    const n = Math.max(4, Math.round(w / 9)), edge = [];
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, x = cx + w - t * 2 * w, sag = Math.sin(t * Math.PI) * 5;
+      edge.push([x, by + sag + (R() - .5) * 2]);
+      if (k < n) edge.push([x - w / n, by + sag - 5 - R() * 3]);
+    }
+    const rx = cx + w, lx = cx - w;
+    let d = `M${cx} ${P(ay)}C${P(cx + w * .25)} ${P(ay + (by - ay) * .35)} ${P(cx + w * .7)} ${P(by - 6)} ${P(rx + 3)} ${P(by + 2)}`;
+    edge.forEach(([x, y], k) => { d += k % 2 ? `Q${P(x + w / n * .5)} ${P(y + 1)} ${P(x)} ${P(y)}` : `L${P(x)} ${P(y)}`; });
+    d += `Q${P(lx - 3)} ${P(by + 2)} ${P(lx - 3)} ${P(by + 2)}C${P(cx - w * .7)} ${P(by - 6)} ${P(cx - w * .25)} ${P(ay + (by - ay) * .35)} ${cx} ${P(ay)}Z`;
+    edge.forEach(([x, y], k) => { if (!(k % 2)) tips.push([x, y]); });
+    // needles: short strokes from inside toward the edge, light on the right, dark on the left
+    let nd = '';
+    for (let k = 0; k < w / 2.4; k++) {
+      const t = R(), x = cx - w * .9 + t * w * 1.8, y = by - 3 - R() * (by - ay) * .55, lx2 = x + (x - cx) * .08, ly2 = y + 4 + R() * 3;
+      if (Math.abs(x - cx) > (y - ay) / (by - ay + 1) * w * .95) continue;
+      nd += `<path d="M${P(x)} ${P(y)}L${P(lx2 - 1.6)} ${P(ly2)}M${P(x)} ${P(y)}L${P(lx2 + 1.6)} ${P(ly2)}" stroke="${x > cx ? '#8fc07a' : '#123222'}" stroke-opacity="${x > cx ? .45 : .4}"/>`;
+    }
+    // snow cap along the upper slopes, drooping between branches
+    let cap = '';
+    if (snowy) {
+      const f = .62, sx = w * f, sy = ay + (by - ay) * f;
+      let c = `M${cx} ${P(ay - 1)}C${P(cx + sx * .4)} ${P(ay + (sy - ay) * .4)} ${P(cx + sx * .8)} ${P(sy - 3)} ${P(cx + sx + 2)} ${P(sy)}`;
+      const m = 5;
+      for (let k = 1; k <= m; k++) { const x = cx + sx - k * 2 * sx / m, y = sy - 2 - Math.sin(k / m * Math.PI) * (sy - ay) * .28; c += `Q${P(x + sx / m)} ${P(y + 5 + R() * 2)} ${P(x)} ${P(y + (k === m ? 2 : 0))}`; }
+      c += `C${P(cx - sx * .8)} ${P(sy - 3)} ${P(cx - sx * .4)} ${P(ay + (sy - ay) * .4)} ${cx} ${P(ay - 1)}Z`;
+      cap = `<path d="${c}" fill="url(#spsn)"/>` + Array.from({ length: Math.round(w / 14) }, () => { const [x, y] = edge[(R() * edge.length) & ~1]; return `<ellipse cx="${P(x)}" cy="${P(y - 1.6)}" rx="${P(2.6 + R() * 2.6)}" ry="1.7" fill="#f7f9fb"/>`; }).join('');
+    }
+    // spring: bright new growth on the tips
+    const fresh = se === 'spring' ? edge.filter((_, k) => !(k % 2) && R() < .6).map(([x, y]) => `<ellipse cx="${P(x)}" cy="${P(y - 1.4)}" rx="2.2" ry="1.4" fill="#a8d46a" opacity=".9"/>`).join('') : '';
+    // a place for decorations: tips of this tier
+    edge.forEach(([x, y], k) => { if (!(k % 2) && k > 0 && k < edge.length - 1) spots.push([x, y, i]); });
+    const sw = ` class="sw" style="transform-origin:${cx}px 244px;--a:${(.4 + i * .1).toFixed(2)}deg;--d:${(5 + R() * 3).toFixed(1)}s;--dl:${(-R() * 6).toFixed(1)}s"`;
+    return `<g${sw}><ellipse cx="${cx}" cy="${P(by + 3)}" rx="${P(w * .82)}" ry="5" fill="#0b1f14" opacity=".2"/><path d="${d}" fill="url(#spg)"/><path d="${d}" fill="url(#sps)"/><g stroke-width=".8" stroke-linecap="round" fill="none">${nd}</g>${cap}${fresh}</g>`;
+  };
+  // bottom tier first, then upward: each next tier overlaps the one below
+  const tree = tiers.slice().reverse().map(tierSvg).join('');
+  OAK.tips = tips; OAK.season = se; OAK.noFall = !snowy;
+  // where the animal sits: on the right slope of the 5th tier from the top
+  const T = tiers[3], sq = [cx + T.w * .4, T.ay + (T.by - T.ay) * .62];
+  OAK.sprGeo = { x0: -10, x1: 410, gy: 244, tx: 200, fork: [sq[0] - 4, sq[1] - 2], sky: 10, k: .78, noLights: true,
+    perch: [[cx - tiers[3].w * .55, tiers[3].ay + (tiers[3].by - tiers[3].ay) * .6], [cx + tiers[2].w * .45, tiers[2].ay + (tiers[2].by - tiers[2].ay) * .55]] };
+  // decorations
+  let deco1 = '', deco2 = '';
+  if (fest) {
+    const cols = [['#d8352a', '#7a1410'], ['#e0b040', '#8a5a10'], ['#3a6fb0', '#16305a'], ['#e9e4dc', '#8a8a96'], ['#9a3a8a', '#4a1240']];
+    // garland: sagging arcs of small lights across every second tier
+    tiers.forEach((t, i) => {
+      if (i < 1 || i % 2 === 0) return;
+      const y0 = t.ay + (t.by - t.ay) * .7, half = t.w * .62;
+      for (let k = 0; k <= 9; k++) {
+        const u = k / 9, x = cx - half + u * 2 * half, y = y0 + Math.sin(u * Math.PI) * 7 + (u - .5) * 6;
+        deco1 += `<circle class="tw lights" cx="${P(x)}" cy="${P(y)}" r="2" fill="${['#ffd75a', '#ff8a5c', '#fff2b0', '#8ad0ff', '#ff6a8a'][(k + i) % 5]}" style="animation-delay:${(-R() * 3).toFixed(1)}s"/>`;
+      }
+      deco1 = `<path d="M${P(cx - half)} ${P(y0 - 3)}Q${cx} ${P(y0 + 14)} ${P(cx + half)} ${P(y0 + 3)}" stroke="#2a1a10" stroke-opacity=".5" stroke-width=".6" fill="none"/>` + deco1;
+    });
+    // baubles hanging from tips, each with its own gradient and a glint
+    const used = spots.filter((_, k) => k % 3 === 1).slice(0, 16);
+    deco1 += `<defs>${cols.map(([a, b], i) => `<radialGradient id="bb${i}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".25" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient>`).join('')}</defs>`;
+    used.forEach(([x, y], k) => {
+      const r = 3.6 + R() * 1.6, c = k % cols.length;
+      deco1 += `<g class="bb" style="transform-origin:${P(x)}px ${P(y - 4)}px;animation-delay:${(-R() * 4).toFixed(1)}s"><path d="M${P(x)} ${P(y - 4)}v4" stroke="#c9a54a" stroke-width=".5"/><rect x="${P(x - 1.2)}" y="${P(y - .4)}" width="2.4" height="1.6" rx=".4" fill="#c9a54a"/><circle cx="${P(x)}" cy="${P(y + 1.2 + r)}" r="${P(r)}" fill="url(#bb${c})"/></g>`;
+    });
+    // star with a soft glow on the top
+    const st = Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 4.6 : 11; return `${P(cx + Math.cos(a) * rr)} ${P(top - 7 + Math.sin(a) * rr)}`; }).join('L');
+    deco2 += `<circle class="starglow" cx="${cx}" cy="${top - 7}" r="22" fill="url(#spglow)"/><path d="M${st}Z" fill="url(#spstar)" stroke="#8a5a10" stroke-width=".6" stroke-linejoin="round"/><path d="M${cx} ${top - 18}L${cx + 2} ${top - 9}L${cx} ${top - 7}Z" fill="#fff6c8" opacity=".8"/>`;
+    // gifts by the trunk
+    const gift = (x, w, h, c, rb) => `<g><rect x="${x}" y="${244 - h}" width="${w}" height="${h}" rx="1.2" fill="${c}"/><rect x="${x}" y="${244 - h}" width="${w}" height="${h}" rx="1.2" fill="url(#spgift)"/><path d="M${x + w / 2} ${244 - h}v${h}M${x} ${244 - h * .6}h${w}" stroke="${rb}" stroke-width="2"/><path d="M${x + w / 2} ${244 - h}c-4-5-8-1-4 1M${x + w / 2} ${244 - h}c4-5 8-1 4 1" stroke="${rb}" stroke-width="1.6" fill="none"/></g>`;
+    deco2 += gift(150, 22, 16, '#a8322a', '#e0b040') + gift(168, 14, 10, '#2f6f73', '#f3e6c8') + gift(220, 18, 13, '#e0b040', '#a8322a') + gift(236, 12, 9, '#6b4a8a', '#f3e6c8');
+  } else if (deco) {
+    // cones the rest of the year
+    spots.filter((_, k) => k % 4 === 2).slice(0, 10).forEach(([x, y]) => { deco1 += `<g transform="translate(${P(x)} ${P(y + 1)})"><path d="M0 0v1.6" stroke="#4a2e14" stroke-width=".8"/><ellipse cx="0" cy="5" rx="2.4" ry="4" fill="#8a5a2c"/><path d="M-2 3.4h4M-2.2 5.4h4.4M-1.6 7.4h3.2" stroke="#5a3416" stroke-width=".6"/></g>`; });
+  }
+  const [back, front] = weatherLayers(wx, night, R);
+  const ground = snowy ? `<path d="M20 246q90-10 180-6t180 4v8H20z" fill="#fbfbf7" opacity=".9"/>` : `<path d="M30 244q60-8 120-3t120 2 100-1" stroke="var(--leaf)" stroke-width="2" fill="none" opacity=".5"/>`;
+  return `<svg class="oak spruce" id="oak" viewBox="-20 -6 440 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Ялинка. Торкнись, щоб подув вітер">
+    <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#173a24"/><stop offset=".45" stop-color="#2a5e36"/><stop offset="1" stop-color="#4f8a4a"/></linearGradient>
+    <linearGradient id="sps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
+    <linearGradient id="spsn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dfe8f0"/></linearGradient>
+    <linearGradient id="sptr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3e2614"/><stop offset=".6" stop-color="#6a4524"/><stop offset="1" stop-color="#8a5f38"/></linearGradient>
+    <radialGradient id="spglow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="spstar" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b0"/><stop offset=".5" stop-color="#f2c14e"/><stop offset="1" stop-color="#c08a1e"/></linearGradient>
+    <linearGradient id="spgift" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>
+    ${back}<ellipse cx="200" cy="244" rx="120" ry="10" fill="#1a2a14" opacity=".2"/>${ground}
+    <path d="M193 246L195 ${base - 6}H205L207 246Z" fill="url(#sptr)"/>
+    ${tree}${deco1}${deco2}<g id="falls"></g>${front}</svg>`;
+}
+
+/* «Вигляд дерева»: which tree, its look, clean or decorated (animal, month scene, things under the tree) */
+function oakPicker() {
+  const sh = openSheet(`${sheetHead('Вигляд дерева')}<div class="sb"><div class="treepick"></div></div>`);
+  sh.querySelector('[data-close]').onclick = closeSheet;
+  const box = sh.querySelector('.treepick');
+  const draw = () => {
+    const tk = treeKind(), cur = oakMode(), dec = decorOn(), pk = petKind(), on = underSet();
+    const prev = k => k === 'photo' ? `<img src="img/oak-morning.webp" alt="">` : k === 'drawn' ? `<span class="pvtxt">🌳</span>` : oakSchema(k, { mini: true, grow: .7 });
+    box.innerHTML = `<h3>Дерево</h3><div class="treekinds">${TREES.map(t => `<button class="tk${t.k === tk ? ' on' : ''}${t.soon ? ' soon' : ''}" data-tk="${t.k}"${t.soon ? ' disabled' : ''}><svg viewBox="0 0 60 60" aria-hidden="true">${t.icon}</svg><b>${t.n}</b>${t.soon ? '<small>скоро</small>' : ''}</button>`).join('')}</div>
+      ${tk === 'oak' ? `<h3>Вигляд дуба</h3><div class="oakpick">${OAK_MODES.map(([k, n, h]) => `<button class="opk${k === cur ? ' on' : ''}" data-opk="${k}"><span class="pv">${prev(k)}</span><b>${n}${k === 'ring' ? ' <i>раджу</i>' : ''}</b><small>${h}</small></button>`).join('')}</div>` : `<p class="qhint">${esc(TREE().h || '')}</p>`}
+      <h3>Прикраси</h3><div class="decsw">
+        <button class="dcs${dec ? '' : ' on'}" data-dec="0"><b>Чисте дерево</b><small>лише дерево і погода, без тваринки й предметів</small></button>
+        <button class="dcs${dec ? ' on' : ''}" data-dec="1"><b>З прикрасами</b><small>${tk === 'spruce' ? 'іграшки й гірлянда на свята, ' : ''}тваринка, сцена місяця, предмети під деревом</small></button></div>
+      ${dec ? `<h3>Тваринка</h3><div class="chips" style="flex-wrap:wrap">${PETS.map(([k, n]) => `<button class="chip${k === pk ? ' on' : ''}" data-opet="${k}">${n}</button>`).join('')}</div>
+      <p class="qhint">Тваринка радіє зробленим справам, засинає вночі, підбадьорює, коли настрій важкий. Торкнись її, і вона щось скаже.</p>
+      <label class="oset"><input type="checkbox" data-oscene ${sceneOn() ? 'checked' : ''}> Сцена місяця: ${esc(MONTH_LOOK[new Date().getMonth()].n)}</label>
+      <label class="oset"><input type="checkbox" data-ounder ${underOn() ? 'checked' : ''}> Предмети під деревом (відкривають розділи)</label>
+      ${underOn() ? `<div class="chips" style="flex-wrap:wrap">${UNDER.filter(u => u.ok()).map(u => `<button class="chip${on.includes(u.k) ? ' on' : ''}" data-ouo="${u.k}">${u.n}</button>`).join('')}</div>` : ''}` : ''}
+      <p style="color:var(--mute);font-size:14px;margin:14px 2px 0">Дерево росте від виконаних справ і змінюється з порою року. Інші дерева (сакура, баобаб, секвоя) додамо згодом.</p>`;
+  };
+  const upd = () => { draw(); render(); startOak(); };
+  draw();
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.tk) lsSet('treeKind', b.dataset.tk);
+    else if (b.dataset.opk) lsSet('oakMode', b.dataset.opk);
+    else if (b.dataset.dec) lsSet('treeDecor', b.dataset.dec);
+    else if (b.dataset.opet) lsSet('oakPet', b.dataset.opet);
+    else if (b.dataset.ouo) { const s = new Set(underSet()); s.has(b.dataset.ouo) ? s.delete(b.dataset.ouo) : s.add(b.dataset.ouo); lsSet('underSet', UNDER.map(u => u.k).filter(k => s.has(k)).join(',') || 'none'); }
+    else return;
+    upd();
+  });
+  box.addEventListener('change', e => {
+    if (e.target.matches('[data-oscene]')) lsSet('oakScene', e.target.checked ? '1' : '0');
+    if (e.target.matches('[data-ounder]')) lsSet('underOak', e.target.checked ? '1' : '0');
+    upd();
+  });
+}
 
 boot();
 }
