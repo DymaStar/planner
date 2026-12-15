@@ -5862,6 +5862,7 @@ function oakPicker() {
       <label class="oset"><input type="checkbox" data-ounder ${underOn() ? 'checked' : ''}> Предмети під деревом (відкривають розділи)</label>
       ${underOn() ? `<div class="chips" style="flex-wrap:wrap">${UNDER.filter(u => u.ok()).map(u => `<button class="chip${on.includes(u.k) ? ' on' : ''}" data-ouo="${u.k}">${u.n}</button>`).join('')}</div>` : ''}` : ''}
       <p style="color:var(--mute);font-size:14px;margin:14px 2px 0">Дерево росте від виконаних справ і змінюється з порою року. Інші дерева (сакура, баобаб, секвоя) додамо згодом.</p>`;
+    if (TREE().plain) plainPick(box);
   };
   const upd = () => { draw(); render(); startOak(); };
   draw();
@@ -5881,6 +5882,184 @@ function oakPicker() {
     upd();
   });
 }
+
+/* ---------- Стилі застосунку: казковий / кіберпанк / діловий ----------
+   html[data-style] (немає = казковий). Кольори, шрифти й рамки в CSS (index.html, блок «Стилі застосунку»),
+   тут: реєстр, іконки нижньої панелі, лінійні іконки під деревом, свої дерева (нейромережа, графік росту). */
+const STYLES = [
+  { k: 'fairy', n: 'Казковий', h: 'дуб, стара книга, пергамент', tree: 'oak',
+    pv: `<rect width="120" height="64" fill="#efe4cb"/><rect x="6" y="6" width="108" height="52" rx="8" fill="#faf3e3" stroke="#dccbab"/><path d="M60 54V38" stroke="#5a3a1c" stroke-width="4" stroke-linecap="round"/><path d="M40 34c-8-6-2-16 7-14c2-7 14-9 18-2c9-2 14 8 8 14c3 7-6 10-12 7c-5 4-13 3-15-1c-6 2-10-1-6-4z" fill="#5d7a34"/><text x="12" y="20" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#2b1d12">Аа</text>` },
+  { k: 'cyber', n: 'Кіберпанк', h: 'неон, ШІ, роботи', tree: 'neural',
+    pv: `<rect width="120" height="64" fill="#060a13"/><path d="M0 16h120M0 32h120M0 48h120M24 0v64M48 0v64M72 0v64M96 0v64" stroke="#00e5ff" stroke-opacity=".08"/><path d="M60 56V40l-14-12v-8M60 40l14-12v-10M46 28l-10-6M74 28l10-4" stroke="#00e5ff" stroke-width="1.6" fill="none" style="filter:drop-shadow(0 0 3px #00e5ff)"/><g fill="#ff3ddb" style="filter:drop-shadow(0 0 3px #ff3ddb)"><circle cx="46" cy="20" r="2.6"/><circle cx="74" cy="18" r="2.6"/><circle cx="36" cy="22" r="2"/><circle cx="84" cy="24" r="2"/></g><circle cx="60" cy="40" r="3" fill="#39ff9c"/><text x="8" y="16" font-family="Tektur,sans-serif" font-weight="600" font-size="10" fill="#00e5ff">AI_</text>` },
+  { k: 'biz', n: 'Діловий', h: 'стримано, чисто, по суті', tree: 'growth',
+    pv: `<rect width="120" height="64" fill="#f3f5f8"/><rect x="6" y="6" width="108" height="52" rx="7" fill="#fff" stroke="#e0e4eb"/><g fill="#1e3a5f"><rect x="18" y="38" width="9" height="12" rx="1.5" opacity=".3"/><rect x="32" y="32" width="9" height="18" rx="1.5" opacity=".3"/><rect x="46" y="34" width="9" height="16" rx="1.5" opacity=".3"/><rect x="60" y="26" width="9" height="24" rx="1.5" opacity=".3"/><rect x="74" y="20" width="9" height="30" rx="1.5" opacity=".3"/><rect x="88" y="14" width="9" height="36" rx="1.5"/></g><path d="M20 36L36 30L50 31L64 23L78 17L96 10" stroke="#2e7d5b" stroke-width="2" fill="none"/><text x="12" y="18" font-family="Manrope,sans-serif" font-weight="700" font-size="10" fill="#18212e">Аа</text>` }
+];
+const appStyle = () => { const s = lsGet('appStyle', 'fairy'); return STYLES.some(x => x.k === s) ? s : 'fairy'; };
+const lineSvg = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const NAV_IC = {
+  cyber: {
+    today: '<path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v5.3M12 16.2v5.3"/>',
+    calendar: '<path d="M3 7.5 6 4.5h15v13l-3 3H3z"/><path d="M3 10h18M8 2.5v4M16 2.5v4M7.5 14h2.5M13.5 14h3M7.5 17.5h2.5"/>',
+    tasks: '<path d="M3 4h18v16H3z"/><path d="m6.5 9 3 3-3 3M12 15h5.5"/>',
+    book: '<rect x="6.5" y="6.5" width="11" height="11"/><path d="M9.5 2.5v4M14.5 2.5v4M9.5 17.5v4M14.5 17.5v4M2.5 9.5h4M2.5 14.5h4M17.5 9.5h4M17.5 14.5h4M10 10h4v4h-4z"/>'
+  },
+  biz: {
+    today: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
+    calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7 13.5h2M11 13.5h2M15 13.5h2M7 17h2M11 17h2"/>',
+    tasks: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5M3.5 18l1.5 1.5L8 16.5"/>',
+    book: '<rect x="3" y="6.5" width="18" height="13.5" rx="1.8"/><path d="M8.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v1.5M3 12.5h18M10.5 12.5v2h3v-2"/>'
+  }
+};
+const UNDER_LINE = {
+  money: '<path d="M4 7.5h14a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1z"/><path d="M4 7.5 15 4v3.5M15.5 13.8h2"/>',
+  diary: '<path d="M5 3h11l3 3v15H5z"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>',
+  goals: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+  trips: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.4 5.5 3.4 8.5s-1 6-3.4 8.5c-2.4-2.5-3.4-5.5-3.4-8.5s1-6 3.4-8.5z"/>',
+  contacts: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/>',
+  mood: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.3c1.8 2 5.2 2 7 0M9 9.6v.2M15 9.6v.2"/>'
+};
+const CYBER_UNDER = { money: 'Кошти', diary: 'Лог', goals: 'Цілі', trips: 'Маршрути', contacts: 'Контакти', mood: 'Стан' };
+let navFairy = null;
+function applyStyle() {
+  const s = appStyle(), root = document.documentElement;
+  if (s === 'fairy') delete root.dataset.style; else root.dataset.style = s;
+  const tabs = document.querySelectorAll('#tabs a[data-v]');
+  if (!navFairy) { navFairy = {}; tabs.forEach(a => { const g = a.querySelector('svg'); if (g) navFairy[a.dataset.v] = g.outerHTML; }); }
+  tabs.forEach(a => { const g = a.querySelector('svg'), v = a.dataset.v; if (!g) return;
+    const html = s === 'fairy' ? navFairy[v] : NAV_IC[s] && NAV_IC[s][v] ? lineSvg(NAV_IC[s][v], s === 'biz' ? 1.7 : 1.9) : null;
+    if (html) g.outerHTML = html; });
+  requestAnimationFrame(() => { const c = getComputedStyle(document.body).backgroundColor; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.content = c); });
+}
+{ const at = applyTheme; applyTheme = function () { at(); applyStyle(); }; }
+function setStyle(k) {
+  lsSet('appStyle', k === 'fairy' ? null : k);
+  const st = STYLES.find(x => x.k === k); if (st) lsSet('treeKind', st.tree === 'oak' ? null : st.tree);
+  applyTheme(); render();
+}
+const stylePickHtml = () => `<div class="fld"><span>Стиль застосунку</span><div class="stpick">${STYLES.map(s => `<button data-style-k="${s.k}" class="${appStyle() === s.k ? 'on' : ''}"><span class="sv"><svg viewBox="0 0 120 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s.pv}</svg></span>${s.n}<small>${s.h}</small></button>`).join('')}</div></div>`;
+{ const mm = moreMenu; moreMenu = function () {
+  mm();
+  const th = document.querySelector('.sheet [data-th]'); const fld = th && th.closest('.fld'); if (!fld) return;
+  fld.insertAdjacentHTML('beforebegin', stylePickHtml());
+  document.querySelectorAll('.sheet [data-style-k]').forEach(b => b.onclick = () => {
+    setStyle(b.dataset.styleK);
+    document.querySelectorAll('.sheet [data-style-k]').forEach(x => x.classList.toggle('on', x === b));
+    toast(`Стиль: ${STYLES.find(x => x.k === b.dataset.styleK).n}`);
+  });
+}; }
+$('#moreBtn').onclick = moreMenu;
+/* предмети під деревом у нових стилях: лінійні плитки */
+{ const uo = underOak; underOak = function () {
+  const h = uo(); const s = appStyle(); if (!h || s === 'fairy') return h;
+  return h.replace('class="under"', 'class="under line"')
+    .replace(/(data-uo="(\w+)"[^>]*>)<svg viewBox="0 0 48 40" aria-hidden="true">[\s\S]*?<\/svg><small>([^<]*)<\/small>/g,
+      (m, a, k, lbl) => `${a}${lineSvg(UNDER_LINE[k] || '<circle cx="12" cy="12" r="6"/>', 1.8)}<small>${s === 'cyber' && CYBER_UNDER[k] && !/₴/.test(lbl) ? CYBER_UNDER[k] : lbl}</small>`);
+}; }
+function plainPick(box) {
+  box.querySelectorAll('[data-opet]').forEach(b => { const c = b.closest('.chips'); const h = c.previousElementSibling, n = c.nextElementSibling; if (h && h.tagName === 'H3') h.remove(); if (n && n.matches('.qhint')) n.remove(); c.remove(); });
+  const sc = box.querySelector('[data-oscene]'); if (sc) sc.closest('label').remove();
+  box.querySelectorAll('.dcs small').forEach((x, i) => x.textContent = i ? 'з плитками розділів під деревом' : 'лише дерево');
+}
+/* у деревах стилів немає тваринки й сцени місяця: вони «чисті» за задумом */
+{ const od = oakDecor; oakDecor = function (svg) { if (TREE().plain) { OAK.fallKind = null; OAK.fallCols = null; OAK.fallEvery = 0; return svg; } return od(svg); }; }
+
+/* кіберпанк: світляна нейромережа у формі дерева. Вузли загоряються від виконаних справ (усього),
+   сьогоднішні виконані = яскраві рожеві вузли; по «гілках» біжать імпульси до верхівок. Торкнись = сплеск імпульсів. */
+function neuralSvg() {
+  OAK.ground = 244; OAK.mono = false; OAK.noFall = true;
+  const R = rng(20261215), P = n => n.toFixed(1);
+  const doneAll = S.tasks.filter(t => t.done).length, grow = Math.min(1, doneAll / 120);
+  const today = Math.min(14, S.tasks.filter(t => t.done && t.date === todayS()).length);
+  const depth = grow < .2 ? 4 : 5;
+  const edges = [], nodes = [], tips = [];
+  // гілка: вертикальний відрізок, потім діагональ під 45° (як доріжки на платі)
+  const br = (x, y, ang, len, d, path) => {
+    const a = ang * Math.PI / 180, dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+    const x2 = x + dx, y2 = y + dy, mx = x, my = Math.min(y, y2 + Math.abs(dx));
+    const seg = `L${P(mx)} ${P(my)}L${P(x2)} ${P(y2)}`;
+    edges.push({ d: `M${P(x)} ${P(y)}${seg}`, w: 1 + d * .55 });
+    const full = path + seg;
+    nodes.push({ x: x2, y: y2, d });
+    if (d <= 0) { tips.push([x2, y2]); return [full]; }
+    const n = d >= 3 ? 3 : 2; let out = [];
+    for (let i = 0; i < n; i++) {
+      let na = ang + (n === 3 ? [-1, 0, 1][i] * (34 + R() * 10) : (i ? 1 : -1) * (26 + R() * 14));
+      na += (-90 - na) * .2; if (na > -14) na = -14 - R() * 8; if (na < -166) na = -166 + R() * 8;
+      out = out.concat(br(x2, y2, na, len * (.72 + R() * .1), d - 1, full));
+    }
+    return out;
+  };
+  const paths = br(200, 236, -90, 58, depth, 'M200 236');
+  OAK.tips = tips;
+  // які вузли «горять»: від кореня вгору, частка = ріст
+  const lit = Math.round(nodes.length * (.25 + .75 * grow));
+  const order = nodes.map((n, i) => [n.y, i]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  const on = new Set(order.slice(0, lit));
+  const hot = new Set(order.slice().reverse().filter((_, k) => k % 3 === 1).slice(0, today));
+  const col = ['var(--leather)', 'var(--gold)', 'var(--leaf)'];
+  const nodeSvg = nodes.map((n, i) => {
+    const r = 1.8 + n.d * .65;
+    if (hot.has(i)) return `<circle class="nn-n" cx="${P(n.x)}" cy="${P(n.y)}" r="${P(r + 1.4)}" fill="var(--gold)" style="--d:${P(1.6 + R() * 1.6)}s;--dl:${P(-R() * 3)}s"/>`;
+    if (on.has(i)) return `<circle class="nn-n" cx="${P(n.x)}" cy="${P(n.y)}" r="${P(r)}" fill="${col[(R() * 3.2) | 0] || col[0]}" style="--d:${P(2.4 + R() * 3)}s;--dl:${P(-R() * 5)}s"/>`;
+    return `<circle cx="${P(n.x)}" cy="${P(n.y)}" r="${P(r)}" fill="var(--card)" stroke="var(--leather)" stroke-opacity=".5" stroke-width="1"/>`;
+  }).join('');
+  // імпульси: від кореня до кількох верхівок
+  const pulses = Array.from({ length: Math.min(paths.length, 5 + Math.round(grow * 5)) }, (_, k) => paths[Math.floor((k + .5) * paths.length / Math.min(paths.length, 5 + Math.round(grow * 5)))])
+    .map((d, k) => `<path class="nn-p" d="${d}" stroke="${k % 2 ? 'var(--gold)' : 'var(--leather)'}" stroke-width="2.2" style="--d:${P(2.4 + R() * 2.2)}s;--dl:${P(-R() * 4)}s"/>`).join('');
+  // коріння = доріжки плати
+  const roots = [[-1, 60, 10], [1, 70, 6], [-1, 110, 16], [1, 120, 14], [-1, 30, 4], [1, 34, 3]].map(([s, len, dy]) =>
+    `<path d="M${200 + s * 4} 236v${4 + dy * .3}h${s * len * .4}l${s * 6} ${P(dy * .4)}h${s * len * .6}" /><circle cx="${P(200 + s * (4 + len + 6))}" cy="${P(240 + dy * .7)}" r="2.2" fill="var(--card)"/>`).join('');
+  const dark = isDark();
+  return `<svg class="oak neural" id="oak" viewBox="-20 -6 440 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Нейромережа. Торкнись, щоб пробіг імпульс">
+    <defs><filter id="nng" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${dark ? 2.4 : 1.2}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="nnbg"><stop offset="0" stop-color="var(--leather)" stop-opacity="${dark ? .16 : .08}"/><stop offset="1" stop-color="var(--leather)" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="200" cy="120" r="150" fill="url(#nnbg)"/>
+    <g fill="none" stroke="var(--leather)" stroke-opacity=".14" stroke-dasharray="2 6"><circle cx="200" cy="124" r="112"/><circle cx="200" cy="124" r="76"/></g>
+    <path d="M60 244H340" stroke="var(--leather)" stroke-opacity=".35" stroke-width="1"/>
+    <g class="nn-e" stroke="var(--leather)" stroke-width="1.4" stroke-opacity=".8" fill="none">${roots}</g>
+    <g class="nn-e" stroke="var(--leather)" stroke-opacity="${dark ? .55 : .6}">${edges.map(e => `<path d="${e.d}" stroke-width="${P(e.w)}"/>`).join('')}</g>
+    <g filter="url(#nng)">${pulses}</g>
+    <g filter="url(#nng)">${nodeSvg}</g>
+    <rect x="186" y="230" width="28" height="12" rx="2" fill="var(--card)" stroke="var(--leather)" stroke-width="1.4"/><path d="M191 236h18" stroke="var(--leaf)" stroke-width="2" stroke-dasharray="2 2"/>
+    <g id="falls"></g></svg>`;
+}
+
+/* діловий: графік росту. Стовпчики = виконані справи за останні 14 днів (за датою справи),
+   лінія = наростаючий підсумок, угорі підсумок і зміна до попередніх 14 днів. */
+function growthSvg() {
+  OAK.ground = 232; OAK.mono = false; OAK.noFall = true; OAK.tips = [];
+  const P = n => n.toFixed(1), t = todayS(), N = 14;
+  const days = Array.from({ length: N }, (_, i) => addDays(t, i - N + 1));
+  const cnt = {}; let prev = 0;
+  const p0 = addDays(t, -2 * N + 1), p1 = addDays(t, -N);
+  S.tasks.forEach(x => { if (!x.done || !x.date) return; if (x.date > addDays(t, -N) && x.date <= t) cnt[x.date] = (cnt[x.date] || 0) + 1; else if (x.date >= p0 && x.date <= p1) prev++; });
+  const v = days.map(d => cnt[d] || 0), sum = v.reduce((a, b) => a + b, 0), mx = Math.max(4, ...v);
+  const x0 = 26, x1 = 374, base = 226, top = 84, bw = (x1 - x0) / N;
+  const grid = [0, .25, .5, .75, 1].map(f => `<path d="M${x0} ${P(base - f * (base - top))}H${x1}" stroke="var(--line)" stroke-width="1"${f ? ' stroke-dasharray="3 4"' : ''}/>`).join('');
+  const bars = v.map((n, i) => { const h = Math.max(2, n / mx * (base - top)), x = x0 + i * bw + bw * .18, last = i === N - 1;
+    return `<rect class="gr-b" x="${P(x)}" y="${P(base - h)}" width="${P(bw * .64)}" height="${P(h)}" rx="3" fill="${last ? 'var(--leather)' : 'color-mix(in srgb,var(--leather) 28%,var(--card))'}" style="--dl:${(i * .04).toFixed(2)}s"/>${n ? `<text x="${P(x + bw * .32)}" y="${P(base - h - 5)}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--mute)">${n}</text>` : ''}`; }).join('');
+  let acc = 0; const pts = v.map((n, i) => { acc += n; return [x0 + i * bw + bw / 2, base - (sum ? acc / sum : (i + 1) / N * .15) * (base - top) * .92]; });
+  const line = pts.map(([x, y], i) => (i ? 'L' : 'M') + P(x) + ' ' + P(y)).join('');
+  const [lx, ly] = pts[pts.length - 1];
+  const ch = prev ? Math.round((sum - prev) / prev * 100) : sum ? 100 : 0;
+  const lbl = d => { const dd = parseD(d); return dd.getDate() + '.' + pad(dd.getMonth() + 1); };
+  return `<svg class="oak growth" id="oak" viewBox="0 -6 400 266" preserveAspectRatio="xMidYMax meet" role="button" aria-label="Графік росту: виконано ${sum} справ за 14 днів">
+    <defs><linearGradient id="grA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--leaf)" stop-opacity=".22"/><stop offset="1" stop-color="var(--leaf)" stop-opacity="0"/></linearGradient></defs>
+    <text x="${x0}" y="22" font-size="12" font-weight="600" fill="var(--mute)" letter-spacing=".06em">ВИКОНАНО ЗА 14 ДНІВ</text>
+    <text x="${x0}" y="52" font-family="var(--serif)" font-size="30" font-weight="700" fill="var(--ink)">${sum}</text>
+    <text x="${x0 + 18 + String(sum).length * 18}" y="50" font-size="13" font-weight="700" fill="${ch >= 0 ? 'var(--ok)' : 'var(--acc)'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}%<tspan fill="var(--mute)" font-weight="500"> до попередніх 14</tspan></text>
+    ${grid}${bars}
+    <path d="${line}L${P(lx)} ${base}L${P(pts[0][0])} ${base}Z" fill="url(#grA)"/>
+    <path class="gr-l" d="${line}" fill="none" stroke="var(--leaf)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${P(lx)}" cy="${P(ly)}" r="4.5" fill="var(--card)" stroke="var(--leaf)" stroke-width="2.4"/>
+    <text x="${x0}" y="${base + 18}" font-size="11" fill="var(--mute)">${lbl(days[0])}</text><text x="${x1}" y="${base + 18}" font-size="11" fill="var(--mute)" text-anchor="end">сьогодні</text>
+    <g id="falls"></g></svg>`;
+}
+TREES.splice(2, 0,
+  { k: 'neural', n: 'Нейромережа', h: 'світляна мережа: вузли загоряються від зроблених справ, імпульси біжать до верхівок', plain: true, draw: () => neuralSvg(), geo: () => ({ x0: 0, x1: 400, gy: 244, tx: 200, fork: [200, 170], sky: 10, k: 1 }),
+    icon: `<rect width="60" height="60" rx="8" fill="#0c1322"/><path d="M30 52V36l-10-8v-8M30 36l10-8V18M20 28l-8-4M40 28l8-6" stroke="#00e5ff" stroke-width="2" fill="none"/><g fill="#ff3ddb"><circle cx="20" cy="18" r="3"/><circle cx="40" cy="16" r="3"/><circle cx="12" cy="24" r="2.4"/><circle cx="48" cy="22" r="2.4"/></g><circle cx="30" cy="36" r="3.2" fill="#39ff9c"/>` },
+  { k: 'growth', n: 'Графік росту', h: 'стовпчики виконаних справ за 14 днів і лінія наростаючого підсумку', plain: true, draw: () => growthSvg(), geo: () => ({ x0: 0, x1: 400, gy: 232, tx: 200, fork: [200, 170], sky: 10, k: 1 }),
+    icon: `<rect width="60" height="60" rx="8" fill="#fff" stroke="#e0e4eb"/><g fill="#1e3a5f"><rect x="10" y="38" width="7" height="12" rx="1.5" opacity=".3"/><rect x="21" y="32" width="7" height="18" rx="1.5" opacity=".3"/><rect x="32" y="26" width="7" height="24" rx="1.5" opacity=".3"/><rect x="43" y="16" width="7" height="34" rx="1.5"/></g><path d="M12 34L24 28L36 22L48 11" stroke="#2e7d5b" stroke-width="2.4" fill="none" stroke-linecap="round"/>` });
 
 boot();
 }
