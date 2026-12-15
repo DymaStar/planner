@@ -1,9 +1,9 @@
-const CACHE = 'planner-v32';
+const CACHE = 'planner-v33';
 // long-lived caches survive version bumps: runtime copies of big vendor files (OCR, Claude SDK) and the app state
 // bump VENDOR only when files in vendor/ocr or vendor/anthropic.min.js change
 const VENDOR = 'planner-vendor-1';
 const KEEP = [CACHE, 'planner-state', VENDOR];
-const FILES = ['./', './app.js', './wisdom.js', './android.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './vendor/world.js'];
+const FILES = ['./', './app.js', './wisdom.js', './android.js', './manifest.webmanifest', './favicon-64.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/oak-morning.webp', './img/oak-evening.webp', './fonts/cormorant-cyr.woff2', './fonts/cormorant-lat.woff2', './fonts/tektur-cyr.woff2', './fonts/tektur-lat.woff2', './fonts/manrope-cyr.woff2', './fonts/manrope-lat.woff2', './vendor/world.js'];
 // cache:'reload' so a new version is stored fresh, not from the browser's HTTP cache
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !KEEP.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
