@@ -11,7 +11,7 @@
     if (!ex || ex.parentNode.querySelector('[data-m=wallpaper]')) return;
     var b = document.createElement('button');
     b.setAttribute('data-m', 'wallpaper');
-    b.innerHTML = ICO + 'Встановити живу заставку з годинником';
+    b.innerHTML = ICO + _t('Встановити живу заставку з годинником');
     b.onclick = function () { location.href = LINK; };
     ex.parentNode.insertBefore(b, ex);
   }
